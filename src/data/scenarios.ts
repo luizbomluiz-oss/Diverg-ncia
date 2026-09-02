@@ -1,0 +1,548 @@
+import { GameState, Ideology, PoliticalParty } from '../types';
+import { INITIAL_MINISTERS } from './ministers';
+import { BRAZIL_GOVERNORS } from './governors';
+import { INITIAL_STF } from './stf';
+import { JURISTAS_DATABASE } from './juristasDatabase';
+import { CATALOG_LAWS } from './laws';
+import { POOL_DECISIONS } from './events';
+import { INITIAL_PARTIES } from './parties';
+import { gerarBancoDeputados } from './deputados';
+import { initAnnualBudgetPlan } from '../utils/annualBudgetLogic';
+import { calculateSocialClassesForSM } from '../utils/economySimulation';
+import { rollActions } from '../utils/actionLogic';
+
+export interface PresetScenario {
+  id: string;
+  nome: string;
+  subtitulo: string;
+  descricao: string;
+  dificuldade: 'facil' | 'realista' | 'hardcore';
+  presidenteDefault: {
+    nome: string;
+    sobrenome: string;
+    partido: string;
+    ideologia: Ideology;
+    foto: string;
+    slogan: string;
+    reputacao: string;
+  };
+  modificadores: {
+    popularidadeGeral: number;
+    baseCongresso: number;
+    oposicaoCongresso: number;
+    pibGrowth: number;
+    inflation: number;
+    selic: number;
+    dolar: number;
+    orcamentoLivre: number;
+  };
+}
+
+export const PRESET_SCENARIOS: PresetScenario[] = [
+  {
+    id: 'lula_2026',
+    nome: 'Luiz Inácio Lula da Silva',
+    subtitulo: 'A Continuidade Democrática',
+    descricao: 'Reeleito pelo Partido dos Trabalhadores, busca consolidar programas sociais no terceiro mandato consecutivo. A oposição continua ferrenha.',
+    dificuldade: 'realista',
+    presidenteDefault: {
+      nome: 'Luiz Inácio',
+      sobrenome: 'Lula da Silva',
+      partido: 'PT',
+      ideologia: 'social_democrata',
+      foto: 'https://upload.wikimedia.org/wikipedia/commons/f/f9/Foto_oficial_de_Luiz_In%C3%A1cio_Lula_da_Silva_%28ombros%29.jpg',
+      slogan: 'O Brasil Feliz de Novo',
+      reputacao: 'Negociador Histórico'
+    },
+    modificadores: {
+      popularidadeGeral: 49,
+      baseCongresso: 140,
+      oposicaoCongresso: 190,
+      pibGrowth: 2.2,
+      inflation: 4.5,
+      selic: 10.5,
+      dolar: 5.45,
+      orcamentoLivre: 45
+    }
+  },
+  {
+    id: 'flavio_2026',
+    nome: 'Flávio Bolsonaro',
+    subtitulo: 'A Herança Conservadora',
+    descricao: 'Assumindo o legado da direita pelo PL, seu foco é o conservadorismo e o liberalismo econômico, mas enfrentará forte oposição da esquerda.',
+    dificuldade: 'realista',
+    presidenteDefault: {
+      nome: 'Flávio',
+      sobrenome: 'Bolsonaro',
+      partido: 'PL',
+      ideologia: 'conservador',
+      foto: 'https://upload.wikimedia.org/wikipedia/commons/a/ad/Foto_oficial_do_senador_Fl%C3%A1vio_Bolsonaro_%28v._AgSen%29.jpg',
+      slogan: 'Deus, Pátria, Família',
+      reputacao: 'Herdeiro Político'
+    },
+    modificadores: {
+      popularidadeGeral: 46,
+      baseCongresso: 210,
+      oposicaoCongresso: 140,
+      pibGrowth: 2.1,
+      inflation: 4.2,
+      selic: 11.0,
+      dolar: 5.60,
+      orcamentoLivre: 40
+    }
+  },
+  {
+    id: 'marcal_2026',
+    nome: 'Pablo Marçal',
+    subtitulo: 'A Disrupção',
+    descricao: 'Eleito de forma surpreendente, promete destravar a mentalidade do país. Terá que lidar com a absoluta falta de base tradicional no Congresso.',
+    dificuldade: 'hardcore',
+    presidenteDefault: {
+      nome: 'Pablo',
+      sobrenome: 'Marçal',
+      partido: 'PRTB',
+      ideologia: 'direita',
+      foto: 'https://upload.wikimedia.org/wikipedia/commons/d/df/Pablo_Mar%C3%A7al.png',
+      slogan: 'Destravando a Nação',
+      reputacao: 'Outsider Digital'
+    },
+    modificadores: {
+      popularidadeGeral: 42,
+      baseCongresso: 30,
+      oposicaoCongresso: 180,
+      pibGrowth: 2.0,
+      inflation: 4.8,
+      selic: 11.5,
+      dolar: 5.80,
+      orcamentoLivre: 30
+    }
+  },
+  {
+    id: 'zema_2026',
+    nome: 'Romeu Zema',
+    subtitulo: 'Gestão e Eficiência',
+    descricao: 'O ex-governador de Minas assume pelo Partido Novo com promessa de austeridade brutal. O funcionalismo público e a oposição prometem greves.',
+    dificuldade: 'realista',
+    presidenteDefault: {
+      nome: 'Romeu',
+      sobrenome: 'Zema',
+      partido: 'NOVO',
+      ideologia: 'liberal',
+      foto: 'https://upload.wikimedia.org/wikipedia/commons/b/bd/Romeu_Zema%2C_December_2024_%28cropped%29.jpg',
+      slogan: 'Um Brasil Eficiente',
+      reputacao: 'Gestor Austero'
+    },
+    modificadores: {
+      popularidadeGeral: 45,
+      baseCongresso: 90,
+      oposicaoCongresso: 150,
+      pibGrowth: 2.5,
+      inflation: 3.8,
+      selic: 9.5,
+      dolar: 5.20,
+      orcamentoLivre: 35
+    }
+  },
+  {
+    id: 'caiado_2026',
+    nome: 'Ronaldo Caiado',
+    subtitulo: 'Segurança e Agro',
+    descricao: 'Pelo PSD, com forte base no agronegócio e discurso focado em segurança pública. Tem apoio de setores moderados e de direita.',
+    dificuldade: 'realista',
+    presidenteDefault: {
+      nome: 'Ronaldo',
+      sobrenome: 'Caiado',
+      partido: 'PSD',
+      ideologia: 'conservador',
+      foto: 'https://upload.wikimedia.org/wikipedia/commons/2/27/Ronaldo_Caiado_%28cropped%29.jpg',
+      slogan: 'Ordem e Trabalho',
+      reputacao: 'Líder Ruralista'
+    },
+    modificadores: {
+      popularidadeGeral: 47,
+      baseCongresso: 180,
+      oposicaoCongresso: 140,
+      pibGrowth: 2.6,
+      inflation: 4.0,
+      selic: 10.0,
+      dolar: 5.30,
+      orcamentoLivre: 40
+    }
+  },
+  {
+    id: 'renan_2026',
+    nome: 'Renan Santos',
+    subtitulo: 'A Nova Direita',
+    descricao: 'Representando o Partido Missão, chega à presidência prometendo renovação e embate cultural, mas precisará provar que sabe negociar com a velha política.',
+    dificuldade: 'hardcore',
+    presidenteDefault: {
+      nome: 'Renan',
+      sobrenome: 'Santos',
+      partido: 'Missão',
+      ideologia: 'liberal',
+      foto: 'https://upload.wikimedia.org/wikipedia/commons/d/d3/Renan_Santos.jpg',
+      slogan: 'A Verdadeira Renovação',
+      reputacao: 'Ativista e Estrategista'
+    },
+    modificadores: {
+      popularidadeGeral: 38,
+      baseCongresso: 40,
+      oposicaoCongresso: 170,
+      pibGrowth: 2.1,
+      inflation: 4.5,
+      selic: 11.0,
+      dolar: 5.50,
+      orcamentoLivre: 35
+    }
+  },
+  {
+    id: 'cury_2026',
+    nome: 'Augusto Cury',
+    subtitulo: 'A Gestão da Emoção',
+    descricao: 'Candidato pelo Avante, prometeu cuidar da saúde mental da nação e surpreendeu nas urnas. Falta base política e experiência executiva.',
+    dificuldade: 'hardcore',
+    presidenteDefault: {
+      nome: 'Augusto',
+      sobrenome: 'Cury',
+      partido: 'Avante',
+      ideologia: 'centro',
+      foto: 'https://upload.wikimedia.org/wikipedia/commons/a/af/Augusto_Cury.jpg',
+      slogan: 'Saúde Mental para o Brasil',
+      reputacao: 'Escritor e Psiquiatra'
+    },
+    modificadores: {
+      popularidadeGeral: 55,
+      baseCongresso: 25,
+      oposicaoCongresso: 100,
+      pibGrowth: 1.5,
+      inflation: 5.0,
+      selic: 10.5,
+      dolar: 5.40,
+      orcamentoLivre: 45
+    }
+  },
+  {
+    id: 'samara_2026',
+    nome: 'Samara Martins',
+    subtitulo: 'O Poder Popular',
+    descricao: 'A candidata da Unidade Popular (UP) venceu contra todas as expectativas. Vai tentar estatizar bancos e fazer reforma agrária sob ameaça de impeachment imediato.',
+    dificuldade: 'hardcore',
+    presidenteDefault: {
+      nome: 'Samara',
+      sobrenome: 'Martins',
+      partido: 'UP',
+      ideologia: 'esquerda',
+      foto: 'https://upload.wikimedia.org/wikipedia/commons/d/d9/Samara_Martins_UP.jpg',
+      slogan: 'O Brasil dos Trabalhadores',
+      reputacao: 'Militante Socialista'
+    },
+    modificadores: {
+      popularidadeGeral: 35,
+      baseCongresso: 15,
+      oposicaoCongresso: 280,
+      pibGrowth: 0.5,
+      inflation: 6.5,
+      selic: 14.0,
+      dolar: 6.50,
+      orcamentoLivre: 20
+    }
+  }
+];
+
+export function createInitialGameState(scenarioId: string = 'frente_ampla_equilibrio'): GameState {
+  const scenario = PRESET_SCENARIOS.find(s => s.id === scenarioId) || PRESET_SCENARIOS[0];
+  const mods = scenario.modificadores;
+
+    // Configurar alinhamento partidário inicial de acordo com o presidente
+    const initialParties: PoliticalParty[] = JSON.parse(JSON.stringify(INITIAL_PARTIES)).map((p: PoliticalParty) => {
+      const isPlayerParty = p.sigla.toLowerCase().includes(scenario.presidenteDefault.partido.toLowerCase()) || 
+                            p.id === scenario.presidenteDefault.partido.toLowerCase();
+      
+      if (isPlayerParty) {
+        p.posicaoAtual = 'base';
+        p.lealdade = 95;
+        return p;
+      }
+
+      const ideol = scenario.presidenteDefault.ideologia;
+      if (ideol === 'esquerda' || ideol === 'social_democrata') {
+        if (['pt', 'psol_rede', 'psb', 'pdt'].includes(p.id)) {
+          p.posicaoAtual = 'base';
+          p.lealdade = p.id === 'pt' ? 95 : (p.id === 'psb' ? 85 : 75);
+        } else if (['psd', 'mdb', 'uniao', 'pp', 'republicanos', 'pode', 'outros'].includes(p.id)) {
+          p.posicaoAtual = 'centrao';
+          p.lealdade = ['psd', 'mdb'].includes(p.id) ? 65 : 48;
+        } else {
+          p.posicaoAtual = 'oposicao';
+          p.lealdade = 15;
+        }
+      } else if (ideol === 'conservador' || ideol === 'direita') {
+        if (['pl', 'republicanos', 'novo'].includes(p.id)) {
+          p.posicaoAtual = 'base';
+          p.lealdade = p.id === 'pl' ? 95 : 80;
+        } else if (['pp', 'uniao', 'psd', 'mdb', 'pode', 'psdb_cid', 'outros'].includes(p.id)) {
+          p.posicaoAtual = 'centrao';
+          p.lealdade = ['pp', 'uniao'].includes(p.id) ? 70 : 50;
+        } else {
+          p.posicaoAtual = 'oposicao';
+          p.lealdade = 10;
+        }
+      } else if (ideol === 'liberal') {
+        if (['novo', 'psdb_cid', 'uniao'].includes(p.id)) {
+          p.posicaoAtual = 'base';
+          p.lealdade = 85;
+        } else if (['pl', 'pp', 'psd', 'mdb', 'republicanos', 'pode', 'outros'].includes(p.id)) {
+          p.posicaoAtual = 'centrao';
+          p.lealdade = 55;
+        } else {
+          p.posicaoAtual = 'oposicao';
+          p.lealdade = 20;
+        }
+      } else {
+        // Centro
+        if (['psd', 'mdb', 'pode', 'psdb_cid'].includes(p.id)) {
+          p.posicaoAtual = 'base';
+          p.lealdade = 80;
+        } else if (['uniao', 'pp', 'psb', 'pdt', 'republicanos', 'outros'].includes(p.id)) {
+          p.posicaoAtual = 'centrao';
+          p.lealdade = 55;
+        } else {
+          p.posicaoAtual = 'oposicao';
+          p.lealdade = 25;
+        }
+      }
+      return p;
+    });
+
+    const calculatedBaseDeputados = initialParties.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.deputados, 0);
+    const calculatedCentraoDeputados = initialParties.filter(p => p.posicaoAtual === 'centrao').reduce((acc, p) => acc + p.deputados, 0);
+    const calculatedOposicaoDeputados = initialParties.filter(p => p.posicaoAtual === 'oposicao').reduce((acc, p) => acc + p.deputados, 0);
+
+    const calculatedBaseSenadores = initialParties.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.senadores, 0);
+    const calculatedOposicaoSenadores = 81 - calculatedBaseSenadores;
+
+    const initialActionsRoll = rollActions('jogando');
+
+  const initialGameState: GameState = {
+    id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(),
+    lastSavedAt: Date.now(),
+    mes: 1,
+    ano: 1,
+    presidente: { ...scenario.presidenteDefault },
+    dificuldade: scenario.dificuldade,
+    isNegotiatingMinisterios: true,
+    negotiationState: null,
+    acoesMaximasTurno: initialActionsRoll.total,
+    acoesRestantes: initialActionsRoll.total,
+    d6RoladoEsteTurno: initialActionsRoll.total,
+    detalhesRolagemAcoes: initialActionsRoll.detalhes,
+    economia: {
+      pibGrowth: mods.pibGrowth,
+      inflation: mods.inflation,
+      selic: mods.selic,
+      unemployment: 7.6,
+      dolar: mods.dolar,
+      dividaPib: 76.5,
+      orcamentoLivre: mods.orcamentoLivre,
+      superavitDeficit: -32.5,
+      reservaInternacional: 355,
+      confiancaEmpresarial: 58,
+      salarioMinimo: 1518,
+      politicaSalarioMinimo: 'inflacao_pib',
+      reajusteSalarioMinimoPct: 6.8,
+      custoPrevidenciaAnualBi: 40.2,
+      pressaoFolhaEmpresasPct: 9.0,
+      populacaoMilhoes: 215.0,
+      faixasEtarias: {
+        populacaoPorIdade: Array.from({ length: 101 }, (_, i) => {
+          if (i <= 14) return 2.81; // 0-14 children
+          if (i >= 15 && i < 65) return 2.80; // 15-64 active workforce
+          return Math.max(0.1, 1.4 - (i - 65) * 0.035); // 65-100 elderly tapering off
+        }),
+        criancasMilhoes: 42.2, // 0-14
+        ativasMilhoes: 139.8,  // 15-64
+        idososMilhoes: 20.5,   // 65+
+        nascimentosAnoAtual: 2.6,
+      },
+      idadeAposentadoria: 65,
+      taxaNatalidadePerMil: 13.5,
+      politicaNatalidade: 'neutra',
+      poderCompraIndice: 100.0,
+      indicePrecosAcumulado: 1.0,
+      idh: 0.760,
+      expectativaVidaAnos: 76.5,
+      qualificacaoTecnicaPct: 32.0,
+      ensinoSuperiorPct: 21.0,
+      mobilidadeUrbanaIndice: 70.0,
+      classesSociais: calculateSocialClassesForSM(1518)
+    },
+    indicadoresSociais: {
+      idh: 0.765,
+      saudePublica: 58,
+      educacaoIdeb: 60,
+      criminalidade: 64,
+      meioAmbiente: 52,
+      infraestrutura: 48,
+      pobrezaExtrema: 5.6
+    },
+    popularidade: {
+      geral: mods.popularidadeGeral,
+      rejeicao: 100 - mods.popularidadeGeral - 12,
+      regioes: {
+        nordeste: scenario.presidenteDefault.ideologia === 'social_democrata' || scenario.presidenteDefault.ideologia === 'esquerda' ? 68 : 42,
+        sudeste: 52,
+        sul: scenario.presidenteDefault.ideologia === 'conservador' || scenario.presidenteDefault.ideologia === 'liberal' ? 64 : 44,
+        centro_oeste: scenario.presidenteDefault.ideologia === 'conservador' ? 68 : 46,
+        norte: 55
+      },
+      classes: {
+        classe_ab: scenario.presidenteDefault.ideologia === 'liberal' ? 62 : 46,
+        classe_c: 54,
+        classe_de: scenario.presidenteDefault.ideologia === 'social_democrata' || scenario.presidenteDefault.ideologia === 'esquerda' ? 64 : 45
+      },
+      grupos: {
+        mercado: scenario.presidenteDefault.ideologia === 'liberal' ? 75 : 50,
+        empresarios: scenario.presidenteDefault.ideologia === 'liberal' ? 82 : (scenario.presidenteDefault.ideologia === 'conservador' ? 76 : 46),
+        agro: scenario.presidenteDefault.ideologia === 'conservador' ? 82 : 55,
+        evangelicos: scenario.presidenteDefault.ideologia === 'conservador' ? 78 : 48,
+        sindicatos: scenario.presidenteDefault.ideologia === 'social_democrata' || scenario.presidenteDefault.ideologia === 'esquerda' ? 80 : 35,
+        operarios: scenario.presidenteDefault.ideologia === 'social_democrata' || scenario.presidenteDefault.ideologia === 'esquerda' ? 78 : 48,
+        professores: scenario.presidenteDefault.ideologia === 'social_democrata' || scenario.presidenteDefault.ideologia === 'esquerda' ? 80 : 42,
+        advogados: scenario.presidenteDefault.ideologia === 'liberal' ? 68 : 56,
+        servidores: scenario.presidenteDefault.ideologia === 'social_democrata' || scenario.presidenteDefault.ideologia === 'esquerda' ? 66 : 52,
+        militares_seguranca: scenario.presidenteDefault.ideologia === 'conservador' ? 76 : 52
+      },
+      historico: [
+        {
+          mes: 1,
+          ano: 1,
+          aprovacao: mods.popularidadeGeral,
+          rejeicao: 100 - mods.popularidadeGeral - 12,
+          pib: mods.pibGrowth,
+          inflacao: mods.inflation
+        }
+      ]
+    },
+    congresso: {
+      deputadosBase: calculatedBaseDeputados || mods.baseCongresso,
+      deputadosCentrao: calculatedCentraoDeputados || (513 - mods.baseCongresso - mods.oposicaoCongresso),
+      deputadosOposicao: calculatedOposicaoDeputados || mods.oposicaoCongresso,
+      senadoresBase: calculatedBaseSenadores || Math.floor(mods.baseCongresso * 0.2),
+      senadoresOposicao: calculatedOposicaoSenadores || (81 - Math.floor(mods.baseCongresso * 0.2)),
+      relacaoPresidenteCamara: 60,
+      relacaoPresidenteSenado: 65,
+      governabilidade: Math.round(((calculatedBaseDeputados || mods.baseCongresso) / 513) * 100),
+      emendasPagasAno: 0,
+      emendasOrcamentoTotal: 25,
+      climaCPI: 20,
+      riscoImpeachment: 15
+    },
+    partidos: initialParties,
+    deputados: gerarBancoDeputados(),
+    ministros: JSON.parse(JSON.stringify(INITIAL_MINISTERS)),
+    governadores: JSON.parse(JSON.stringify(BRAZIL_GOVERNORS)),
+    stf: {
+      ministros: JSON.parse(JSON.stringify(INITIAL_STF)),
+      climaHarmonia: 70
+    },
+    bancoJuristas: JSON.parse(JSON.stringify(JURISTAS_DATABASE)),
+    pgr: {
+      nome: 'Paulo Gonet Branco',
+      cargo: 'Procurador-Geral da República',
+      idade: 63,
+      tempoCarreiraMPF: 36,
+      perfil: 'institucionalista',
+      mesInicioMandato: 1,
+      mandatoTerminoMes: 24,
+      mesesMandatoCumpridos: 0,
+      mandatosCumpridos: 1,
+      origemEscolha: 'fora_da_lista',
+      alinhamentoGoverno: 68,
+      autonomia: 86,
+      reputacaoMPF: 90,
+      investigacoesAtivas: [
+        {
+          id: 'inv_1',
+          alvoNome: 'Deputado sob suspeita',
+          alvoTipo: 'deputado',
+          alvoId: 'dep_sample',
+          motivo: 'Suposto envolvimento em desvio de emendas parlamentares',
+          progresso: 40,
+          gravidade: 'moderada',
+          status: 'investigando'
+        }
+      ],
+      foto: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
+      biografia: 'Subprocurador-Geral da República com perfil técnico e constitucionalista, mantendo discrição, rigor processual e prudência institucional.',
+      acoesPropostasSTFCount: 2
+    },
+    leis: JSON.parse(JSON.stringify(CATALOG_LAWS)),
+    decisoesPendentes: [
+      POOL_DECISIONS[0],
+      POOL_DECISIONS[1]
+    ],
+    decisoesTomadas: [],
+    feedSocial: [
+      {
+        id: 'post_init_1',
+        autor: 'G1 Política',
+        arroba: '@g1politica',
+        avatar: '📰',
+        conteudo: `Posse presidencial em Brasília: ${scenario.presidenteDefault.nome} ${scenario.presidenteDefault.sobrenome} sobe a rampa do Planalto sob aplausos e promete mandato histórico.`,
+        curtidas: '45.2k',
+        retweets: '8.4k',
+        horario: 'Agora',
+        tipo: 'noticia'
+      },
+      {
+        id: 'post_init_2',
+        autor: 'Faria Lima Elevator',
+        arroba: '@FariaLimaElevator',
+        avatar: '💼',
+        conteudo: 'Ibovespa abre em alta com expectativa do anúncio da equipe econômica. Dólar opera cotado a R$ 5,35.',
+        curtidas: '18.9k',
+        retweets: '3.1k',
+        horario: 'Há 15 min',
+        tipo: 'apoio'
+      },
+      {
+        id: 'post_init_3',
+        autor: 'Cidadão Vigilante',
+        arroba: '@brasileiro_puto',
+        avatar: '🇧🇷',
+        conteudo: 'Quero ver baixar o preço da picanha e da gasolina, o resto é conversa fiada de político!',
+        curtidas: '9.3k',
+        retweets: '2.2k',
+        horario: 'Há 32 min',
+        tipo: 'meme'
+      }
+    ],
+    noticiasRecentes: [
+      {
+        manchete: 'Presidente assume Planalto com foco em estabilidade e crescimento',
+        jornal: 'Folha de S.Paulo',
+        tipo: 'boa'
+      },
+      {
+        manchete: 'Centrão mapeia ministérios e avisa que cobrará caro por apoio no Congresso',
+        jornal: 'O Globo',
+        tipo: 'neutra'
+      }
+    ],
+    emendasDisponibilizadasEsteMes: 0,
+    aliquotaImposto: 33,
+    impostoConsumo: 15,
+    impostoIndustria: 10,
+    impostoRenda: 8,
+    impostoUnicoAtivo: false,
+    investimentoInfra: 22,
+    promessas: [],
+    acordosBarganha: [],
+    custoBarganhaMultiplicador: 1.0,
+    historicoOrcamentosAnuais: [],
+    statusJogo: 'jogando'
+  };
+
+  initialGameState.planoOrcamentarioAnual = initAnnualBudgetPlan(initialGameState, 1);
+  return initialGameState;
+}

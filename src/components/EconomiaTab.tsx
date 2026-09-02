@@ -1,0 +1,1241 @@
+import React, { useState, useEffect } from 'react';
+import { GameState, EconomySegment, SectorCategory } from '../types';
+import { ensureEconomySegments } from '../utils/economySimulation';
+import { sound } from '../utils/audio';
+import { 
+  DollarSign, 
+  TrendingUp, 
+  Percent, 
+  Building2, 
+  Scale, 
+  Layers,
+  Search,
+  Zap,
+  Briefcase,
+  Users,
+  Tag,
+  Landmark,
+  ShieldAlert,
+  HelpCircle,
+  Sparkles,
+  ChevronRight,
+  Factory,
+  ShoppingBag,
+  Wheat,
+  Globe,
+  ArrowUpRight,
+  ArrowDownRight,
+  Gauge,
+  PackageCheck,
+  AlertTriangle,
+  Boxes,
+  ExternalLink,
+  GraduationCap,
+  HeartPulse,
+  Ship
+} from 'lucide-react';
+
+interface EconomiaTabProps {
+  state: GameState;
+  onUpdateTaxRate: (aliquota: number) => void;
+  onUpdateInfraInvestment: (valorBi: number) => void;
+  onGovernmentActionOnSegment?: (
+    segmentId: string, 
+    actionType: 'incentivo_fiscal' | 'credito_bndes' | 'subvencao' | 'investimento_estruturante' | 'importar_insumos',
+    valorSubvencaoBi?: number
+  ) => void;
+  initialTargetSegmentId?: string;
+}
+
+type FilterCategory = 'todos' | SectorCategory | 'exportadores' | 'deficitarios' | 'insumo_critico' | 'publicos' | 'privados';
+
+export const EconomiaTab: React.FC<EconomiaTabProps> = ({
+  state,
+  onUpdateTaxRate,
+  onUpdateInfraInvestment,
+  onGovernmentActionOnSegment,
+  initialTargetSegmentId
+}) => {
+  const [activeFilter, setActiveFilter] = useState<FilterCategory>('todos');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedSegment, setSelectedSegment] = useState<EconomySegment | null>(null);
+
+  const segments = ensureEconomySegments(state);
+
+  // Calculate raw supply ratio without government imports for display
+  const populationRatio = (state.economia.populacaoMilhoes || 215.0) / 215.0;
+  const purchasingPowerFactor = (state.economia.poderCompraIndice || 100.0) / 100.0;
+  const finalConsumerDemandMultiplier = populationRatio * purchasingPowerFactor;
+
+  const rawDemandMap: { [segmentId: string]: number } = {};
+  segments.forEach(seg => {
+    const baseConsumerDemand = seg.demandaNacionalBi || Math.round(seg.producaoAnualBi * 0.7);
+    const elasticity = seg.natureza === 'publico' ? 1.0 : 0.85;
+    const scaledDemand = baseConsumerDemand * Math.pow(finalConsumerDemandMultiplier, elasticity);
+    rawDemandMap[seg.id] = Number(scaledDemand.toFixed(1));
+  });
+
+  segments.forEach(seg => {
+    if (seg.insumoRequeridoId && rawDemandMap[seg.insumoRequeridoId] !== undefined) {
+      rawDemandMap[seg.insumoRequeridoId] += seg.demandaInsumoBi;
+    }
+  });
+
+  // Map to quickly find supplier segment by ID
+  const segmentMap = new Map<string, EconomySegment>();
+  segments.forEach(s => segmentMap.set(s.id, s));
+
+  // Jump directly to supplier segment
+  const handleJumpToSegment = (targetId: string) => {
+    if (!targetId) return;
+    const targetSeg = segmentMap.get(targetId);
+    if (!targetSeg) return;
+
+    sound.playClick();
+    setActiveFilter('todos');
+    setSearchQuery('');
+    setSelectedSegment(null);
+
+    setTimeout(() => {
+      const el = document.getElementById(`segment-card-${targetId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('ring-2', 'ring-amber-400', 'scale-[1.03]');
+        setTimeout(() => {
+          el.classList.remove('ring-2', 'ring-amber-400', 'scale-[1.03]');
+        }, 2500);
+      }
+    }, 120);
+  };
+
+  useEffect(() => {
+    if (initialTargetSegmentId) {
+      handleJumpToSegment(initialTargetSegmentId);
+    }
+  }, [initialTargetSegmentId]);
+
+  // Filter segments based on tab & search query
+  const filteredSegments = segments.filter(seg => {
+    let matchesCategory = true;
+    if (activeFilter === 'primario' || activeFilter === 'secundario' || activeFilter === 'terciario') {
+      matchesCategory = seg.setor === activeFilter;
+    } else if (activeFilter === 'exportadores') {
+      matchesCategory = seg.saldoComercialBi > 0;
+    } else if (activeFilter === 'deficitarios') {
+      matchesCategory = seg.saldoComercialBi < 0;
+    } else if (activeFilter === 'insumo_critico') {
+      matchesCategory = seg.suprimentoInsumoPct < 100;
+    } else if (activeFilter === 'publicos') {
+      matchesCategory = seg.natureza === 'publico';
+    } else if (activeFilter === 'privados') {
+      matchesCategory = seg.natureza === 'privado';
+    }
+
+    const q = searchQuery.toLowerCase();
+    const matchesQuery = !q || 
+      seg.nome.toLowerCase().includes(q) ||
+      seg.produtoGerado.toLowerCase().includes(q) ||
+      seg.insumoNome.toLowerCase().includes(q) ||
+      seg.servicoPopulacao.toLowerCase().includes(q);
+
+    return matchesCategory && matchesQuery;
+  });
+
+  // Trade Balance & Global Metrics
+  const totalProducao = segments.reduce((sum, s) => sum + s.producaoAnualBi, 0);
+  const totalEmpregos = segments.reduce((sum, s) => sum + s.empregosMilhoes, 0);
+  const totalExportacoes = segments.reduce((sum, s) => sum + (s.saldoComercialBi > 0 ? s.saldoComercialBi : 0), 0);
+  const totalImportacoes = segments.reduce((sum, s) => sum + (s.saldoComercialBi < 0 ? Math.abs(s.saldoComercialBi) : 0), 0);
+  const balancaComercialBi = totalExportacoes - totalImportacoes;
+
+  const avgEficiencia = Math.round(
+    segments.reduce((sum, s) => sum + s.eficienciaProducaoPct, 0) / segments.length
+  );
+  const avgAtendimento = Math.round(
+    segments.reduce((sum, s) => sum + s.nivelAtendimentoPopulacao, 0) / segments.length
+  );
+
+  const primariosCount = segments.filter(s => s.setor === 'primario').length;
+  const secundariosCount = segments.filter(s => s.setor === 'secundario').length;
+  const terciariosCount = segments.filter(s => s.setor === 'terciario').length;
+  const exportadoresCount = segments.filter(s => s.saldoComercialBi > 0).length;
+  const deficitariosCount = segments.filter(s => s.saldoComercialBi < 0).length;
+  const insumosCriticosCount = segments.filter(s => s.suprimentoInsumoPct < 100).length;
+
+  const publicosCount = segments.filter(s => s.natureza === 'publico').length;
+  const privadosCount = segments.filter(s => s.natureza === 'privado').length;
+  const totalCustoPublicoUniaoBi = segments.reduce((sum, s) => sum + (s.natureza === 'publico' ? (s.custoManutencaoUniaoBi || 0) : 0), 0);
+
+  return (
+    <div className="space-y-6">
+      {/* Header Banner */}
+      <div className="bg-slate-900 rounded-xl p-5 border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <Boxes className="text-amber-400" size={24} />
+            <h1 className="text-xl font-bold font-cinzel text-slate-100">
+              Cadeia Produtiva Econômica dos 60 Segmentos Interconectados
+            </h1>
+          </div>
+          <p className="text-xs text-slate-400 mt-1">
+            Matriz de dependência insumo-produto: produção, eficiência, balança comercial (exportação/importação) e oferta ao consumidor.
+          </p>
+        </div>
+
+        <div className="bg-slate-950 px-4 py-2.5 rounded-xl border border-slate-800 flex items-center gap-4">
+          <div>
+            <span className="text-[11px] text-slate-400 block">Balança Comercial (Trade)</span>
+            <strong className={`font-mono text-base ${
+              balancaComercialBi >= 0 ? 'text-emerald-400' : 'text-rose-400'
+            }`}>
+              {balancaComercialBi >= 0 ? `+R$ ${balancaComercialBi.toFixed(1)} Bi (Superávit)` : `-R$ ${Math.abs(balancaComercialBi).toFixed(1)} Bi (Déficit)`}
+            </strong>
+          </div>
+          <div className="border-l border-slate-800 pl-4">
+            <span className="text-[11px] text-slate-400 block">Eficiência Média</span>
+            <strong className="font-mono text-base text-amber-300">
+              {avgEficiencia}%
+            </strong>
+          </div>
+        </div>
+      </div>
+
+      {/* Main 6 Macroeconomic Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        {/* GDP Card */}
+        <div className="bg-slate-900 rounded-xl p-4 border border-slate-800 space-y-1 hover:border-slate-700 transition-colors">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-slate-400 font-semibold uppercase">Crescimento do PIB</span>
+            <span className="p-1.5 rounded-lg bg-emerald-950/60 text-emerald-400">
+              <TrendingUp size={16} />
+            </span>
+          </div>
+          <div className="text-2xl font-bold font-mono text-emerald-400">
+            {state.economia.pibGrowth > 0 ? `+${state.economia.pibGrowth}%` : `${state.economia.pibGrowth}%`}
+          </div>
+          <p className="text-[11px] text-slate-400">
+            Produção Total Nivelada: <strong className="text-slate-200 font-mono">R$ {totalProducao.toFixed(0)} Bi</strong>
+          </p>
+        </div>
+
+        {/* Inflation Card */}
+        <div className="bg-slate-900 rounded-xl p-4 border border-slate-800 space-y-1 hover:border-slate-700 transition-colors">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-slate-400 font-semibold uppercase">Inflação (IPCA)</span>
+            <span className="p-1.5 rounded-lg bg-amber-950/60 text-amber-400">
+              <Percent size={16} />
+            </span>
+          </div>
+          <div className={`text-2xl font-bold font-mono ${
+            state.economia.inflation <= 4.5 ? 'text-emerald-400' : 'text-rose-400'
+          }`}>
+            {state.economia.inflation}%
+          </div>
+          <p className="text-[11px] text-slate-400">
+            Meta do Banco Central: <strong className="text-slate-300">3.0% (±1.5%)</strong>
+          </p>
+        </div>
+
+        {/* Public Debt Card */}
+        <div className="bg-slate-900 rounded-xl p-4 border border-slate-800 space-y-1 hover:border-slate-700 transition-colors">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-slate-400 font-semibold uppercase">Dívida Pública / PIB</span>
+            <span className={`p-1.5 rounded-lg ${state.economia.dividaPib > 80 ? 'bg-rose-950/60 text-rose-400' : 'bg-emerald-950/60 text-emerald-400'}`}>
+              <Landmark size={16} />
+            </span>
+          </div>
+          <div className={`text-2xl font-bold font-mono ${state.economia.dividaPib > 80 ? 'text-rose-400' : 'text-emerald-400'}`}>
+            {state.economia.dividaPib}%
+          </div>
+          <p className="text-[11px] text-slate-400">
+            {state.economia.dividaPib > 80 
+              ? 'Rating em Risco! Pressão sobre inflação e dólar.' 
+              : 'Grau de Investimento! Favorece juros baixos.'}
+          </p>
+        </div>
+
+        {/* Primary Surplus/Deficit Card */}
+        <div className="bg-slate-900 rounded-xl p-4 border border-slate-800 space-y-1 hover:border-slate-700 transition-colors">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-slate-400 font-semibold uppercase">Resultado Primário</span>
+            <span className={`p-1.5 rounded-lg ${state.economia.superavitDeficit >= 0 ? 'bg-emerald-950/60 text-emerald-400' : 'bg-rose-950/60 text-rose-400'}`}>
+              <Scale size={16} />
+            </span>
+          </div>
+          <div className={`text-2xl font-bold font-mono ${state.economia.superavitDeficit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {state.economia.superavitDeficit >= 0 ? `+R$ ${state.economia.superavitDeficit.toFixed(1)} Bi` : `-R$ ${Math.abs(state.economia.superavitDeficit).toFixed(1)} Bi`}
+          </div>
+          <p className="text-[11px] text-slate-400">
+            {state.economia.superavitDeficit >= 0 
+              ? 'Superávit reduz dívida pública.' 
+              : 'Déficit força endividamento.'}
+          </p>
+        </div>
+
+        {/* Export Surplus Card */}
+        <div className="bg-slate-900 rounded-xl p-4 border border-slate-800 space-y-1 hover:border-slate-700 transition-colors">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-slate-400 font-semibold uppercase">Exportações & Superávit</span>
+            <span className="p-1.5 rounded-lg bg-emerald-950/60 text-emerald-400">
+              <ArrowUpRight size={16} />
+            </span>
+          </div>
+          <div className="text-2xl font-bold font-mono text-emerald-400">
+            R$ {totalExportacoes.toFixed(0)} Bi
+          </div>
+          <p className="text-[11px] text-slate-400">
+            Saldo Comercial: <strong className="text-emerald-300 font-mono">R$ {balancaComercialBi.toFixed(0)} Bi</strong>
+          </p>
+        </div>
+
+        {/* Dollar Card */}
+        <div className="bg-slate-900 rounded-xl p-4 border border-slate-800 space-y-1 hover:border-slate-700 transition-colors">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-slate-400 font-semibold uppercase">Câmbio (Dólar)</span>
+            <span className="p-1.5 rounded-lg bg-indigo-950/60 text-indigo-400">
+              <DollarSign size={16} />
+            </span>
+          </div>
+          <div className="text-2xl font-bold font-mono text-indigo-300">
+            R$ {state.economia.dolar.toFixed(2)}
+          </div>
+          <p className="text-[11px] text-slate-400">
+            Reservas: <strong className="text-indigo-200 font-mono">US$ {state.economia.reservaInternacional} Bi</strong>
+          </p>
+        </div>
+      </div>
+
+      {/* Macro Policy Controls */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Tax Pressure Adjustment */}
+        <div className="bg-slate-900 rounded-xl p-5 border border-slate-800 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Layers className="text-amber-400" size={18} />
+              <div>
+                <h3 className="font-bold text-slate-100 text-sm">
+                  Carga Tributária (% do PIB)
+                </h3>
+                <span className={`text-[9px] font-bold uppercase tracking-wider ${
+                  state.impostoUnicoAtivo ? 'text-emerald-400' : 'text-sky-400'
+                }`}>
+                  {state.impostoUnicoAtivo ? 'Unificado via IVA Dual' : 'Regime Tradicional'}
+                </span>
+              </div>
+            </div>
+            <span className="font-mono font-bold text-amber-300 text-base bg-slate-950 px-2.5 py-0.5 rounded border border-slate-800">
+              {state.aliquotaImposto.toFixed(1)}%
+            </span>
+          </div>
+
+          <p className="text-xs text-slate-300 leading-relaxed">
+            {state.impostoUnicoAtivo 
+              ? 'A PEC unificou os impostos sobre consumo e indústria. A Cesta Básica Nacional está com alíquota zero, aliviando as Classes D/E!'
+              : 'O sistema atual é fragmentado. Altos impostos sobre consumo inflam a cesta básica; impostos sobre indústria criam fricção produtiva.'}
+          </p>
+
+          {/* Separate Taxes Breakdown */}
+          <div className="grid grid-cols-3 gap-2 py-1 border-y border-slate-800/80 my-2">
+            <div className="text-center p-1.5 bg-slate-950/45 rounded border border-slate-800/40">
+              <span className="block text-[9px] uppercase tracking-wider text-indigo-400 font-bold">Consumo</span>
+              <span className="text-xs font-mono font-extrabold text-slate-200">{(state.impostoConsumo ?? 15).toFixed(1)}%</span>
+            </div>
+            <div className="text-center p-1.5 bg-slate-950/45 rounded border border-slate-800/40">
+              <span className="block text-[9px] uppercase tracking-wider text-teal-400 font-bold">Indústria</span>
+              <span className="text-xs font-mono font-extrabold text-slate-200">{(state.impostoIndustria ?? 10).toFixed(1)}%</span>
+            </div>
+            <div className="text-center p-1.5 bg-slate-950/45 rounded border border-slate-800/40">
+              <span className="block text-[9px] uppercase tracking-wider text-amber-400 font-bold">Renda</span>
+              <span className="text-xs font-mono font-extrabold text-slate-200">{(state.impostoRenda ?? 8).toFixed(1)}%</span>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <input 
+              type="range"
+              min={28}
+              max={38}
+              step={0.5}
+              value={state.aliquotaImposto}
+              onChange={(e) => {
+                sound.playClick();
+                onUpdateTaxRate(Number(e.target.value));
+              }}
+              className="w-full accent-amber-400 cursor-pointer"
+            />
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span>28% (Austeridade)</span>
+              <span>33% (Média Atual)</span>
+              <span>38% (Alta Carga)</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Infrastructure & PAC Investment */}
+        <div className="bg-slate-900 rounded-xl p-5 border border-slate-800 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Building2 className="text-emerald-400" size={18} />
+              <h3 className="font-bold text-slate-100 text-sm">
+                Investimento em Logística & Infraestrutura PAC (R$ Bi/Ano)
+              </h3>
+            </div>
+            <span className="font-mono font-bold text-emerald-400 text-base bg-slate-950 px-2.5 py-0.5 rounded border border-slate-800">
+              R$ {state.investimentoInfra} Bi
+            </span>
+          </div>
+
+          <p className="text-xs text-slate-300">
+            Ferrovias, portos e rodovias reduzem os custos de transporte e aumentam a eficiência de abastecimento dos insumos industriais.
+          </p>
+
+          <div className="space-y-2">
+            <input 
+              type="range"
+              min={10}
+              max={50}
+              value={state.investimentoInfra}
+              onChange={(e) => {
+                sound.playClick();
+                onUpdateInfraInvestment(Number(e.target.value));
+              }}
+              className="w-full accent-emerald-400 cursor-pointer"
+            />
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span>R$ 10 Bi (Baixo)</span>
+              <span>R$ 25 Bi (Moderado)</span>
+              <span>R$ 50 Bi (Super PAC Logístico)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ======================================================== */}
+      {/* 60 DYNAMIC ECONOMY SEGMENTS MATRIX */}
+      {/* ======================================================== */}
+      <div className="bg-slate-900 rounded-xl p-6 border border-slate-800 space-y-6">
+        {/* Title & Stats Summary Bar */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+          <div>
+            <div className="flex items-center gap-2">
+              <Zap className="text-amber-400" size={20} />
+              <h2 className="text-lg font-bold text-slate-100 font-cinzel">
+                Matriz de Insumo-Produto (60 Segmentos)
+              </h2>
+            </div>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Cada segmento necessita de 1 insumo gerado por outro setor. Se o insumo nacional for insuficiente, o setor precisa importar com sobrecusto. Excedentes são exportados gerando receita de comércio exterior.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 bg-slate-950 p-3 rounded-lg border border-slate-800/80">
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Produção Total</span>
+              <span className="text-sm font-bold font-mono text-emerald-400">R$ {totalProducao.toFixed(0)} Bi</span>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Empregos Totais</span>
+              <span className="text-sm font-bold font-mono text-amber-300">{totalEmpregos.toFixed(1)} Mi</span>
+            </div>
+            <div className="bg-sky-950/40 p-1.5 rounded border border-sky-900/60">
+              <span className="text-[10px] text-sky-400 font-semibold uppercase tracking-wider block">🏛️ Manutenção União</span>
+              <span className="text-sm font-bold font-mono text-sky-300">R$ {totalCustoPublicoUniaoBi.toFixed(0)} Bi/ano</span>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Atendimento Povo</span>
+              <span className="text-sm font-bold font-mono text-indigo-300">{avgAtendimento}%</span>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Eficiência Média</span>
+              <span className="text-sm font-bold font-mono text-cyan-400">{avgEficiencia}%</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Sector Tabs & Search Bar */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Tabs Filter */}
+          <div className="flex items-center gap-1.5 bg-slate-950 p-1.5 rounded-lg border border-slate-800 overflow-x-auto">
+            <button
+              onClick={() => { sound.playClick(); setActiveFilter('todos'); }}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                activeFilter === 'todos' 
+                  ? 'bg-amber-500 text-slate-950 shadow-md font-bold' 
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              Todos ({segments.length})
+            </button>
+
+            <button
+              onClick={() => { sound.playClick(); setActiveFilter('publicos'); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                activeFilter === 'publicos' 
+                  ? 'bg-sky-600 text-white shadow-md font-bold' 
+                  : 'text-sky-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Landmark size={14} className="text-sky-400" />
+              <span>🏛️ Públicos / União ({publicosCount})</span>
+            </button>
+
+            <button
+              onClick={() => { sound.playClick(); setActiveFilter('privados'); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                activeFilter === 'privados' 
+                  ? 'bg-slate-700 text-white shadow-md font-bold' 
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Building2 size={14} className="text-slate-400" />
+              <span>🏢 Privados ({privadosCount})</span>
+            </button>
+
+            <button
+              onClick={() => { sound.playClick(); setActiveFilter('primario'); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                activeFilter === 'primario' 
+                  ? 'bg-emerald-600 text-white shadow-md font-bold' 
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Wheat size={14} className="text-emerald-400" />
+              <span>Primário ({primariosCount})</span>
+            </button>
+
+            <button
+              onClick={() => { sound.playClick(); setActiveFilter('secundario'); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                activeFilter === 'secundario' 
+                  ? 'bg-amber-600 text-white shadow-md font-bold' 
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Factory size={14} className="text-amber-400" />
+              <span>Secundário ({secundariosCount})</span>
+            </button>
+
+            <button
+              onClick={() => { sound.playClick(); setActiveFilter('terciario'); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                activeFilter === 'terciario' 
+                  ? 'bg-indigo-600 text-white shadow-md font-bold' 
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <ShoppingBag size={14} className="text-indigo-400" />
+              <span>Terciário ({terciariosCount})</span>
+            </button>
+
+            <button
+              onClick={() => { sound.playClick(); setActiveFilter('exportadores'); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                activeFilter === 'exportadores' 
+                  ? 'bg-emerald-700 text-white shadow-md font-bold' 
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <ArrowUpRight size={14} className="text-emerald-400" />
+              <span>Exportadores ({exportadoresCount})</span>
+            </button>
+
+            <button
+              onClick={() => { sound.playClick(); setActiveFilter('deficitarios'); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                activeFilter === 'deficitarios' 
+                  ? 'bg-rose-700 text-white shadow-md font-bold' 
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <ArrowDownRight size={14} className="text-rose-400" />
+              <span>Déficit/Importadores ({deficitariosCount})</span>
+            </button>
+
+            {insumosCriticosCount > 0 && (
+              <button
+                onClick={() => { sound.playClick(); setActiveFilter('insumo_critico'); }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                  activeFilter === 'insumo_critico' 
+                    ? 'bg-amber-600 text-white shadow-md font-bold' 
+                    : 'text-amber-400 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <AlertTriangle size={14} />
+                <span>Gargalo de Insumo ({insumosCriticosCount})</span>
+              </button>
+            )}
+          </div>
+
+          {/* Search Box */}
+          <div className="relative min-w-[240px]">
+            <Search size={16} className="absolute left-3 top-2.5 text-slate-500" />
+            <input 
+              type="text"
+              placeholder="Buscar segmento, produto, insumo..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+            />
+          </div>
+        </div>
+
+        {/* Action Points Notice */}
+        <div className="bg-slate-950/80 border border-slate-800 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+          <div className="flex items-center gap-2">
+            <span 
+              className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40 font-mono"
+              title={
+                state.detalhesRolagemAcoes
+                  ? `Rolagem: ${state.detalhesRolagemAcoes.tipo} -> [${
+                      state.detalhesRolagemAcoes.tipo === '1d6+1d12'
+                        ? `${state.detalhesRolagemAcoes.d6_1} e ${state.detalhesRolagemAcoes.d12}`
+                        : `${state.detalhesRolagemAcoes.d6_1} e ${state.detalhesRolagemAcoes.d6_2}`
+                    }] = ${state.detalhesRolagemAcoes.total}`
+                  : ''
+              }
+            >
+              ⚡ {state.acoesRestantes} / {state.acoesMaximasTurno} Ações de Governo Restantes
+            </span>
+            <span>Intervenções estatais consomem 1 Ação Presidencial para expandir insumos ou baixar preços.</span>
+          </div>
+          <span className="text-slate-400 text-[11px] font-mono">
+            Orçamento Livre da União: <strong className="text-emerald-400">R$ {state.economia.orcamentoLivre} Bi</strong>
+          </span>
+        </div>
+
+        {/* ======================================================== */}
+        {/* CENTRAL DE IMPORTAÇÃO E RESERVAS DE INSUMOS (DÓLARES DAS RESERVAS) */}
+        {/* ======================================================== */}
+        <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-5 space-y-4 shadow-lg">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800/80 pb-3">
+            <div className="flex items-center gap-2.5">
+              <span className="p-2 rounded-lg bg-indigo-950 border border-indigo-800/40 text-indigo-400">
+                <Ship size={20} />
+              </span>
+              <div>
+                <h3 className="text-base font-bold text-slate-100 font-cinzel">
+                  Central de Importação e Reservas de Insumos (USD)
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Importações diretas financiadas pelas Reservas Internacionais para suprir gargalos industriais domésticos.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-4 bg-slate-900/60 px-4 py-2 rounded-lg border border-slate-800 font-mono text-xs">
+              <div>
+                <span className="text-[10px] text-slate-400 block">Reservas Cambiais</span>
+                <strong className="text-indigo-300 text-sm">US$ {(state.economia.reservaInternacional || 345.0).toFixed(2)} Bi</strong>
+              </div>
+              <div className="border-l border-slate-800 pl-4">
+                <span className="text-[10px] text-slate-400 block">Custo de Câmbio</span>
+                <strong className="text-amber-400 text-sm">R$ {state.economia.dolar.toFixed(2)} / US$</strong>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-300 leading-relaxed">
+            O governo pode agir de duas formas para garantir o abastecimento de insumos industriais críticos:
+            <span className="block mt-1">
+              1. 🚢 <strong>Importação Mensal Contínua</strong>: Garante o abastecimento de 100% mês a mês, gerando um custo fixo recorrente em dólares nas Reservas Cambiais.
+            </span>
+            <span className="block mt-1">
+              2. 🔋 <strong>Estoque Estratégico Antecipado</strong>: O governo investe dólares das reservas <strong>de uma única vez</strong> para adquirir e estocar insumos para <strong>1, 2 ou 3 anos</strong>. Os insumos estocados são consumidos mensalmente de graça, garantindo 100% de abastecimento sem despesas correntes até o estoque acabar!
+            </span>
+            <span className="text-amber-300 block mt-2 font-medium">
+              ⚠️ Nota Cambial: Quanto mais valorizado estiver o Real frente ao dólar (câmbio baixo), mais barato custa importar e estocar insumos para o país.
+            </span>
+          </p>
+
+          {/* Table of Bottlenecks and Contracts */}
+          <div className="overflow-x-auto bg-slate-900/40 rounded-xl border border-slate-800/80">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400 uppercase tracking-wider text-[10px] bg-slate-900/60">
+                  <th className="p-3 font-semibold">Setor Beneficiado</th>
+                  <th className="p-3 font-semibold">Insumo Crítico</th>
+                  <th className="p-3 font-semibold text-center">Abastecimento & Estoque</th>
+                  <th className="p-3 font-semibold text-center">Custos de Compra (USD)</th>
+                  <th className="p-3 font-semibold text-right">Ações do Governo (Gasta 1 Ação)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/40">
+                {segments.filter(seg => {
+                  const provider = segmentMap.get(seg.insumoRequeridoId);
+                  const providerDemand = provider ? (rawDemandMap[provider.id] || provider.producaoAnualBi) : 0;
+                  const supplyRatio = provider && providerDemand > 0 ? provider.producaoAnualBi / providerDemand : 1.0;
+                  return supplyRatio < 1.0 || seg.insumosImportadosGoverno || (seg.reservaInsumoEstocadaBRL && seg.reservaInsumoEstocadaBRL > 0);
+                }).map(seg => {
+                  const provider = segmentMap.get(seg.insumoRequeridoId);
+                  const providerDemand = provider ? (rawDemandMap[provider.id] || provider.producaoAnualBi) : 0;
+                  const supplyRatio = provider && providerDemand > 0 ? provider.producaoAnualBi / providerDemand : 1.0;
+                  const missingBRL = seg.demandaInsumoBi * (1 - supplyRatio);
+                  const costUSD = (missingBRL / 12) / state.economia.dolar;
+                  
+                  // Strategic Stockpile upfront costs
+                  const baseBottleneckBRL = Math.max(0.12, missingBRL);
+                  const cost1YrUSD = baseBottleneckBRL / state.economia.dolar;
+                  const cost2YrUSD = (baseBottleneckBRL * 2) / state.economia.dolar;
+                  const cost3YrUSD = (baseBottleneckBRL * 3) / state.economia.dolar;
+
+                  const stockpileBRL = seg.reservaInsumoEstocadaBRL || 0;
+                  const monthlyConsumptionBRL = missingBRL / 12;
+                  const monthsRemaining = stockpileBRL > 0 && monthlyConsumptionBRL > 0 
+                    ? stockpileBRL / monthlyConsumptionBRL 
+                    : stockpileBRL > 0 ? 99 : 0;
+                  
+                  return (
+                    <tr key={`import-row-${seg.id}`} className="hover:bg-slate-900/30 transition-colors">
+                      <td className="p-3">
+                        <div className="flex items-center gap-2">
+                          <span className="text-lg bg-slate-950 p-1 rounded border border-slate-800">{seg.icone}</span>
+                          <div>
+                            <span className="font-bold text-slate-200 block">{seg.nome}</span>
+                            <span className="text-[10px] text-slate-500 uppercase tracking-wider">{seg.setor}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="p-3">
+                        <div>
+                          <span className="font-medium text-slate-300 block">{seg.insumoNome}</span>
+                          <span className="text-[10px] text-slate-500">Fornecedor: {provider ? provider.nome : 'Mercado'}</span>
+                        </div>
+                      </td>
+                      <td className="p-3 text-center">
+                        <div className="flex flex-col items-center gap-1.5">
+                          {stockpileBRL > 0 ? (
+                            <div className="bg-emerald-950/40 border border-emerald-800/60 rounded px-2 py-1 text-center max-w-[160px]">
+                              <span className="text-[10px] text-emerald-300 font-bold block">🔋 ESTOQUE ATIVO</span>
+                              <span className="font-mono text-emerald-400 font-bold block text-[11px] mt-0.5">R$ {stockpileBRL.toFixed(2)} Bi</span>
+                              <span className="text-[9px] text-slate-400 block mt-0.5">
+                                {monthsRemaining >= 90 ? 'Segurança Permanente' : `~${monthsRemaining.toFixed(1)} meses restantes`}
+                              </span>
+                            </div>
+                          ) : seg.insumosImportadosGoverno ? (
+                            <span className="px-2 py-0.5 rounded font-mono font-bold text-[10px] bg-sky-950/60 text-sky-300 border border-sky-800/50">
+                              🚢 100% (Importação Contínua)
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded font-mono font-bold text-[10px] bg-rose-950/60 text-rose-300 border border-rose-800/50">
+                              ⚠️ {Math.round(supplyRatio * 100)}% (Gargalo Ativo)
+                            </span>
+                          )}
+                          <span className="text-[9px] text-slate-500">Produção nacional cobre: {Math.round(supplyRatio * 100)}%</span>
+                        </div>
+                      </td>
+                      <td className="p-3 text-center">
+                        <div className="space-y-1 text-left inline-block font-mono text-[10px]">
+                          <div>
+                            <span className="text-slate-500">Mensal:</span> <span className="text-rose-400 font-bold">US$ {costUSD.toFixed(3)} Bi</span>
+                          </div>
+                          <div className="border-t border-slate-800/60 my-1"></div>
+                          <div>
+                            <span className="text-slate-400">1 Ano:</span> <span className="text-emerald-400 font-bold">US$ {cost1YrUSD.toFixed(3)} Bi</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">2 Anos:</span> <span className="text-emerald-400 font-bold">US$ {cost2YrUSD.toFixed(3)} Bi</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">3 Anos:</span> <span className="text-emerald-400 font-bold">US$ {cost3YrUSD.toFixed(3)} Bi</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="p-3 text-right">
+                        <div className="flex flex-col gap-2 items-end">
+                          {/* Monthly Toggle Button */}
+                          <button
+                            disabled={state.acoesRestantes <= 0 && !seg.insumosImportadosGoverno}
+                            onClick={() => {
+                              sound.playClick();
+                              if (onGovernmentActionOnSegment) {
+                                onGovernmentActionOnSegment(seg.id, 'importar_insumos');
+                              }
+                            }}
+                            className={`w-full max-w-[170px] px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all inline-flex items-center justify-center gap-1.5 ${
+                              seg.insumosImportadosGoverno
+                                ? 'bg-sky-950 text-sky-300 border-sky-800 hover:bg-sky-900/60'
+                                : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
+                            } disabled:opacity-40 disabled:cursor-not-allowed`}
+                          >
+                            <Ship size={12} />
+                            <span>{seg.insumosImportadosGoverno ? 'Contrato Contínuo' : 'Importação Mensal'}</span>
+                          </button>
+
+                          {/* Upfront Strategic Stockpile Buttons */}
+                          <div className="flex flex-col gap-1 w-full max-w-[170px] text-right">
+                            <span className="text-[9px] text-slate-500 font-semibold block pr-1 uppercase tracking-wider">⚡ Comprar Estoque</span>
+                            <div className="grid grid-cols-3 gap-1">
+                              <button
+                                disabled={state.acoesRestantes <= 0}
+                                onClick={() => {
+                                  sound.playClick();
+                                  if (onGovernmentActionOnSegment) {
+                                    onGovernmentActionOnSegment(seg.id, 'estocar_reserva_12m');
+                                  }
+                                }}
+                                className="bg-emerald-950/60 hover:bg-emerald-900 text-emerald-300 border border-emerald-800/40 rounded py-1 font-bold text-[10px] transition-colors disabled:opacity-40"
+                                title={`Gastar US$ ${cost1YrUSD.toFixed(3)} Bi para estocar 1 ano de insumos`}
+                              >
+                                +1 Ano
+                              </button>
+                              <button
+                                disabled={state.acoesRestantes <= 0}
+                                onClick={() => {
+                                  sound.playClick();
+                                  if (onGovernmentActionOnSegment) {
+                                    onGovernmentActionOnSegment(seg.id, 'estocar_reserva_24m');
+                                  }
+                                }}
+                                className="bg-emerald-950/60 hover:bg-emerald-900 text-emerald-300 border border-emerald-800/40 rounded py-1 font-bold text-[10px] transition-colors disabled:opacity-40"
+                                title={`Gastar US$ ${cost2YrUSD.toFixed(3)} Bi para estocar 2 anos de insumos`}
+                              >
+                                +2 Anos
+                              </button>
+                              <button
+                                disabled={state.acoesRestantes <= 0}
+                                onClick={() => {
+                                  sound.playClick();
+                                  if (onGovernmentActionOnSegment) {
+                                    onGovernmentActionOnSegment(seg.id, 'estocar_reserva_36m');
+                                  }
+                                }}
+                                className="bg-emerald-950/60 hover:bg-emerald-900 text-emerald-300 border border-emerald-800/40 rounded py-1 font-bold text-[10px] transition-colors disabled:opacity-40"
+                                title={`Gastar US$ ${cost3YrUSD.toFixed(3)} Bi para estocar 3 anos de insumos`}
+                              >
+                                +3 Anos
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {segments.filter(seg => {
+                  const provider = segmentMap.get(seg.insumoRequeridoId);
+                  const providerDemand = provider ? (rawDemandMap[provider.id] || provider.producaoAnualBi) : 0;
+                  const supplyRatio = provider && providerDemand > 0 ? provider.producaoAnualBi / providerDemand : 1.0;
+                  return supplyRatio < 1.0 || seg.insumosImportadosGoverno || (seg.reservaInsumoEstocadaBRL && seg.reservaInsumoEstocadaBRL > 0);
+                }).length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="p-8 text-center text-slate-400">
+                      <div className="flex flex-col items-center justify-center gap-2">
+                        <span className="text-2xl">🌱</span>
+                        <span className="font-semibold text-slate-300 text-sm">Abastecimento Perfeito!</span>
+                        <p className="max-w-md text-[11px] text-slate-500 leading-relaxed mt-1">
+                          Toda a cadeia produtiva nacional está com 100% de abastecimento interno de insumos! Não há gargalos de produção ativos no momento.
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Grid of Segments */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredSegments.map((seg) => {
+            const isPrimario = seg.setor === 'primario';
+            const isSecundario = seg.setor === 'secundario';
+
+            const sectorBadgeColor = isPrimario 
+              ? 'bg-emerald-950/80 text-emerald-400 border-emerald-800/60'
+              : isSecundario
+              ? 'bg-amber-950/80 text-amber-300 border-amber-800/60'
+              : 'bg-indigo-950/80 text-indigo-300 border-indigo-800/60';
+
+            const sectorLabel = isPrimario ? 'Primário' : isSecundario ? 'Secundário' : 'Terciário';
+
+            // Find provider segment name
+            const providerSeg = segmentMap.get(seg.insumoRequeridoId);
+            const providerName = providerSeg ? providerSeg.nome : 'Mercado Interno';
+
+            // Consumer class badge
+            const classLabel = 
+              seg.classeConsumidoraPrincipal === 'classe_de' ? 'Classe DE (Baixa Renda)' :
+              seg.classeConsumidoraPrincipal === 'classe_c' ? 'Classe C (Média)' :
+              seg.classeConsumidoraPrincipal === 'classe_ab' ? 'Classe AB (Alta Renda)' : 'Todas as Classes';
+
+            return (
+              <div 
+                key={seg.id}
+                id={`segment-card-${seg.id}`}
+                className="bg-slate-950 rounded-xl p-4 border border-slate-800 hover:border-slate-700 transition-all flex flex-col justify-between gap-4 group shadow-md duration-300"
+              >
+                {/* Header Segment info */}
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-2xl p-1.5 bg-slate-900 rounded-lg border border-slate-800 group-hover:scale-110 transition-transform">
+                        {seg.icone}
+                      </span>
+                      <div>
+                        <h3 className="font-bold text-slate-100 text-sm group-hover:text-amber-300 transition-colors">
+                          {seg.nome}
+                        </h3>
+                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                          <span className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border ${sectorBadgeColor} uppercase tracking-wider`}>
+                            {sectorLabel}
+                          </span>
+                          {seg.natureza === 'publico' ? (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-sky-950 text-sky-300 border border-sky-800/80 flex items-center gap-1" title="Segmento essencial mantido e financiado pelo orçamento da União">
+                              🏛️ Público (União)
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-slate-900 text-slate-400 border border-slate-800 flex items-center gap-1">
+                              🏢 Privado
+                            </span>
+                          )}
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-slate-900 text-slate-400 border border-slate-800">
+                            Eficiência: <strong className={seg.eficienciaProducaoPct >= 100 ? 'text-emerald-400' : 'text-amber-400'}>{seg.eficienciaProducaoPct}%</strong>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => { sound.playClick(); setSelectedSegment(seg); }}
+                      className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 text-xs"
+                      title="Detalhar Cadeia de Insumos"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+
+                  {/* Interconnected Input-Output Dependency Box */}
+                  <div className="bg-slate-900/80 rounded-lg p-2.5 border border-slate-800 space-y-1.5 text-[11px]">
+                    <div className="flex items-center justify-between text-slate-200">
+                      <span><strong className="text-slate-400 font-semibold">📦 Produto Gerado:</strong> {seg.produtoGerado}</span>
+                    </div>
+
+                    {/* Required Input & Supplier */}
+                    <div className="pt-1 border-t border-slate-800/80 flex items-start justify-between gap-1">
+                      <div>
+                        <span className="text-slate-400 font-semibold block">🔄 Insumo Necessário:</span>
+                        <button
+                          onClick={() => handleJumpToSegment(seg.insumoRequeridoId)}
+                          className="text-left font-medium text-amber-300 hover:text-amber-200 hover:underline flex items-center gap-1 group/btn cursor-pointer"
+                          title={`Ver segmento fornecedor: ${providerName}`}
+                        >
+                          <span>{seg.insumoNome}</span>
+                          <ExternalLink size={12} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:translate-x-0.5 transition-all text-amber-400" />
+                        </button>
+                        <span className="text-[10px] text-slate-500 block">
+                          Demanda: R$ {seg.demandaInsumoBi} Bi/ano (Fornecedor:{' '}
+                          <button
+                            onClick={() => handleJumpToSegment(seg.insumoRequeridoId)}
+                            className="text-amber-400/90 hover:text-amber-300 underline font-semibold cursor-pointer"
+                            title={`Ir para segmento ${providerName}`}
+                          >
+                            {providerName}
+                          </button>)
+                        </span>
+                      </div>
+
+                      <div className="text-right">
+                        <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${
+                          seg.suprimentoInsumoPct >= 100 
+                            ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800' 
+                            : 'bg-rose-950/80 text-rose-300 border-rose-800'
+                        }`}>
+                          {seg.suprimentoInsumoPct >= 100 ? '100% Nacional' : `${seg.suprimentoInsumoPct}% (Gargalo)`}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Trade Balance / Export / Import status */}
+                    <div className="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[10px]">
+                      <span className="text-slate-400">Comércio Exterior:</span>
+                      {seg.saldoComercialBi > 0 ? (
+                        <span className="font-mono font-bold text-emerald-400 flex items-center gap-0.5">
+                          <ArrowUpRight size={12} /> Exportado: +R$ {seg.saldoComercialBi} Bi
+                        </span>
+                      ) : seg.saldoComercialBi < 0 ? (
+                        <span className="font-mono font-bold text-rose-400 flex items-center gap-0.5">
+                          <ArrowDownRight size={12} /> Importado: -R$ {Math.abs(seg.saldoComercialBi)} Bi
+                        </span>
+                      ) : (
+                        <span className="font-mono text-slate-400">Equilibrado</span>
+                      )}
+                    </div>
+
+                    {/* Union Public Budget Guarantee */}
+                    {seg.natureza === 'publico' && (
+                      <div className="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[10px]">
+                        <span className="text-sky-300 font-semibold flex items-center gap-1">🏛️ Financiado pela União:</span>
+                        <span className="font-mono font-bold text-sky-200">R$ {seg.custoManutencaoUniaoBi} Bi/ano</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Metrics Grid */}
+                <div className="grid grid-cols-3 gap-2 py-2 border-y border-slate-800/60 text-center">
+                  <div>
+                    <span className="text-[10px] text-slate-400 block uppercase">Produção Anual</span>
+                    <strong className="text-xs font-mono font-bold text-emerald-400">
+                      R$ {seg.producaoAnualBi} Bi
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 block uppercase">Empregos</span>
+                    <strong className="text-xs font-mono font-bold text-amber-300">
+                      {seg.empregosMilhoes} Mi
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 block uppercase">Índice Preço</span>
+                    <strong className={`text-xs font-mono font-bold ${seg.indicePreco > 108 ? 'text-rose-400' : 'text-slate-200'}`}>
+                      {seg.indicePreco} pts
+                    </strong>
+                  </div>
+                </div>
+
+                {/* Population Satisfaction Bar & Demographic Target */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="text-slate-400">{classLabel}:</span>
+                    <span className="font-mono font-bold text-indigo-300">{seg.nivelAtendimentoPopulacao}% Cobertura</span>
+                  </div>
+                  <div className="w-full bg-slate-900 h-2 rounded-full overflow-hidden border border-slate-800">
+                    <div 
+                      className="bg-gradient-to-r from-amber-500 via-indigo-500 to-emerald-400 h-full transition-all duration-500" 
+                      style={{ width: `${seg.nivelAtendimentoPopulacao}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Active Badges */}
+                <div className="flex flex-wrap gap-1 text-[10px]">
+                  {seg.incentivoFiscalAtivo && (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
+                      🏷️ Incentivo Fiscal
+                    </span>
+                  )}
+                  {seg.creditoBndesAtivo && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
+                      🏦 Crédito BNDES
+                    </span>
+                  )}
+                  {seg.investimentoEstruturanteAtivo && (
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800">
+                      ⚡ Estruturante
+                    </span>
+                  )}
+                  {seg.insumosImportadosGoverno && (
+                    <span className="px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800">
+                      🚢 Insumo Importado (Reservas USD)
+                    </span>
+                  )}
+                  {seg.reservaInsumoEstocadaBRL && seg.reservaInsumoEstocadaBRL > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
+                      🔋 Estoque Estratégico Ativo (R$ {seg.reservaInsumoEstocadaBRL.toFixed(2)} Bi)
+                    </span>
+                  )}
+                  {seg.subvencaoGovernoBi && seg.subvencaoGovernoBi > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800">
+                      💸 Subvenção R$ {seg.subvencaoGovernoBi} Bi
+                    </span>
+                  )}
+                </div>
+
+                {/* Government Action Buttons */}
+                <div className="pt-2 border-t border-slate-800/80 space-y-2">
+                  <span className="text-[10px] font-semibold uppercase text-slate-400 block">
+                    Intervenções Estatais (1 Ação de Governo):
+                  </span>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      disabled={state.acoesRestantes <= 0}
+                      onClick={() => {
+                        sound.playClick();
+                        if (onGovernmentActionOnSegment) {
+                          onGovernmentActionOnSegment(seg.id, 'incentivo_fiscal');
+                        }
+                      }}
+                      className={`px-2 py-1.5 rounded text-[11px] font-medium border transition-all text-left flex items-center justify-between ${
+                        seg.incentivoFiscalAtivo 
+                          ? 'bg-emerald-900/60 border-emerald-600 text-emerald-200'
+                          : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700 hover:bg-slate-800'
+                      } disabled:opacity-40 disabled:cursor-not-allowed`}
+                    >
+                      <span>🏷️ Isenção Fiscal</span>
+                      <span className="font-mono text-[9px] text-slate-400">+Eficiência</span>
+                    </button>
+
+                    <button
+                      disabled={state.acoesRestantes <= 0 || seg.creditoBndesAtivo}
+                      onClick={() => {
+                        sound.playClick();
+                        if (onGovernmentActionOnSegment) {
+                          onGovernmentActionOnSegment(seg.id, 'credito_bndes');
+                        }
+                      }}
+                      className="px-2 py-1.5 rounded text-[11px] font-medium border bg-slate-900 border-slate-800 text-slate-300 hover:border-amber-600/60 hover:text-amber-300 hover:bg-slate-800 transition-all text-left flex items-center justify-between disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <span>🏦 Crédito BNDES</span>
+                      <span className="font-mono text-[9px] text-slate-400">+Insumos</span>
+                    </button>
+
+                    <button
+                      disabled={state.acoesRestantes <= 0 || state.economia.orcamentoLivre < 2.0}
+                      onClick={() => {
+                        sound.playClick();
+                        if (onGovernmentActionOnSegment) {
+                          onGovernmentActionOnSegment(seg.id, 'subvencao', 2.0);
+                        }
+                      }}
+                      className="px-2 py-1.5 rounded text-[11px] font-medium border bg-slate-900 border-slate-800 text-slate-300 hover:border-rose-600/60 hover:text-rose-300 hover:bg-slate-800 transition-all text-left flex items-center justify-between disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <span>💸 Subvenção</span>
+                      <span className="font-mono text-[9px] text-slate-400">R$2 Bi</span>
+                    </button>
+
+                    <button
+                      disabled={state.acoesRestantes <= 0 || state.economia.orcamentoLivre < 3.0 || seg.investimentoEstruturanteAtivo}
+                      onClick={() => {
+                        sound.playClick();
+                        if (onGovernmentActionOnSegment) {
+                          onGovernmentActionOnSegment(seg.id, 'investimento_estruturante');
+                        }
+                      }}
+                      className="px-2 py-1.5 rounded text-[11px] font-medium border bg-slate-900 border-slate-800 text-slate-300 hover:border-indigo-600/60 hover:text-indigo-300 hover:bg-slate-800 transition-all text-left flex items-center justify-between disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <span>⚡ Estruturante</span>
+                      <span className="font-mono text-[9px] text-slate-400">R$3 Bi</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Detail Modal for Selected Segment */}
+      {selectedSegment && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl max-w-lg w-full p-6 text-slate-100 shadow-2xl space-y-5 animate-in fade-in zoom-in duration-200">
+            <div className="flex items-start justify-between border-b border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <span className="text-3xl p-2 bg-slate-950 rounded-xl border border-slate-800">
+                  {selectedSegment.icone}
+                </span>
+                <div>
+                  <h3 className="text-lg font-bold text-white font-cinzel">{selectedSegment.nome}</h3>
+                  <span className="text-xs text-amber-400 uppercase tracking-wider font-mono">
+                    Setor {selectedSegment.setor.toUpperCase()} • Eficiência: {selectedSegment.eficienciaProducaoPct}%
+                  </span>
+                </div>
+              </div>
+              <button 
+                onClick={() => setSelectedSegment(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Supply Chain Details */}
+            <div className="space-y-3 bg-slate-950 p-4 rounded-xl border border-slate-800 text-xs">
+              <div>
+                <span className="text-slate-400 font-bold block mb-0.5">📦 Produto Final Gerado:</span>
+                <p className="text-emerald-300 font-medium">{selectedSegment.produtoGerado}</p>
+              </div>
+
+              <div>
+                <span className="text-slate-400 font-bold block mb-1">🔄 Insumo Requerido (Matéria-prima):</span>
+                <button
+                  onClick={() => handleJumpToSegment(selectedSegment.insumoRequeridoId)}
+                  className="w-full text-left font-medium text-amber-300 hover:text-amber-200 flex items-center justify-between gap-2 bg-amber-950/40 hover:bg-amber-900/50 px-3 py-2 rounded-lg border border-amber-800/60 transition-colors my-1 group/btn cursor-pointer"
+                  title={`Ir para o segmento fornecedor: ${segmentMap.get(selectedSegment.insumoRequeridoId)?.nome || 'Mercado Interno'}`}
+                >
+                  <div>
+                    <span className="block text-xs font-bold text-amber-200">{selectedSegment.insumoNome}</span>
+                    <span className="text-[11px] text-slate-300">
+                      Fornecido pelo segmento: <strong className="text-amber-400 font-semibold">{segmentMap.get(selectedSegment.insumoRequeridoId)?.nome || 'Mercado Interno'}</strong>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px] text-amber-400 font-bold shrink-0">
+                    <span>Ir ao Segmento</span>
+                    <ExternalLink size={14} className="group-hover/btn:translate-x-0.5 transition-transform" />
+                  </div>
+                </button>
+                <span className="text-[11px] text-slate-400 mt-1 block">
+                  Demanda Anual de Insumo: R$ {selectedSegment.demandaInsumoBi} Bi | Suprimento Nacional: <strong>{selectedSegment.suprimentoInsumoPct}%</strong>
+                </span>
+                {selectedSegment.custoImportacaoExtraBi > 0 && (
+                  <span className="text-[11px] text-rose-400 font-mono mt-0.5 block">
+                    ⚠️ Déficit de Insumo! Custos de Importação Extra: R$ {selectedSegment.custoImportacaoExtraBi} Bi/ano.
+                  </span>
+                )}
+              </div>
+
+              <div>
+                <span className="text-amber-400 font-bold block mb-0.5">👥 Serviço/Produto Entregue ao Cidadão:</span>
+                <p className="text-slate-200">{selectedSegment.servicoPopulacao}</p>
+              </div>
+            </div>
+
+            {/* Ownership & State Funding Nature Box */}
+            <div className={`p-3.5 rounded-xl border text-xs space-y-1 ${
+              selectedSegment.natureza === 'publico' 
+                ? 'bg-sky-950/60 border-sky-800/80 text-sky-100' 
+                : 'bg-slate-950 border-slate-800 text-slate-300'
+            }`}>
+              <div className="flex items-center justify-between">
+                <span className="font-bold flex items-center gap-1.5 text-sm">
+                  {selectedSegment.natureza === 'publico' ? '🏛️ Segmento Público Estatal (Financiado pela União)' : '🏢 Segmento de Iniciativa Privada'}
+                </span>
+                {selectedSegment.natureza === 'publico' && (
+                  <span className="font-mono font-bold text-sky-300 text-xs bg-sky-900/80 px-2 py-0.5 rounded border border-sky-700">
+                    Custo União: R$ {selectedSegment.custoManutencaoUniaoBi} Bi/ano
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] opacity-90 leading-relaxed pt-1">
+                {selectedSegment.natureza === 'publico'
+                  ? 'Representa uma despesa pública essencial mantida diretamente pela União. O orçamento federal custeia sua infraestrutura, pessoal e operação para assegurar serviços fundamentais à sociedade e estabilidade à economia.'
+                  : 'Gerido e mantido pela iniciativa privada através de investimento de capital livre, operando sob dinâmicas comerciais, oferta e demanda do mercado.'}
+              </p>
+            </div>
+
+            {/* Performance Indicators */}
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
+                <span className="text-slate-400 block">Capacidade Máxima</span>
+                <strong className="text-sm font-mono text-emerald-400">R$ {selectedSegment.capacidadeMaxBi} Bi/Ano</strong>
+              </div>
+              <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
+                <span className="text-slate-400 block">Balança Comercial</span>
+                <strong className={`text-sm font-mono ${selectedSegment.saldoComercialBi >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {selectedSegment.saldoComercialBi >= 0 
+                    ? `+R$ ${selectedSegment.saldoComercialBi} Bi` 
+                    : `-R$ ${Math.abs(selectedSegment.saldoComercialBi)} Bi`}
+                </strong>
+              </div>
+              <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
+                <span className="text-slate-400 block">Caixa Acumulado</span>
+                <strong className="text-sm font-mono text-amber-400">R$ {selectedSegment.caixaBi ?? 0} Bi</strong>
+              </div>
+              <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
+                <span className="text-slate-400 block">Salário Médio Setorial</span>
+                <strong className="text-sm font-mono text-indigo-300">R$ {selectedSegment.salarioMedioSegmento ?? 3000}</strong>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setSelectedSegment(null)}
+              className="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 rounded-xl transition-colors text-xs uppercase tracking-wider"
+            >
+              Fechar Detalhes
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

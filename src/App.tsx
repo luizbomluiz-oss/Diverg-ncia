@@ -1,0 +1,1308 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect } from 'react';
+import { 
+  Ideology, 
+  GameState, 
+  Deputy, 
+  Minister, 
+  LawProject, 
+  SocialClass, 
+  SpecialGroup, 
+  BargainAgreement, 
+  AVAILABLE_PROMISES 
+} from './types';
+import { createInitialGameState, PRESET_SCENARIOS } from './data/scenarios';
+import { 
+  advanceMonthSimulation, 
+  sancionarLei, 
+  vetarTotalmenteLei, 
+  vetarParcialmenteLei, 
+  applyLawEffects,
+  checkImpeachmentAutoRecovery,
+  executeMinisterProject
+} from './utils/simulation';
+import { applyGovernmentActionOnSegment } from './utils/economySimulation';
+import { pautarLeiNoPlenario } from './utils/legislative';
+import { consumePresidentialAction } from './utils/actionLogic';
+import { sound } from './utils/audio';
+import { saveGame } from './utils/storage';
+import { Header } from './components/Header';
+import { GabineteTab } from './components/GabineteTab';
+import { CongressoTab } from './components/CongressoTab';
+import { EconomiaTab } from './components/EconomiaTab';
+import { SocialTab } from './components/SocialTab';
+import { MinisteriosTab } from './components/MinisteriosTab';
+import { OpiniaoTab } from './components/OpiniaoTab';
+import { FederacaoTab } from './components/FederacaoTab';
+import { STFTab } from './components/STFTab';
+import { PGRTab } from './components/PGRTab';
+import { ImpeachmentBanner } from './components/ImpeachmentBanner';
+import { VotingModal } from './components/VotingModal';
+import { BargainModal } from './components/BargainModal';
+import { SancaoVetoModal } from './components/SancaoVetoModal';
+import { VetoDeliberationModal } from './components/VetoDeliberationModal';
+import { D20RollModal } from './components/D20RollModal';
+import { AnnualBudgetModal } from './components/AnnualBudgetModal';
+import { judicializeLawInSTF } from './utils/stfLogic';
+import { deliberarVetoPresidencialNoCongresso } from './utils/simulation';
+import { GameOverModal } from './components/GameOverModal';
+import { ReelectionModal } from './components/ReelectionModal';
+import { MainMenu } from './components/MainMenu';
+import { MinisterialManagementModal } from './components/MinisterialManagementModal';
+
+import { 
+  Building2, 
+  Landmark, 
+  DollarSign, 
+  Briefcase, 
+  Users, 
+  MapPin, 
+  Scale,
+  Sparkles,
+  Handshake,
+  Heart,
+  ShieldAlert
+} from 'lucide-react';
+
+export default function App() {
+  const [gameState, setGameState] = useState<GameState | null>(null);
+  const [isMinisterialManagementOpen, setIsMinisterialManagementOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'gabinete' | 'congresso' | 'economia' | 'social' | 'ministerios' | 'opiniao' | 'federacao' | 'stf' | 'pgr'>('gabinete');
+  const [targetEconomySegmentId, setTargetEconomySegmentId] = useState<string | undefined>(undefined);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [activeVotingLaw, setActiveVotingLaw] = useState<LawProject | null>(null);
+  const [activeSancaoLaw, setActiveSancaoLaw] = useState<LawProject | null>(null);
+  const [activeVetoLaw, setActiveVetoLaw] = useState<LawProject | null>(null);
+  const [activeBargainPartyId, setActiveBargainPartyId] = useState<string | null>(null);
+  const [bargainPreselectedLawId, setBargainPreselectedLawId] = useState<string | undefined>(undefined);
+  const [d20ModalData, setD20ModalData] = useState<{ d20Result: number; lawTitle: string } | null>(null);
+  const [isAnnualBudgetModalOpen, setIsAnnualBudgetModalOpen] = useState<boolean>(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (gameState) {
+      if (gameState.isNegotiatingMinisterios) {
+        setIsMinisterialManagementOpen(true);
+      }
+      
+      if (gameState.processoImpeachment?.aberto) {
+        const { state: updatedState, recovered, message } = checkImpeachmentAutoRecovery(gameState);
+        if (recovered) {
+          showToast(message || '🎉 Impeachment Arquivado! Você atingiu 60% no Congresso e na População!');
+          sound.playVictory();
+          setGameState(updatedState);
+          return;
+        }
+      }
+      saveGame(gameState);
+    }
+  }, [gameState]);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 4000);
+  };
+
+  const handleToggleSound = () => {
+    const nextVal = !soundEnabled;
+    setSoundEnabled(nextVal);
+    sound.enabled = nextVal;
+  };
+
+  // Advance 1 Month in Presidency
+  const handleAdvanceMonth = () => {
+    if (gameState && gameState.planoOrcamentarioAnual && gameState.planoOrcamentarioAnual.status !== 'promulgado') {
+      showToast('⚠️ ATENÇÃO: Você não pode avançar o mês sem concluir o Planejamento Orçamentário Anual do exercício corrente!');
+      setIsAnnualBudgetModalOpen(true);
+      return;
+    }
+
+    setGameState(prev => {
+      if (!prev) return prev;
+      const next = advanceMonthSimulation(prev);
+      if (next.statusJogo !== 'jogando') {
+        if (next.statusJogo === 'impeachment') {
+          sound.playDefeat();
+        } else {
+          sound.playVictory();
+        }
+      } else {
+        sound.playNotification();
+      }
+      return next;
+    });
+  };
+
+  // Apply a presidential decree/decision on monthly dispatch
+  const handleApplyDecision = (decisionId: string, optionId: string) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Decreto Presidencial');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      const next = consumed.state;
+      const decision = next.decisoesPendentes.find(d => d.id === decisionId);
+      if (!decision) return prev;
+
+      const option = decision.opcoes.find(o => o.id === optionId);
+      if (!option) return prev;
+
+      const e = option.efeitos;
+
+      // Apply budget & economy effects
+      if (e.orcamento) {
+        next.economia.orcamentoLivre = Math.max(0, next.economia.orcamentoLivre + e.orcamento);
+      }
+      if (e.inflacao) next.economia.inflation = Math.max(1, Number((next.economia.inflation + e.inflacao).toFixed(2)));
+      if (e.pib) next.economia.pibGrowth = Number((next.economia.pibGrowth + e.pib).toFixed(2));
+      if (e.dolar) next.economia.dolar = Number((next.economia.dolar + e.dolar).toFixed(2));
+      if (e.selic) next.economia.selic = Number((next.economia.selic + e.selic).toFixed(2));
+
+      // Apply popularity effects
+      if (e.popularidade) {
+        next.popularidade.geral = Math.max(5, Math.min(95, next.popularidade.geral + e.popularidade));
+        next.popularidade.rejeicao = Math.max(5, Math.min(95, 100 - next.popularidade.geral));
+      }
+
+      // Apply Congress effects
+      if (e.baseCongresso) {
+        next.congresso.deputadosBase = Math.max(80, Math.min(380, next.congresso.deputadosBase + e.baseCongresso));
+        next.congresso.deputadosCentrao = Math.max(50, 513 - next.congresso.deputadosBase - next.congresso.deputadosOposicao);
+      }
+      if (e.relacaoCentrao) {
+        next.congresso.relacaoPresidenteCamara = Math.max(0, Math.min(100, next.congresso.relacaoPresidenteCamara + e.relacaoCentrao));
+      }
+      if (e.relacaoSTF) {
+        next.stf.climaHarmonia = Math.max(0, Math.min(100, next.stf.climaHarmonia + e.relacaoSTF));
+      }
+
+      // Apply classes and groups
+      if (e.classes) {
+        Object.entries(e.classes).forEach(([cls, val]) => {
+          const k = cls as SocialClass;
+          next.popularidade.classes[k] = Math.max(0, Math.min(100, next.popularidade.classes[k] + (val || 0)));
+        });
+      }
+      if (e.mercado) next.popularidade.grupos.mercado = Math.max(0, Math.min(100, next.popularidade.grupos.mercado + e.mercado));
+      if (e.empresarios) next.popularidade.grupos.empresarios = Math.max(0, Math.min(100, next.popularidade.grupos.empresarios + e.empresarios));
+      if (e.agro) next.popularidade.grupos.agro = Math.max(0, Math.min(100, next.popularidade.grupos.agro + e.agro));
+      if (e.evangelicos) next.popularidade.grupos.evangelicos = Math.max(0, Math.min(100, next.popularidade.grupos.evangelicos + e.evangelicos));
+      if (e.sindicatos) next.popularidade.grupos.sindicatos = Math.max(0, Math.min(100, next.popularidade.grupos.sindicatos + e.sindicatos));
+      if (e.operarios) next.popularidade.grupos.operarios = Math.max(0, Math.min(100, next.popularidade.grupos.operarios + e.operarios));
+      if (e.professores) next.popularidade.grupos.professores = Math.max(0, Math.min(100, next.popularidade.grupos.professores + e.professores));
+      if (e.advogados) next.popularidade.grupos.advogados = Math.max(0, Math.min(100, next.popularidade.grupos.advogados + e.advogados));
+      if (e.servidores) next.popularidade.grupos.servidores = Math.max(0, Math.min(100, next.popularidade.grupos.servidores + e.servidores));
+      if (e.militares_seguranca) next.popularidade.grupos.militares_seguranca = Math.max(0, Math.min(100, next.popularidade.grupos.militares_seguranca + e.militares_seguranca));
+      if (e.unemployment) next.economia.unemployment = Math.max(3, Number((next.economia.unemployment + e.unemployment).toFixed(1)));
+      if (e.confiancaEmpresarial) next.economia.confiancaEmpresarial = Math.max(0, Math.min(100, next.economia.confiancaEmpresarial + e.confiancaEmpresarial));
+
+      // Remove from pending and record in history
+      next.decisoesPendentes = next.decisoesPendentes.filter(d => d.id !== decisionId);
+      next.decisoesTomadas.push({
+        mes: next.mes,
+        ano: next.ano,
+        titulo: decision.titulo,
+        opcaoEscolhida: option.texto
+      });
+
+      showToast(`Decreto publicado no Diário Oficial da União: ${option.texto.slice(0, 45)}...`);
+      return next;
+    });
+  };
+
+  // Parliamentary amendments release
+  const handleLiberarEmendas = (valorBi: number) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Liberação de Emendas');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      const next = consumed.state;
+      if (next.economia.orcamentoLivre < valorBi) return prev;
+
+      next.economia.orcamentoLivre -= valorBi;
+      next.emendasDisponibilizadasEsteMes += valorBi;
+      next.congresso.emendasPagasAno += valorBi;
+
+      const gainedVotes = Math.round(valorBi * 2.8);
+      next.congresso.deputadosBase = Math.min(380, next.congresso.deputadosBase + gainedVotes);
+      next.congresso.deputadosCentrao = Math.max(50, 513 - next.congresso.deputadosBase - next.congresso.deputadosOposicao);
+      next.congresso.relacaoPresidenteCamara = Math.min(100, next.congresso.relacaoPresidenteCamara + Math.round(valorBi * 1.5));
+
+      showToast(`Liberados R$ ${valorBi} Bi em emendas. A base aliada ganhou +${gainedVotes} deputados.`);
+      return next;
+    });
+  };
+
+  // Direct negotiation with specific party bench
+  const handleNegociarComPartido = (partyId: string, valorBi: number) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Articulação Partidária');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      const next = consumed.state;
+      if (next.economia.orcamentoLivre < valorBi) return prev;
+
+      next.economia.orcamentoLivre -= valorBi;
+      next.emendasDisponibilizadasEsteMes += valorBi;
+      next.congresso.emendasPagasAno += valorBi;
+
+      if (!next.partidos) return prev;
+      const targetParty = next.partidos.find(p => p.id === partyId);
+      if (targetParty) {
+        const loyaltyGain = Math.round(valorBi * 8);
+        targetParty.lealdade = Math.min(100, targetParty.lealdade + loyaltyGain);
+        if (targetParty.lealdade >= 60) targetParty.posicaoAtual = 'base';
+        else if (targetParty.lealdade >= 35) targetParty.posicaoAtual = 'centrao';
+
+        const baseCalc = next.partidos.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.deputados, 0);
+        const centraoCalc = next.partidos.filter(p => p.posicaoAtual === 'centrao').reduce((acc, p) => acc + p.deputados, 0);
+        const oposicaoCalc = next.partidos.filter(p => p.posicaoAtual === 'oposicao').reduce((acc, p) => acc + p.deputados, 0);
+        next.congresso.deputadosBase = baseCalc;
+        next.congresso.deputadosCentrao = centraoCalc;
+        next.congresso.deputadosOposicao = oposicaoCalc;
+        next.congresso.governabilidade = Math.round((baseCalc / 513) * 100);
+
+        showToast(`Acordo firmado: R$ ${valorBi} Bi empenhados à bancada do ${targetParty.sigla} (+${loyaltyGain}% lealdade).`);
+      }
+
+      return next;
+    });
+  };
+
+  // Definir pauta única do Plenário no mês
+  const handlePautarLei = (lawId: string) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Definir Pauta do Plenário');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      const next = pautarLeiNoPlenario(consumed.state, lawId);
+      const target = next.leis.find(l => l.id === lawId);
+      if (target) {
+        showToast(`🏛️ Matéria "${target.titulo}" definida como a pauta única do Plenário da Câmara neste mês!`);
+      }
+      return next;
+    });
+  };
+
+  // Convocação de Votação em Plenário
+  const handleOpenVotingModal = (lawId: string) => {
+    if (!gameState) return;
+    const consumed = consumePresidentialAction(gameState, 'Convocação de Votação em Plenário');
+    if (!consumed.success) {
+      showToast(consumed.message);
+      return;
+    }
+    setGameState(consumed.state);
+    const law = consumed.state.leis.find(l => l.id === lawId);
+    if (law) setActiveVotingLaw(law);
+  };
+
+  // Bargain Agreement Execution
+  const handleSealBargainAgreement = (agreement: BargainAgreement) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Pacto de Articulação');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      const next = consumed.state;
+
+      // 1. Deduct budget for emendas
+      if (agreement.emendasBi > 0) {
+        next.economia.orcamentoLivre = Math.max(0, next.economia.orcamentoLivre - agreement.emendasBi);
+        next.emendasDisponibilizadasEsteMes += agreement.emendasBi;
+        next.congresso.emendasPagasAno += agreement.emendasBi;
+      }
+
+      // 2. Update Party loyalty, humor and position
+      if (next.partidos) {
+        const party = next.partidos.find(p => p.id === agreement.partidoId);
+        if (party) {
+          party.lealdade = Math.min(100, party.lealdade + agreement.lealdadeBonus);
+          if (party.humorPresidente !== undefined) {
+            party.humorPresidente = Math.min(100, party.humorPresidente + Math.round(agreement.lealdadeBonus * 0.6));
+          }
+          if (party.lealdade >= 60) {
+            party.posicaoAtual = 'base';
+          } else if (party.lealdade >= 35) {
+            party.posicaoAtual = 'centrao';
+          }
+        }
+
+        // Recalculate Congress Seats
+        const baseCalc = next.partidos.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.deputados, 0);
+        const centraoCalc = next.partidos.filter(p => p.posicaoAtual === 'centrao').reduce((acc, p) => acc + p.deputados, 0);
+        const oposicaoCalc = next.partidos.filter(p => p.posicaoAtual === 'oposicao').reduce((acc, p) => acc + p.deputados, 0);
+        next.congresso.deputadosBase = baseCalc;
+        next.congresso.deputadosCentrao = centraoCalc;
+        next.congresso.deputadosOposicao = oposicaoCalc;
+        next.congresso.governabilidade = Math.round((baseCalc / 513) * 100);
+      }
+
+      // 3. Appoint party minister if offered
+      if (agreement.ministerioCedido) {
+        const mNome = agreement.ministerioCedido.ministerioNome;
+        const existingMin = next.ministros.find(m => m.pasta.toLowerCase().includes(mNome.toLowerCase().slice(0, 8)));
+        if (existingMin) {
+          existingMin.nome = `Indicado Político do ${agreement.partidoSigla}`;
+          existingMin.perfil = 'politico_centrao';
+          existingMin.forcaPolitica = Math.min(50, existingMin.forcaPolitica + 15);
+          existingMin.lealdade = 90;
+        }
+      }
+
+      // 4. Text concession on target law
+      if (agreement.concessaoTexto && agreement.leiId) {
+        const targetLaw = next.leis.find(l => l.id === agreement.leiId);
+        if (targetLaw) {
+          targetLaw.dificuldadeAprovacao = Math.max(10, targetLaw.dificuldadeAprovacao - 20);
+        }
+      }
+
+      // 5. Store agreement
+      if (!next.acordosBarganha) next.acordosBarganha = [];
+      next.acordosBarganha = next.acordosBarganha.filter(
+        a => !(a.partidoId === agreement.partidoId && a.leiId === agreement.leiId)
+      );
+      next.acordosBarganha.push(agreement);
+
+      showToast(`🤝 Pacto selado com o ${agreement.partidoSigla}! Bancada de ${agreement.votosGarantidos} deputados mobilizada.`);
+      return next;
+    });
+
+    setActiveBargainPartyId(null);
+    setBargainPreselectedLawId(undefined);
+  };
+
+  // Tax rate adjustments
+  const handleUpdateTaxRate = (aliquota: number) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Ajuste Tributário');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+
+      const nextState = { ...consumed.state };
+      nextState.aliquotaImposto = aliquota;
+
+      if (nextState.impostoUnicoAtivo) {
+        nextState.impostoConsumo = Number((aliquota * 0.6).toFixed(1));
+        nextState.impostoIndustria = 0.0;
+        nextState.impostoRenda = Number((aliquota * 0.4).toFixed(1));
+      } else {
+        const prevConsumo = nextState.impostoConsumo ?? 15.0;
+        const prevIndustria = nextState.impostoIndustria ?? 10.0;
+        const prevRenda = nextState.impostoRenda ?? 8.0;
+        const sum = prevConsumo + prevIndustria + prevRenda;
+        const ratio = sum > 0 ? aliquota / sum : 1.0;
+
+        nextState.impostoConsumo = Number((prevConsumo * ratio).toFixed(1));
+        nextState.impostoIndustria = Number((prevIndustria * ratio).toFixed(1));
+        nextState.impostoRenda = Number((prevRenda * ratio).toFixed(1));
+      }
+
+      return nextState;
+    });
+  };
+
+  // Infrastructure investment
+  const handleUpdateInfraInvestment = (valorBi: number) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Investimento em Infraestrutura');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      return {
+        ...consumed.state,
+        investimentoInfra: valorBi
+      };
+    });
+  };
+
+  // Segment Government Intervention Handler
+  const handleGovernmentActionOnSegment = (
+    segmentId: string, 
+    actionType: 'incentivo_fiscal' | 'credito_bndes' | 'subvencao' | 'investimento_estruturante' | 'importar_insumos' | 'estocar_reserva_12m' | 'estocar_reserva_24m' | 'estocar_reserva_36m',
+    valorSubvencaoBi?: number
+  ) => {
+    if (!gameState) return;
+    const { state: updatedState, success, message } = applyGovernmentActionOnSegment(
+      gameState, 
+      segmentId, 
+      actionType, 
+      valorSubvencaoBi
+    );
+    if (success) {
+      sound.playStamp();
+      showToast(message);
+      setGameState(updatedState);
+    } else {
+      sound.playCrisis();
+      showToast(message);
+    }
+  };
+
+  // Replace minister
+  
+  const getRealInfluence = (dep, partidoId, state) => {
+    let power = dep.cadeirasControle;
+    if (dep.traits.includes('lider')) {
+      power += 8;
+      const p = state.partidos.find(x => x.id === partidoId);
+      if (p && p.posicaoAtual === 'centrao') power += 7;
+    }
+    if (dep.traits.includes('popular')) power += 5;
+    if (dep.traits.includes('impopular')) power = Math.max(1, power - 3);
+    return power;
+  };
+
+  const handleReplaceMinister = (pastaId: string, newMinister: Minister) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      
+      // If we are in initial negotiation, don't consume actions yet
+      let next: GameState;
+      if (!prev.isNegotiatingMinisterios) {
+        const consumed = consumePresidentialAction(prev, 'Nomeação de Ministro');
+        if (!consumed.success) {
+          showToast(consumed.message);
+          return prev;
+        }
+        next = consumed.state;
+      } else {
+        next = JSON.parse(JSON.stringify(prev));
+      }
+
+      const idx = next.ministros.findIndex(m => m.id === pastaId || m.pasta === pastaId);
+      if (idx !== -1) {
+        const oldMinister = next.ministros[idx];
+        next.ministros[idx] = { ...newMinister, id: oldMinister.id, pasta: oldMinister.pasta };
+
+        // Handle Party Loyalty Impact (A "Briga por Ministérios")
+        // Did any party demand this ministry?
+        const demandingParty = next.partidos.find(p => p.exigenciaMinisterio?.toLowerCase() === oldMinister.pasta.toLowerCase());
+        
+        if (demandingParty) {
+          // Are we giving it to the party that demanded it?
+          // We can check if the new minister is from that party by looking up the deputados
+          const dep = next.deputados.find(d => d.nome === newMinister.nome);
+          const newMinisterParty = dep ? dep.partidoId : null;
+
+          if (newMinisterParty === demandingParty.id) {
+            // Party got what it wanted
+            demandingParty.lealdade = Math.min(100, demandingParty.lealdade + 25);
+            demandingParty.exigenciaMinisterio = undefined; // Demand met
+            if (!prev.isNegotiatingMinisterios) showToast(`🤝 O partido ${demandingParty.sigla} ficou satisfeito com a nomeação!`);
+          } else {
+            // Party was bypassed
+            demandingParty.lealdade = Math.max(0, demandingParty.lealdade - 30);
+            if (!prev.isNegotiatingMinisterios) showToast(`⚠️ O partido ${demandingParty.sigla} se sentiu traído pela perda do ministério!`);
+          }
+        } else {
+          // If no specific demand, reward the party and bring their linked deputies & support
+          const dep = next.deputados.find(d => d.nome === newMinister.nome);
+          if (dep && dep.partidoId && dep.partidoId !== 'SEM PARTIDO') {
+             const party = next.partidos.find(p => p.id === dep.partidoId);
+             if (party) {
+               party.lealdade = Math.min(100, party.lealdade + 30);
+               party.posicaoAtual = 'base';
+
+               if (!next.acordosBarganha) next.acordosBarganha = [];
+               next.acordosBarganha = next.acordosBarganha.filter(a => a.partidoId !== party.id);
+               next.acordosBarganha.push({
+                 id: `pacto_min_${party.id}_${Date.now()}`,
+                 partidoId: party.id,
+                 partidoSigla: party.sigla,
+                 tipoPauta: 'governabilidade_geral',
+                 mesFirmado: next.mes,
+                 duracaoMeses: 24,
+                 emendasBi: 0,
+                 ministerioCedido: {
+                   ministerioId: pastaId,
+                   ministerioNome: oldMinister.pasta || pastaId,
+                   ministroNome: dep.nome
+                 }
+               } as any);
+
+               const baseCalc = next.partidos.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.deputados, 0);
+               const centraoCalc = next.partidos.filter(p => p.posicaoAtual === 'centrao').reduce((acc, p) => acc + p.deputados, 0);
+               const oposicaoCalc = next.partidos.filter(p => p.posicaoAtual === 'oposicao').reduce((acc, p) => acc + p.deputados, 0);
+               next.congresso.deputadosBase = baseCalc;
+               next.congresso.deputadosCentrao = centraoCalc;
+               next.congresso.deputadosOposicao = oposicaoCalc;
+               next.congresso.governabilidade = Math.round((baseCalc / 513) * 100);
+
+               if (!prev.isNegotiatingMinisterios) {
+                 showToast(`🤝 ${dep.nome} (${party.sigla}) assumiu a pasta e integrou sua bancada de ${party.deputados} deputados à base aliada (+30% lealdade)!`);
+               }
+             }
+          }
+        }
+      }
+      
+      if (!prev.isNegotiatingMinisterios) {
+        showToast(`Nomeação confirmada: ${newMinister.nome} assume o ${newMinister.pasta || pastaId}.`);
+      }
+      return next;
+    });
+  };
+
+  // Fire minister
+  const handleFireMinister = (pastaId: string) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Exoneração de Ministro');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      const next = consumed.state;
+      const minister = next.ministros.find(m => m.id === pastaId);
+      if (minister) {
+        showToast(`Exoneração publicada: ${minister.nome} deixou o governo.`);
+      }
+      return next;
+    });
+  };
+
+  // Execute minister project
+  const handleExecuteMinisterProject = (pastaId: string) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const result = executeMinisterProject(prev, pastaId);
+      if (result.success) {
+        sound.playStamp();
+        showToast(result.message);
+      } else {
+        sound.playCrisis();
+        showToast(result.message);
+      }
+      return result.state;
+    });
+  };
+
+  // Navigate to tab and optionally focus a specific segment
+  const handleNavigateToTab = (
+    tab: 'gabinete' | 'congresso' | 'economia' | 'social' | 'ministerios' | 'opiniao' | 'federacao' | 'stf' | 'pgr',
+    targetSegmentId?: string
+  ) => {
+    setActiveTab(tab);
+    if (targetSegmentId) {
+      setTargetEconomySegmentId(targetSegmentId);
+    }
+  };
+
+  // Attend governor demand
+  const handleAttendGovernorDemand = (uf: string) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Repasse Estadual');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      const next = consumed.state;
+      const gov = next.governadores.find(g => g.uf === uf);
+      if (gov && !gov.atendida) {
+        gov.atendida = true;
+        gov.afinidadeGoverno = Math.min(100, gov.afinidadeGoverno + 30);
+        next.popularidade.regioes[gov.regiao] = Math.min(100, next.popularidade.regioes[gov.regiao] + 4);
+        next.economia.orcamentoLivre = Math.max(0, next.economia.orcamentoLivre - 1.5);
+        showToast(`Repasse extraordinário autorizado para o Estado de ${gov.estado} (${gov.uf}).`);
+      }
+      return next;
+    });
+  };
+
+  // Harmonize STF
+  const handleHarmonizeSTF = () => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Jantar Institucional STF');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      const next = consumed.state;
+      next.stf.climaHarmonia = Math.min(100, next.stf.climaHarmonia + 15);
+      showToast(`Reunião de conciliação institucional com os ministros da Suprema Corte realizada.`);
+      return next;
+    });
+  };
+
+  // Finish voting in Congress
+  const handleFinishVoting = (lawId: string, approved: boolean) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const next = JSON.parse(JSON.stringify(prev)) as GameState;
+      const law = (next.leis || []).find(l => l.id === lawId);
+      if (!law) return prev;
+
+      if (approved) {
+        if (law.tipo === 'PEC') {
+          law.status = 'aprovada';
+          applyLawEffects(next, law, 1.0);
+          showToast(`🏛️ PEC promulgada pelas Mesas Diretoras (Art. 60, §3º da CF/88)!`);
+        } else {
+          law.status = 'aguardando_sancao';
+          showToast(`📜 Autógrafo de Lei aprovado! Encaminhado ao Planalto para Sanção ou Veto.`);
+        }
+      } else {
+        law.status = 'rejeitada';
+        showToast(`❌ ${law.titulo} foi rejeitada e arquivada pelo Congresso.`);
+      }
+
+      return next;
+    });
+    setActiveVotingLaw(null);
+  };
+
+  // Presidential Sanction / Veto handlers
+  const handleSancionar = (lawId: string) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Sanção Presidencial');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      const next = sancionarLei(consumed.state, lawId);
+      showToast(`✒️ Lei sancionada e publicada no Diário Oficial da União!`);
+      return next;
+    });
+    setActiveSancaoLaw(null);
+  };
+
+  const handleVetarTotal = (lawId: string, motivo: string) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Veto Total');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      const next = vetarTotalmenteLei(consumed.state, lawId, motivo);
+      showToast(`🚫 Veto Total comunicado ao Congresso Nacional.`);
+      return next;
+    });
+    setActiveSancaoLaw(null);
+  };
+
+  const handleVetarParcial = (lawId: string, motivo: string) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Veto Parcial');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      const next = vetarParcialmenteLei(consumed.state, lawId, motivo);
+      showToast(`✂️ Lei sancionada com Veto Parcial publicada no DOU.`);
+      return next;
+    });
+    setActiveSancaoLaw(null);
+  };
+
+  const handleJudicializarSTF = (lawId: string, motivo?: string) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const consumed = consumePresidentialAction(prev, 'Judicialização no STF');
+      if (!consumed.success) {
+        showToast(consumed.message);
+        return prev;
+      }
+      let baseState = consumed.state;
+      const targetLaw = baseState.leis.find(l => l.id === lawId);
+      const lawTitle = targetLaw?.titulo || 'Projeto de Lei';
+
+      let nextState = baseState;
+      if (targetLaw && targetLaw.status !== 'vetada') {
+        nextState = vetarTotalmenteLei(baseState, lawId, motivo || 'Arguição de inconstitucionalidade material perante o STF.');
+      }
+
+      const res = judicializeLawInSTF(lawId, nextState, 'veto_presidencial');
+      if (res.success) {
+        setD20ModalData({ d20Result: res.d20, lawTitle });
+        showToast(`🎲 Ação judicializada no STF! Dado D20: ${res.d20} mês(es) até o julgamento.`);
+        return res.state;
+      } else {
+        showToast(res.message);
+        return nextState;
+      }
+    });
+    setActiveSancaoLaw(null);
+  };
+
+  const handleDeliberarVeto = (lawId: string) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const res = deliberarVetoPresidencialNoCongresso(prev, lawId);
+      showToast(res.mensagem);
+      return res.state;
+    });
+    setActiveVetoLaw(null);
+  };
+
+  const handleSetOrientacaoGoverno = (lawId: string, orientacao: 'favoravel' | 'liberada' | 'contraria') => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const next = JSON.parse(JSON.stringify(prev)) as GameState;
+      const law = (next.leis || []).find(l => l.id === lawId);
+      if (law) {
+        law.orientacaoGoverno = orientacao;
+      }
+      return next;
+    });
+  };
+
+  // Start new game
+  const handleStartNewGame = (scenarioId: string, customData?: {
+    nome: string;
+    sobrenome: string;
+    partido: string;
+    ideologia: any;
+    slogan: string;
+    foto?: string;
+    idade?: number;
+    profissao?: string;
+    corPele?: string;
+    promessas?: string[];
+  }) => {
+    const fresh = createInitialGameState(scenarioId);
+    fresh.promessas = [];
+    
+    if (customData) {
+      fresh.presidente.nome = customData.nome;
+      fresh.presidente.sobrenome = customData.sobrenome;
+      fresh.presidente.partido = customData.partido;
+      fresh.presidente.ideologia = customData.ideologia;
+      fresh.presidente.slogan = customData.slogan;
+      if (customData.foto) fresh.presidente.foto = customData.foto;
+      if (customData.idade) fresh.presidente.idade = customData.idade;
+      if (customData.profissao) fresh.presidente.profissao = customData.profissao;
+      if (customData.corPele) fresh.presidente.corPele = customData.corPele;
+
+      if (customData.partido || customData.ideologia) {
+        const pPartyStr = (customData.partido || '').toLowerCase();
+        if (fresh.partidos) {
+          fresh.partidos.forEach(p => {
+            const isPlayerParty = p.sigla.toLowerCase().includes(pPartyStr) || p.id === pPartyStr;
+            if (isPlayerParty) {
+              p.posicaoAtual = 'base';
+              p.lealdade = 95;
+            }
+          });
+          const baseCalc = fresh.partidos.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.deputados, 0);
+          const centraoCalc = fresh.partidos.filter(p => p.posicaoAtual === 'centrao').reduce((acc, p) => acc + p.deputados, 0);
+          const oposicaoCalc = fresh.partidos.filter(p => p.posicaoAtual === 'oposicao').reduce((acc, p) => acc + p.deputados, 0);
+          fresh.congresso.deputadosBase = baseCalc;
+          fresh.congresso.deputadosCentrao = centraoCalc;
+          fresh.congresso.deputadosOposicao = oposicaoCalc;
+          fresh.congresso.governabilidade = Math.round((baseCalc / 513) * 100);
+        }
+      }
+
+      // Modifiers for age
+      if (customData.idade && customData.idade < 45) {
+        fresh.popularidade.classes.classe_ab = Math.max(0, fresh.popularidade.classes.classe_ab - 5);
+        fresh.popularidade.classes.classe_de = Math.min(100, fresh.popularidade.classes.classe_de + 5);
+      } else if (customData.idade && customData.idade > 70) {
+        fresh.popularidade.classes.classe_de = Math.max(0, fresh.popularidade.classes.classe_de - 5);
+        fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 5);
+      }
+
+      // Modifiers for profession
+      if (customData.profissao) {
+        if (customData.profissao === 'empresário') {
+          fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 20);
+          fresh.popularidade.grupos.empresarios = Math.min(100, fresh.popularidade.grupos.empresarios + 25);
+          fresh.popularidade.classes.classe_ab = Math.min(100, fresh.popularidade.classes.classe_ab + 15);
+          fresh.popularidade.classes.classe_de = Math.max(0, fresh.popularidade.classes.classe_de - 10);
+        } else if (customData.profissao === 'militar') {
+          fresh.popularidade.grupos.militares_seguranca = Math.min(100, fresh.popularidade.grupos.militares_seguranca + 30);
+          fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 5);
+        } else if (customData.profissao === 'trabalhador') {
+          fresh.popularidade.grupos.operarios = Math.min(100, fresh.popularidade.grupos.operarios + 30);
+          fresh.popularidade.grupos.sindicatos = Math.min(100, fresh.popularidade.grupos.sindicatos + 30);
+          fresh.popularidade.classes.classe_de = Math.min(100, fresh.popularidade.classes.classe_de + 15);
+          fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 8);
+          fresh.popularidade.grupos.mercado = Math.max(0, fresh.popularidade.grupos.mercado - 15);
+          fresh.popularidade.grupos.empresarios = Math.max(0, fresh.popularidade.grupos.empresarios - 15);
+        } else if (customData.profissao === 'professor') {
+          fresh.popularidade.grupos.professores = Math.min(100, fresh.popularidade.grupos.professores + 30);
+          fresh.popularidade.grupos.servidores = Math.min(100, fresh.popularidade.grupos.servidores + 15);
+          fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 10);
+        } else if (customData.profissao === 'advogado') {
+          fresh.popularidade.grupos.advogados = Math.min(100, fresh.popularidade.grupos.advogados + 30);
+          fresh.popularidade.classes.classe_ab = Math.min(100, fresh.popularidade.classes.classe_ab + 10);
+          fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 8);
+        } else if (customData.profissao === 'religioso') {
+          fresh.popularidade.grupos.evangelicos = Math.min(100, fresh.popularidade.grupos.evangelicos + 30);
+        }
+      }
+
+      // Modifiers for skin color
+      if (customData.corPele) {
+        if (['614335', 'd08b5b', 'ae5d29'].includes(customData.corPele)) {
+          fresh.popularidade.classes.classe_de = Math.min(100, fresh.popularidade.classes.classe_de + 10);
+        }
+      }
+
+      if (customData.promessas) {
+        fresh.promessas = customData.promessas
+          .map(id => AVAILABLE_PROMISES.find(p => p.id === id))
+          .filter(Boolean) as any;
+          
+        // Apply initial modifiers based on promises
+        customData.promessas.forEach(id => {
+          if (id === 'superavit') {
+            fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 15);
+            fresh.popularidade.classes.classe_de = Math.max(0, fresh.popularidade.classes.classe_de - 5);
+          }
+          if (id === 'desemprego') {
+            fresh.popularidade.classes.classe_de = Math.min(100, fresh.popularidade.classes.classe_de + 10);
+            fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 5);
+          }
+          if (id === 'governabilidade') {
+            fresh.congresso.relacaoPresidenteCamara = Math.min(100, fresh.congresso.relacaoPresidenteCamara + 15);
+            fresh.popularidade.geral = Math.max(0, fresh.popularidade.geral - 5);
+          }
+          if (id === 'pib') {
+            fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 5);
+            fresh.popularidade.geral = Math.min(100, fresh.popularidade.geral + 5);
+          }
+          if (id === 'orcamento_livre') {
+            fresh.congresso.relacaoPresidenteCamara = Math.min(100, fresh.congresso.relacaoPresidenteCamara + 10);
+            fresh.popularidade.grupos.mercado = Math.max(0, fresh.popularidade.grupos.mercado - 10);
+          }
+          if (id === 'popularidade') {
+            fresh.popularidade.geral = Math.min(100, fresh.popularidade.geral + 10);
+          }
+        });
+      }
+    }
+    setGameState(fresh);
+    setActiveTab('gabinete');
+    showToast(`Novo mandato iniciado! Boa sorte na Presidência da República.`);
+  };
+
+  if (!gameState) {
+    return (
+      <MainMenu
+        onStartNewGame={handleStartNewGame}
+        onLoadGame={setGameState}
+      />
+    );
+  }
+
+  const pendingSanctionsCount = gameState.leis.filter(l => l.status === 'aguardando_sancao').length;
+  const readyVotingCount = gameState.leis.filter(l => l.status === 'pronta_votacao' || l.status === 'disponivel').length;
+
+  const navTabs = [
+    { 
+      id: 'gabinete' as const, 
+      label: 'Gabinete & Despacho', 
+      icon: Building2, 
+      count: gameState.decisoesPendentes.length + pendingSanctionsCount 
+    },
+    { 
+      id: 'congresso' as const, 
+      label: 'Congresso (513)', 
+      icon: Landmark, 
+      count: readyVotingCount + pendingSanctionsCount > 0 ? readyVotingCount + pendingSanctionsCount : null 
+    },
+    { id: 'economia' as const, label: 'Economia & Indústria', icon: DollarSign, count: null },
+    { id: 'social' as const, label: 'Social & Povo', icon: Heart, count: null },
+    { id: 'ministerios' as const, label: 'Ministérios (10)', icon: Briefcase, count: null },
+    { id: 'opiniao' as const, label: 'Opinião & Redes', icon: Users, count: null },
+    { id: 'federacao' as const, label: 'Federação (27)', icon: MapPin, count: null },
+    { id: 'stf' as const, label: 'STF & Justiça', icon: Scale, count: null },
+    { id: 'pgr' as const, label: 'PGR & MPF', icon: ShieldAlert, count: gameState.pgr.investigacoesAtivas.length > 0 ? gameState.pgr.investigacoesAtivas.length : null }
+  ];
+
+  const targetBargainParty = gameState.partidos.find(p => p.id === activeBargainPartyId);
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
+      {/* Top Header */}
+      <Header
+        state={gameState}
+        onAdvanceMonth={handleAdvanceMonth}
+        soundEnabled={soundEnabled}
+        onToggleSound={handleToggleSound}
+        onExitToMenu={() => setGameState(null)}
+      />
+
+      {/* Main Navigation Bar */}
+      <div className="bg-slate-900 border-b border-slate-800 sticky top-[93px] z-30 shadow-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <nav className="flex space-x-1 sm:space-x-2 overflow-x-auto py-2 no-scrollbar">
+            {navTabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => {
+                    sound.playClick();
+                    setActiveTab(tab.id);
+                  }}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                    isActive
+                      ? 'bg-amber-500 text-slate-950 shadow-md font-bold'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon size={16} />
+                  <span>{tab.label}</span>
+                  {tab.count !== null && tab.count > 0 && (
+                    <span className={`px-1.5 py-0.2 text-[10px] font-black rounded-full ${
+                      isActive ? 'bg-slate-950 text-amber-300' : 'bg-amber-500 text-slate-950'
+                    }`}>
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      </div>
+
+      {/* Toast Notification Alert */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 border border-amber-500/80 text-amber-300 text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom-3 duration-300">
+          <Sparkles size={16} className="text-amber-400 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-4">
+        {isMinisterialManagementOpen && (
+          <MinisterialManagementModal 
+            state={gameState} 
+            onAppoint={(pastaId, deputy) => {
+              handleReplaceMinister(pastaId, {
+                id: `min_${deputy.id}`,
+                pasta: pastaId,
+                nome: deputy.nome,
+                perfil: deputy.traits.includes('tecnico') ? 'tecnico' : 'politico_centrao',
+                competencia: deputy.competencia,
+                forcaPolitica: getRealInfluence(deputy, deputy.partidoId, gameState) * 5,
+                lealdade: 60,
+                integridade: 70,
+                foto: '👤',
+                biografia: `Deputado(a) com perfil: ${deputy.traits.join(', ')}.`,
+                salario: 41650,
+                traits: deputy.traits
+              });
+            }}
+            onClose={() => {
+              setIsMinisterialManagementOpen(false);
+              if (gameState.isNegotiatingMinisterios) {
+                setGameState(s => ({ ...s, isNegotiatingMinisterios: false }));
+              }
+            }}
+          />
+        )}
+        <ImpeachmentBanner state={gameState} />
+
+        {/* Annual Budget Plan (PLOA / LOA) Highlight Bar */}
+        <div className={`p-4 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md transition-all ${
+          gameState.planoOrcamentarioAnual?.status === 'promulgado'
+            ? 'bg-slate-900/90 border-slate-800'
+            : 'bg-gradient-to-r from-amber-950/70 via-slate-900 to-amber-950/70 border-amber-500/50 animate-pulse'
+        }`}>
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 shrink-0">
+              <Landmark size={20} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <strong className="text-sm font-bold text-slate-100 font-cinzel">
+                  Plano Orçamentário Anual &bull; Exercício {gameState.ano}
+                </strong>
+                <span className={`px-2 py-0.2 rounded-full text-[10px] font-mono font-bold uppercase ${
+                  gameState.planoOrcamentarioAnual?.status === 'promulgado'
+                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                    : gameState.planoOrcamentarioAnual?.status === 'aguardando_sancao'
+                    ? 'bg-amber-950 text-amber-300 border border-amber-800'
+                    : 'bg-blue-950 text-blue-300 border border-blue-800'
+                }`}>
+                  {gameState.planoOrcamentarioAnual?.status === 'promulgado' 
+                    ? 'LOA Promulgada' 
+                    : gameState.planoOrcamentarioAnual?.status === 'aguardando_sancao' 
+                    ? 'Aguardando Sanção/Veto' 
+                    : 'Elaboração / Tramitação'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {gameState.planoOrcamentarioAnual?.status === 'promulgado'
+                  ? `Emendas Fixadas: R$ ${gameState.congresso.emendasOrcamentoTotal} Bi | Custo Parlamentar: ${(gameState.custoBarganhaMultiplicador || 1.0).toFixed(2)}x`
+                  : 'Defina impostos, emendas, investimentos, saúde e salário mínimo para submeter ao Congresso.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={() => {
+              sound.playClick();
+              setIsAnnualBudgetModalOpen(true);
+            }}
+            className="w-full sm:w-auto px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs rounded-lg shadow cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5 shrink-0"
+          >
+            <Landmark size={14} />
+            <span>{gameState.planoOrcamentarioAnual?.status === 'promulgado' ? 'Consultar LOA e Fundos Partidários' : 'Abrir e Deliberar Orçamento'}</span>
+          </button>
+        </div>
+
+        {activeTab === 'gabinete' && (
+          <GabineteTab
+            state={gameState}
+            onApplyDecision={handleApplyDecision}
+            onOpenVotingModal={handleOpenVotingModal}
+            onOpenSancaoModal={(lawId) => {
+              const law = gameState.leis.find(l => l.id === lawId);
+              if (law) setActiveSancaoLaw(law);
+            }}
+          />
+        )}
+
+        {activeTab === 'congresso' && (
+          <CongressoTab
+            state={gameState}
+            onLiberarEmendas={handleLiberarEmendas}
+            onNegociarComPartido={handleNegociarComPartido}
+            onPautarLei={handlePautarLei}
+            onOpenVotingModal={handleOpenVotingModal}
+            onOpenSancaoModal={(lawId) => {
+              const law = gameState.leis.find(l => l.id === lawId);
+              if (law) setActiveSancaoLaw(law);
+            }}
+            onOpenVetoModal={(lawId) => {
+              const law = gameState.leis.find(l => l.id === lawId);
+              if (law) setActiveVetoLaw(law);
+            }}
+            onSetOrientacaoGoverno={handleSetOrientacaoGoverno}
+            onOpenBargainModal={(partyId, lawId) => {
+              setActiveBargainPartyId(partyId);
+              setBargainPreselectedLawId(lawId);
+            }}
+            onUpdateState={(newState) => setGameState(newState)}
+          />
+        )}
+
+        {activeTab === 'economia' && (
+          <EconomiaTab
+            state={gameState}
+            onUpdateTaxRate={handleUpdateTaxRate}
+            onUpdateInfraInvestment={handleUpdateInfraInvestment}
+            onGovernmentActionOnSegment={handleGovernmentActionOnSegment}
+            initialTargetSegmentId={targetEconomySegmentId}
+          />
+        )}
+
+        {activeTab === 'social' && (
+          <SocialTab
+            state={gameState}
+            onUpdateState={(newState) => setGameState(newState)}
+            onNavigateToTab={handleNavigateToTab}
+            onGovernmentActionOnSegment={handleGovernmentActionOnSegment}
+          />
+        )}
+
+        {activeTab === 'ministerios' && (
+          <MinisteriosTab
+            state={gameState}
+            onReplaceMinister={handleReplaceMinister}
+            onFireMinister={handleFireMinister}
+            onExecuteMinisterProject={handleExecuteMinisterProject}
+            onOpenMinisterialManagement={() => setIsMinisterialManagementOpen(true)}
+          />
+        )}
+
+        {activeTab === 'opiniao' && (
+          <OpiniaoTab state={gameState} />
+        )}
+
+        {activeTab === 'federacao' && (
+          <FederacaoTab
+            state={gameState}
+            onAttendGovernorDemand={handleAttendGovernorDemand}
+          />
+        )}
+
+        {activeTab === 'stf' && (
+          <STFTab
+            state={gameState}
+            onHarmonizeSTF={handleHarmonizeSTF}
+            onUpdateState={(newState) => setGameState(newState)}
+            onJudicializeLaw={handleJudicializarSTF}
+          />
+        )}
+
+        {activeTab === 'pgr' && (
+          <PGRTab
+            state={gameState}
+            onUpdateState={(newState) => setGameState(newState)}
+            showToast={showToast}
+          />
+        )}
+      </main>
+
+      {/* Voting Roll-Call Modal */}
+      {activeVotingLaw && (
+        <VotingModal
+          law={activeVotingLaw}
+          state={gameState}
+          onClose={() => setActiveVotingLaw(null)}
+          onFinishVoting={handleFinishVoting}
+          onSetOrientacaoGoverno={handleSetOrientacaoGoverno}
+          onOpenBargain={(partyId, lawId) => {
+            setActiveVotingLaw(null);
+            setActiveBargainPartyId(partyId);
+            setBargainPreselectedLawId(lawId);
+          }}
+          onOpenSancao={(lawId) => {
+            const law = gameState.leis.find(l => l.id === lawId);
+            if (law) setActiveSancaoLaw(law);
+          }}
+        />
+      )}
+
+      {/* Presidential Sanction / Veto Modal (Art. 66 CF/88) */}
+      {activeSancaoLaw && (
+        <SancaoVetoModal
+          law={activeSancaoLaw}
+          state={gameState}
+          onClose={() => setActiveSancaoLaw(null)}
+          onSancionar={handleSancionar}
+          onVetarTotal={handleVetarTotal}
+          onVetarParcial={handleVetarParcial}
+          onJudicializarSTF={handleJudicializarSTF}
+        />
+      )}
+
+      {/* Joint Congress Session for Veto Deliberation Modal (Art. 66, §4º CF/88) */}
+      {activeVetoLaw && (
+        <VetoDeliberationModal
+          law={activeVetoLaw}
+          state={gameState}
+          onClose={() => setActiveVetoLaw(null)}
+          onFinishDeliberation={handleDeliberarVeto}
+          onOpenBargain={(partyId, lawId) => {
+            setActiveVetoLaw(null);
+            setActiveBargainPartyId(partyId);
+            setBargainPreselectedLawId(lawId);
+          }}
+          onJudicializarSTF={handleJudicializarSTF}
+        />
+      )}
+
+      {/* D20 Roll Modal for STF Judicialization */}
+      {d20ModalData && (
+        <D20RollModal
+          d20Result={d20ModalData.d20Result}
+          lawTitle={d20ModalData.lawTitle}
+          onClose={() => setD20ModalData(null)}
+        />
+      )}
+
+      {/* Political Bargaining & Planalto Backroom Modal */}
+      {targetBargainParty && (
+        <BargainModal
+          party={targetBargainParty}
+          state={gameState}
+          preselectedLawId={bargainPreselectedLawId}
+          onClose={() => {
+            setActiveBargainPartyId(null);
+            setBargainPreselectedLawId(undefined);
+          }}
+          onSealAgreement={handleSealBargainAgreement}
+        />
+      )}
+
+      {/* Annual Budget Plan (PLOA / LOA) Modal */}
+      {isAnnualBudgetModalOpen && (
+        <AnnualBudgetModal
+          state={gameState}
+          onClose={() => setIsAnnualBudgetModalOpen(false)}
+          onUpdateState={(newState) => setGameState(newState)}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Game Over / Victory / Mandate Completion Modal */}
+      {gameState.statusJogo !== 'jogando' && gameState.statusJogo !== 'aguardando_reeleicao' && (
+        <GameOverModal
+          state={gameState}
+          onRestart={() => setGameState(null)}
+        />
+      )}
+
+      {/* Reelection Modal */}
+      {gameState.statusJogo === 'aguardando_reeleicao' && (
+        <ReelectionModal
+          state={gameState}
+          onComplete={(win, newState) => {
+            if (win) {
+              setGameState({
+                ...newState,
+                statusJogo: 'jogando',
+                mandatoAtual: 2,
+                noticiasRecentes: [
+                  {
+                    manchete: `🔥 VITÓRIA NAS URNAS! Presidente ${newState.presidente.sobrenome} é reeleito para mais 4 anos no Palácio do Planalto!`,
+                    jornal: 'TSE Oficial',
+                    tipo: 'boa'
+                  },
+                  ...(newState.noticiasRecentes || [])
+                ]
+              });
+              sound.playVictory();
+            } else {
+              setGameState({
+                ...newState,
+                statusJogo: 'derrota_eleitoral',
+                resultadoFinal: {
+                  pontuacao: Math.round(newState.popularidade.geral * 5 + newState.economia.pibGrowth * 20),
+                  tituloConquistado: 'Oposição Vence as Eleições',
+                  motivoFim: 'Você foi derrotado nas urnas! A população preferiu a mudança, encerrando seu ciclo político.',
+                  destaques: [
+                    '4 anos de mandato (Não reeleito)',
+                    `PIB final: ${newState.economia.pibGrowth}%`,
+                    `Aprovação nas urnas insuficiente`
+                  ]
+                }
+              });
+              sound.playDefeat();
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}

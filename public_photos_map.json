@@ -1,0 +1,327 @@
+{
+  "barroso": {
+    "name": "Luís Roberto Barroso",
+    "file": "/photos/barroso.jpg",
+    "status": "ok"
+  },
+  "fachin": {
+    "name": "Edson Fachin",
+    "file": "/photos/fachin.jpg",
+    "status": "ok"
+  },
+  "gilmar": {
+    "name": "Gilmar Mendes",
+    "file": "/photos/gilmar.jpg",
+    "status": "ok"
+  },
+  "carmen": {
+    "name": "Cármen Lúcia",
+    "file": "/photos/carmen.jpg",
+    "status": "ok"
+  },
+  "fux": {
+    "name": "Luiz Fux",
+    "file": "/photos/fux.jpg",
+    "status": "ok"
+  },
+  "toffoli": {
+    "name": "Dias Toffoli",
+    "file": "/photos/toffoli.jpg",
+    "status": "ok"
+  },
+  "moraes": {
+    "name": "Alexandre de Moraes",
+    "file": "/photos/moraes.jpg",
+    "status": "ok"
+  },
+  "nunes_marques": {
+    "name": "Nunes Marques",
+    "file": "/photos/nunes_marques.jpg",
+    "status": "ok"
+  },
+  "mendonca": {
+    "name": "André Mendonça",
+    "file": "/photos/mendonca.jpg",
+    "status": "ok"
+  },
+  "zanin": {
+    "name": "Cristiano Zanin",
+    "file": "/photos/zanin.jpg",
+    "status": "ok"
+  },
+  "dino": {
+    "name": "Flávio Dino",
+    "file": "/photos/dino.jpg",
+    "status": "ok"
+  },
+  "rosa_weber": {
+    "name": "Rosa Weber",
+    "file": "/photos/rosa_weber.jpg",
+    "status": "ok"
+  },
+  "lewandowski": {
+    "name": "Ricardo Lewandowski",
+    "file": "/photos/lewandowski.jpg",
+    "status": "ok"
+  },
+  "marco_aurelio": {
+    "name": "Marco Aurélio Mello",
+    "file": "/photos/marco_aurelio.jpg",
+    "status": "ok"
+  },
+  "celso_mello": {
+    "name": "Celso de Mello",
+    "file": "/photos/celso_mello.jpg",
+    "status": "ok"
+  },
+  "joaquim_barbosa": {
+    "name": "Joaquim Barbosa",
+    "file": "/photos/joaquim_barbosa.jpg",
+    "status": "ok"
+  },
+  "ayres_britto": {
+    "name": "Ayres Britto",
+    "file": "/photos/ayres_britto.jpg",
+    "status": "ok"
+  },
+  "ellen_gracie": {
+    "name": "Ellen Gracie Northfleet",
+    "file": "/photos/ellen_gracie.jpg",
+    "status": "ok"
+  },
+  "paulo_gonet": {
+    "name": "Paulo Gonet Branco",
+    "file": "/photos/paulo_gonet.jpg",
+    "status": "ok"
+  },
+  "augusto_aras": {
+    "name": "Augusto Aras",
+    "file": "/photos/augusto_aras.jpg",
+    "status": "ok"
+  },
+  "raquel_dodge": {
+    "name": "Raquel Dodge",
+    "file": "/photos/raquel_dodge.jpg",
+    "status": "ok"
+  },
+  "rodrigo_janot": {
+    "name": "Rodrigo Janot",
+    "file": "/photos/rodrigo_janot.jpg",
+    "status": "ok"
+  },
+  "antonio_fernando": {
+    "name": "Antônio Fernando de Souza",
+    "file": null,
+    "status": "not_found"
+  },
+  "mario_bonsaglia": {
+    "name": "Mário Bonsaglia",
+    "file": null,
+    "status": "not_found"
+  },
+  "luiza_frischeisen": {
+    "name": "Luiza Frischeisen",
+    "file": null,
+    "status": "not_found"
+  },
+  "nicolao_dino": {
+    "name": "Nicolao Dino",
+    "file": "/photos/nicolao_dino.jpg",
+    "status": "ok"
+  },
+  "ela_wiecko": {
+    "name": "Ela Wiecko",
+    "file": "/photos/ela_wiecko.jpg",
+    "status": "ok"
+  },
+  "deltan_dallagnol": {
+    "name": "Deltan Dallagnol",
+    "file": "/photos/deltan_dallagnol.jpg",
+    "status": "ok"
+  },
+  "herman_benjamin": {
+    "name": "Herman Benjamin",
+    "file": "/photos/herman_benjamin.jpg",
+    "status": "ok"
+  },
+  "maria_thereza": {
+    "name": "Maria Thereza de Assis Moura",
+    "file": "/photos/maria_thereza.jpg",
+    "status": "ok"
+  },
+  "og_fernandes": {
+    "name": "Og Fernandes",
+    "file": "/photos/og_fernandes.jpg",
+    "status": "ok"
+  },
+  "felipe_salomao": {
+    "name": "Luis Felipe Salomão",
+    "file": "/photos/felipe_salomao.jpg",
+    "status": "ok"
+  },
+  "mauro_campbell": {
+    "name": "Mauro Campbell Marques",
+    "file": "/photos/mauro_campbell.jpg",
+    "status": "ok"
+  },
+  "benedito_goncalves": {
+    "name": "Benedito Gonçalves",
+    "file": "/photos/benedito_goncalves.jpg",
+    "status": "ok"
+  },
+  "rogerio_schietti": {
+    "name": "Rogerio Schietti Cruz",
+    "file": "/photos/rogerio_schietti.jpg",
+    "status": "ok"
+  },
+  "reynaldo_soares": {
+    "name": "Reynaldo Soares da Fonseca",
+    "file": "/photos/reynaldo_soares.jpg",
+    "status": "ok"
+  },
+  "sebastiao_reis": {
+    "name": "Sebastião Reis Júnior",
+    "file": "/photos/sebastiao_reis.jpg",
+    "status": "ok"
+  },
+  "laurita_vaz": {
+    "name": "Laurita Vaz",
+    "file": "/photos/laurita_vaz.jpg",
+    "status": "ok"
+  },
+  "noronha": {
+    "name": "João Otávio de Noronha",
+    "file": "/photos/noronha.jpg",
+    "status": "ok"
+  },
+  "humberto_martins": {
+    "name": "Humberto Martins",
+    "file": "/photos/humberto_martins.jpg",
+    "status": "ok"
+  },
+  "daniela_teixeira": {
+    "name": "Daniela Teixeira",
+    "file": "/photos/daniela_teixeira.jpg",
+    "status": "ok"
+  },
+  "messod_azulay": {
+    "name": "Messod Azulay Neto",
+    "file": null,
+    "status": "not_found"
+  },
+  "paulo_sergio_domingues": {
+    "name": "Paulo Sérgio Domingues",
+    "file": "/photos/paulo_sergio_domingues.jpg",
+    "status": "ok"
+  },
+  "teodoro_silva": {
+    "name": "Teodoro Silva Santos",
+    "file": "/photos/teodoro_silva.jpg",
+    "status": "ok"
+  },
+  "afranio_vilela": {
+    "name": "Afrânio Vilela",
+    "file": "/photos/afranio_vilela.jpg",
+    "status": "ok"
+  },
+  "ney_bello": {
+    "name": "Ney Bello",
+    "file": null,
+    "status": "not_found"
+  },
+  "rogerio_favreto": {
+    "name": "Rogério Favreto",
+    "file": null,
+    "status": "not_found"
+  },
+  "sergio_moro": {
+    "name": "Sergio Moro",
+    "file": "/photos/sergio_moro.jpg",
+    "status": "ok"
+  },
+  "marcelo_bretas": {
+    "name": "Marcelo Bretas",
+    "file": "/photos/marcelo_bretas.jpg",
+    "status": "ok"
+  },
+  "eduardo_appio": {
+    "name": "Eduardo Appio",
+    "file": null,
+    "status": "not_found"
+  },
+  "gabriela_hardt": {
+    "name": "Gabriela Hardt",
+    "file": null,
+    "status": "not_found"
+  },
+  "ives_gandra": {
+    "name": "Ives Gandra Martins",
+    "file": null,
+    "status": "not_found"
+  },
+  "lenio_streck": {
+    "name": "Lenio Streck",
+    "file": "/photos/lenio_streck.jpg",
+    "status": "ok"
+  },
+  "miguel_reale_jr": {
+    "name": "Miguel Reale Júnior",
+    "file": "/photos/miguel_reale_jr.jpg",
+    "status": "ok"
+  },
+  "pedro_serrano": {
+    "name": "Pedro Serrano",
+    "file": null,
+    "status": "not_found"
+  },
+  "pierpaolo_bottini": {
+    "name": "Pierpaolo Bottini",
+    "file": null,
+    "status": "not_found"
+  },
+  "kakay": {
+    "name": "Antônio Carlos de Almeida Castro (Kakay)",
+    "file": "/photos/kakay.jpg",
+    "status": "ok"
+  },
+  "dora_cavalcanti": {
+    "name": "Dora Cavalcanti",
+    "file": null,
+    "status": "not_found"
+  },
+  "carol_proner": {
+    "name": "Carol Proner",
+    "file": "/photos/carol_proner.jpg",
+    "status": "ok"
+  },
+  "jorge_messias": {
+    "name": "Jorge Messias",
+    "file": "/photos/jorge_messias.jpg",
+    "status": "ok"
+  },
+  "vinicius_carvalho": {
+    "name": "Vinícius Marques de Carvalho",
+    "file": "/photos/vinicius_carvalho.jpg",
+    "status": "ok"
+  },
+  "bruno_dantas": {
+    "name": "Bruno Dantas",
+    "file": "/photos/bruno_dantas.jpg",
+    "status": "ok"
+  },
+  "vital_rego": {
+    "name": "Vital do Rêgo Filho",
+    "file": "/photos/vital_rego.jpg",
+    "status": "ok"
+  },
+  "jorge_oliveira": {
+    "name": "Jorge Oliveira",
+    "file": "/photos/jorge_oliveira.jpg",
+    "status": "ok"
+  },
+  "antonio_anastasia": {
+    "name": "Antonio Anastasia",
+    "file": "/photos/antonio_anastasia.jpg",
+    "status": "ok"
+  }
+}

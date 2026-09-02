@@ -1,0 +1,1634 @@
+import { GameState, SocialPost, MonthlyDecision, PoliticalParty, LawProject } from '../types';
+import { POOL_DECISIONS } from '../data/events';
+import { INITIAL_PARTIES } from '../data/parties';
+import { calculateLawVoteEstimate, calculateVetoOverrideEstimate, advanceLegislativeMonth } from './legislative';
+import { processMonthlySTFJudgements, checkSTFRetirements } from './stfLogic';
+import { consumePresidentialAction, rollActions } from './actionLogic';
+import { simulateMonthlyEconomySegments } from './economySimulation';
+import { initAnnualBudgetPlan } from './annualBudgetLogic';
+import { MINISTER_PROJECTS } from '../data/ministers';
+import { getMinisterEffect } from './ministerEffects';
+
+const MONTH_NAMES = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+];
+
+export function getMonthYearLabel(mesTotal: number): string {
+  const ano = Math.floor((mesTotal - 1) / 12) + 1;
+  const mesIndex = (mesTotal - 1) % 12;
+  const mandato = mesTotal > 48 ? 2 : 1;
+  const mesMandato = ((mesTotal - 1) % 48) + 1;
+  return `${MONTH_NAMES[mesIndex]} de Ano ${ano} (Mês ${mesMandato}/48 - ${mandato}º Mandato)`;
+}
+
+export function advanceMonthSimulation(prevState: GameState): GameState {
+  const next = JSON.parse(JSON.stringify(prevState)) as GameState;
+  next.mes += 1;
+  const oldAno = next.ano;
+  next.ano = Math.floor((next.mes - 1) / 12) + 1;
+
+  // Check if a new fiscal/legislative year has started (Months 13, 25, 37)
+  if (next.ano > oldAno || !next.planoOrcamentarioAnual) {
+    if (next.planoOrcamentarioAnual) {
+      if (!next.historicoOrcamentosAnuais) next.historicoOrcamentosAnuais = [];
+      next.historicoOrcamentosAnuais.push(next.planoOrcamentarioAnual);
+    }
+    next.planoOrcamentarioAnual = initAnnualBudgetPlan(next, next.ano);
+
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift({
+      manchete: `🏛️ NOVO ANO FISCAL ${next.ano}: Palácio do Planalto deve enviar a Proposta de Lei Orçamentária Anual (PLOA) à Comissão Mista de Orçamento (CMO).`,
+      jornal: 'Agência Senado',
+      tipo: 'boa'
+    });
+  }
+
+  // Roll for monthly Presidential Actions
+  const { total: actionsRoll, detalhes: actionsRollDetails } = rollActions(next.statusJogo);
+  next.acoesMaximasTurno = actionsRoll;
+  next.acoesRestantes = actionsRoll;
+  next.d6RoladoEsteTurno = actionsRoll;
+  next.detalhesRolagemAcoes = actionsRollDetails;
+
+  // Ongoing active effects of the selected campaign promises during government
+  if (next.promessas && next.promessas.length > 0) {
+    next.promessas.forEach((p: any) => {
+      if (p.id === 'pib') {
+        // "Milagre Econômico": +0.05% monthly GDP growth, but -1.0 wealth class support monthly due to high expectations
+        next.economia.pibGrowth = Number((next.economia.pibGrowth + 0.05).toFixed(2));
+        next.popularidade.classes.classe_ab = Math.max(5, next.popularidade.classes.classe_ab - 1.0);
+      }
+      else if (p.id === 'desemprego') {
+        // "Pleno Emprego": -0.05% monthly unemployment, but +0.04% monthly inflation (tight labor market)
+        next.economia.unemployment = Math.max(2.0, Number((next.economia.unemployment - 0.05).toFixed(2)));
+        next.economia.inflation = Math.min(18.0, Number((next.economia.inflation + 0.04).toFixed(2)));
+      }
+      else if (p.id === 'inflacao') {
+        // "Controle de Preços": -0.06% monthly inflation pressure, but -1.2 relationship with congress (reining in spending / pork barrel)
+        next.economia.inflation = Math.max(1.0, Number((next.economia.inflation - 0.06).toFixed(2)));
+        next.partidos.forEach((party: any) => {
+          party.lealdade = Math.max(5, party.lealdade - 1.2);
+        });
+      }
+      else if (p.id === 'superavit') {
+        // "Responsabilidade Fiscal": +1.5 Mercado satisfaction, but -1.0 popularity among Classes D and E (austerity Cuts pressure)
+        next.popularidade.grupos.mercado = Math.min(100, next.popularidade.grupos.mercado + 1.5);
+        next.popularidade.classes.classe_de = Math.max(5, next.popularidade.classes.classe_de - 1.0);
+      }
+      else if (p.id === 'popularidade') {
+        // "Presidente do Povo": +1.0 popularity among Classes C/D/E, but -1.5 congressional loyalty (due to direct appeal, bypassing congress)
+        next.popularidade.classes.classe_c = Math.min(100, next.popularidade.classes.classe_c + 0.5);
+        next.popularidade.classes.classe_de = Math.min(100, next.popularidade.classes.classe_de + 1.0);
+        next.partidos.forEach((party: any) => {
+          party.lealdade = Math.max(5, party.lealdade - 1.5);
+        });
+      }
+      else if (p.id === 'orcamento_livre') {
+        // "Foco no Social": +1.5 class D/E support, but -1.0 Mercado and -1.0 Class A/B support (high social budget tension)
+        next.popularidade.classes.classe_de = Math.min(100, next.popularidade.classes.classe_de + 1.5);
+        next.popularidade.grupos.mercado = Math.max(5, next.popularidade.grupos.mercado - 1.0);
+        next.popularidade.classes.classe_ab = Math.max(5, next.popularidade.classes.classe_ab - 1.0);
+      }
+      else if (p.id === 'governabilidade') {
+        // "Paz Institucional": +1.5 relationship with congress, but -1.2 general popularity (accused of coddling the Centrão)
+        next.partidos.forEach((party: any) => {
+          party.lealdade = Math.min(100, party.lealdade + 1.5);
+        });
+        next.popularidade.classes.classe_c = Math.max(5, next.popularidade.classes.classe_c - 1.2);
+        next.popularidade.classes.classe_de = Math.max(5, next.popularidade.classes.classe_de - 1.2);
+      }
+    });
+  }
+
+  if (!next.noticiasRecentes) next.noticiasRecentes = [];
+  next.noticiasRecentes.unshift({
+    manchete: `⚡ NOVO TURNO: O Presidente dispõe de ${actionsRoll} ações de governo para este mês (Total Gerado: ${actionsRoll}).`,
+    jornal: 'Diário Oficial da União',
+    tipo: 'neutra'
+  });
+
+  // 1. Economic calculations
+  // GDP growth reacts to infrastructure investments, confidence, and inflation
+  const investBonus = (next.investimentoInfra - 20) * 0.04;
+  
+  const impConsumo = next.impostoConsumo !== undefined ? next.impostoConsumo : 15.0;
+  const impIndustria = next.impostoIndustria !== undefined ? next.impostoIndustria : 10.0;
+  const impRenda = next.impostoRenda !== undefined ? next.impostoRenda : 8.0;
+  const impUnicoAtivo = !!next.impostoUnicoAtivo;
+
+  let taxDrag = 0;
+  if (impUnicoAtivo) {
+    // Single tax (IVA) is highly efficient, eliminating red tape and giving a structural efficiency boost!
+    taxDrag = (next.aliquotaImposto - 25.0) * 0.035 - 0.20;
+  } else {
+    // Traditional arcaic tax: High industry tax penalizes business investment, high income tax slows consumption velocity.
+    taxDrag = (impRenda - 8.0) * 0.05 + (impIndustria - 10.0) * 0.08 + (impConsumo - 15.0) * 0.03;
+  }
+
+  const selicDrag = (next.economia.selic - 10) * 0.08;
+  const pibFluctuation = (Math.random() - 0.48) * 0.3;
+  
+  // High debt drains private credit and raises the sovereign risk premium
+  const debtGrowthDrag = Math.max(0, (next.economia.dividaPib - 75) * 0.015); // softened drag
+
+  // Supply-side production health bonus from active segments
+  const segmentsList = next.economiaSegmentos || [];
+  let totalProd = 0;
+  let totalCap = 0;
+  segmentsList.forEach(s => {
+    totalProd += s.producaoAnualBi || 0;
+    totalCap += s.capacidadeMaxBi || 20;
+  });
+  const capUtilization = totalCap > 0 ? totalProd / totalCap : 0.8;
+  const supplyGrowthBonus = (capUtilization - 0.75) * 1.5; // Healthy utilization boosts GDP
+
+  next.economia.pibGrowth = Math.max(
+    0.5, // Floor to prevent indefinite collapse
+    Math.min(6.5, Number((next.economia.pibGrowth + investBonus + supplyGrowthBonus - (taxDrag * 0.5) - (selicDrag * 0.4) - debtGrowthDrag + pibFluctuation).toFixed(2)))
+  );
+
+  // Inflation reacts to Selic, GDP growth, exchange rate, and consumption tax rate, with strong anchoring
+  const selicTaming = (next.economia.selic - 9) * -0.08;
+  const pibPressure = Math.max(0, next.economia.pibGrowth - 3.0) * 0.08;
+  const dolarPressure = (next.economia.dolar - 5.0) * 0.06;
+  const consumptionTaxPressure = impUnicoAtivo ? -0.12 : (impConsumo - 15.0) * 0.04;
+  const anchorPull = (next.economia.inflation - 4.0) * -0.08; // Stronger anchoring back to 4.0% target
+  
+  // High debt increases fiscal dominance and drives up inflation expectations
+  const debtInflationPressure = Math.max(0, (next.economia.dividaPib - 75) * 0.02);
+  const inflaRandom = (Math.random() - 0.5) * 0.1;
+  next.economia.inflation = Math.max(
+    2.0,
+    Math.min(12.0, Number((next.economia.inflation + selicTaming + pibPressure + dolarPressure + consumptionTaxPressure + anchorPull + debtInflationPressure + inflaRandom).toFixed(2)))
+  );
+
+  // Update cumulative price index factor (used globally in consumer product price scaling)
+  next.economia.indicePrecosAcumulado = Number(((next.economia.indicePrecosAcumulado || 1.0) * (1 + next.economia.inflation / 12 / 100)).toFixed(5));
+
+  // Central Bank Copom adjustments
+  if (next.economia.inflation > 5.5 && next.economia.selic < 15.5) {
+    next.economia.selic = Number((next.economia.selic + 0.25).toFixed(2));
+  } else if (next.economia.inflation < 3.8 && next.economia.selic > 8.0) {
+    next.economia.selic = Number((next.economia.selic - 0.25).toFixed(2));
+  }
+
+  // COPOM is forced to keep interest rates higher if sovereign debt/risk is high
+  const debtSelicFloor = Math.max(8.0, 8.0 + Math.max(0, (next.economia.dividaPib - 75) * 0.12));
+  if (next.economia.selic < debtSelicFloor) {
+    next.economia.selic = Number((next.economia.selic + 0.25).toFixed(2));
+  }
+
+  // Unemployment correlates inversely with GDP
+  if (next.economia.pibGrowth > 2.0) {
+    next.economia.unemployment = Math.max(4.5, Number((next.economia.unemployment - 0.1).toFixed(1)));
+  } else if (next.economia.pibGrowth < 0.5) {
+    next.economia.unemployment = Math.min(15.0, Number((next.economia.unemployment + 0.15).toFixed(1)));
+  }
+
+  // Dolar reaction
+  const debtDolarPressure = Math.max(0, (next.economia.dividaPib - 75) * 0.03);
+  const minDolar = Math.max(4.20, 4.60 + debtDolarPressure);
+  const maxDolar = Math.min(8.50, 7.20 + debtDolarPressure);
+  if (next.popularidade.grupos.mercado > 60) {
+    next.economia.dolar = Math.max(minDolar, Number((next.economia.dolar - 0.02).toFixed(2)));
+  } else if (next.popularidade.grupos.mercado < 40) {
+    next.economia.dolar = Math.min(maxDolar, Number((next.economia.dolar + 0.03).toFixed(2)));
+  }
+
+  // Business confidence
+  if (next.economia.pibGrowth > 2.0 && next.economia.superavitDeficit > -20) {
+    next.economia.confiancaEmpresarial = Math.min(100, Math.round(next.economia.confiancaEmpresarial + 2));
+  } else if (next.economia.inflation > 6.0 || next.economia.superavitDeficit < -40 || next.economia.dividaPib > 85) {
+    next.economia.confiancaEmpresarial = Math.max(0, Math.round(next.economia.confiancaEmpresarial - 3));
+  }
+
+  // Budget & Fiscal balance aligned dynamically with LOA and corporate production
+  const segments = next.economiaSegmentos || [];
+  let currentSumProducao = 0;
+  segments.forEach(s => { currentSumProducao += s.producaoAnualBi || 0; });
+  const baseSumProducao = 2450.0; // Benchmark total production of the 60 sectors
+  const productionScale = currentSumProducao > 0 ? (currentSumProducao / baseSumProducao) : 1.0;
+
+  // Find latest promulgated budget for the current year
+  const latestBudget = next.historicoOrcamentosAnuais?.find(p => p.status === 'promulgado' && p.ano === next.ano)
+    || next.historicoOrcamentosAnuais?.find(p => p.status === 'promulgado');
+
+  const baseAnnualRevenue = latestBudget && latestBudget.orcamentoFinal
+    ? (latestBudget.orcamentoFinal.receitaTotalBi * (next.aliquotaImposto / (latestBudget.orcamentoFinal.aliquotaImposto || 33.0)))
+    : ((next.aliquotaImposto / 100) * (currentSumProducao || 2450.0));
+
+  const baseAnnualExpenses = latestBudget && latestBudget.orcamentoFinal
+    ? latestBudget.orcamentoFinal.despesaTotalBi
+    : (580.0 + (next.investimentoInfra || 20) + (next.congresso.emendasOrcamentoTotal || 30));
+
+  // Scale monthly tax revenue by dynamic corporate production
+  const taxRevenue = Number(((baseAnnualRevenue / 12) * productionScale).toFixed(1));
+  
+  // Calculate dynamic monthly expenses
+  const monthlyExpenses = Number((baseAnnualExpenses / 12).toFixed(1));
+  const dynamicDiscretionaryBonus = next.emendasDisponibilizadasEsteMes;
+  
+  const primaryBalance = Number((taxRevenue - monthlyExpenses - dynamicDiscretionaryBonus).toFixed(1));
+  next.economia.superavitDeficit = primaryBalance;
+  
+  // Public Debt updates dynamically proportional to the primary surplus or deficit size
+  if (primaryBalance < 0) {
+    const deficitSeverity = Math.min(1.5, Math.abs(primaryBalance) / 15);
+    const deltaDebt = Number((0.05 + 0.20 * deficitSeverity).toFixed(2));
+    next.economia.dividaPib = Math.min(120, Number((next.economia.dividaPib + deltaDebt).toFixed(1)));
+  } else {
+    const surplusStrength = Math.min(1.5, primaryBalance / 15);
+    const deltaDebt = Number((0.05 + 0.15 * surplusStrength).toFixed(2));
+    next.economia.dividaPib = Math.max(50, Number((next.economia.dividaPib - deltaDebt).toFixed(1)));
+  }
+
+  // Simulate 60 Dynamic Economy Segments & Supply Chain
+  simulateMonthlyEconomySegments(next);
+
+  // Reset monthly emendas budget
+  next.emendasDisponibilizadasEsteMes = 0;
+
+  // 2. Ministers contribution
+  next.ministros.forEach(m => {
+    // Competência individual impactando áreas específicas
+    const { value: effect } = getMinisterEffect(m.competencia);
+
+    // Mapeamento de pastas para efeitos (usando IDs ou nomes de pasta)
+    const pasta = m.pasta.toLowerCase();
+
+    if (pasta.includes('fazenda')) {
+      next.economia.inflation = Number((next.economia.inflation - effect * 0.5).toFixed(2));
+      next.economia.pibGrowth = Number((next.economia.pibGrowth + effect * 0.2).toFixed(2));
+    } else if (pasta.includes('casa civil') || pasta.includes('infraestrutura') || pasta.includes('cidades')) {
+      next.economia.pibGrowth = Number((next.economia.pibGrowth + effect * 0.4).toFixed(2));
+    } else if (pasta.includes('saúde') || pasta.includes('educação')) {
+      next.popularidade.geral = Math.min(100, Math.max(0, Number((next.popularidade.geral + effect * 0.3).toFixed(1))));
+    } else if (pasta.includes('justiça')) {
+      next.popularidade.geral = Math.min(100, Math.max(0, Number((next.popularidade.geral + effect * 0.2).toFixed(1))));
+    } else if (pasta.includes('meio ambiente') || pasta.includes('agricultura')) {
+      next.economia.reservaInternacional = Number((next.economia.reservaInternacional + effect * 1.5).toFixed(1));
+    }
+  });
+
+  // 3. Congress dynamics & Political Parties
+  if (!next.partidos || next.partidos.length === 0) {
+    next.partidos = JSON.parse(JSON.stringify(INITIAL_PARTIES));
+  }
+
+  // Evaluate each party's affinity and update loyalty
+  const playerPartyStr = (next.presidente?.partido || '').toLowerCase();
+  
+  next.partidos.forEach(party => {
+    const isPlayerParty = party.sigla.toLowerCase().includes(playerPartyStr) || party.id === playerPartyStr;
+    if (isPlayerParty) {
+      party.lealdade = Math.max(75, Math.min(100, party.lealdade));
+      party.posicaoAtual = 'base';
+      return;
+    }
+
+    // Weighted satisfaction from party's social strata alignment
+    const strataWeightedSatisfaction = (
+      (next.popularidade.classes.classe_ab * (party.alinhamentoEstratos.classe_ab / 100)) +
+      (next.popularidade.classes.classe_c * (party.alinhamentoEstratos.classe_c / 100)) +
+      (next.popularidade.classes.classe_de * (party.alinhamentoEstratos.classe_de / 100))
+    ) / ((party.alinhamentoEstratos.classe_ab + party.alinhamentoEstratos.classe_c + party.alinhamentoEstratos.classe_de) / 100 || 1);
+
+    // Parliamentary relationship factor
+    const chamberBonus = (next.congresso.relacaoPresidenteCamara - 50) * 0.15;
+    const partyMinisters = (next.ministros || []).filter(m => {
+      const dep = next.deputados?.find(d => d.nome === m.nome);
+      return dep && dep.partidoId === party.id;
+    });
+    const ministerParliamentBonus = partyMinisters.length > 0 ? 70 : 20;
+    const ministerBonus = (ministerParliamentBonus - 20) * 0.1;
+    const emendasBonus = prevState.emendasDisponibilizadasEsteMes > 0 ? (prevState.emendasDisponibilizadasEsteMes * 1.5) : 0;
+
+    // Small drift towards the target loyalty
+    const targetLoyalty = Math.max(5, Math.min(98, Math.round(
+      strataWeightedSatisfaction * 0.6 + 
+      (next.congresso.governabilidade * 0.2) + 
+      chamberBonus + 
+      ministerBonus + 
+      emendasBonus
+    )));
+
+    // Smooth adjustment
+    party.lealdade = Math.round(party.lealdade * 0.7 + targetLoyalty * 0.3);
+
+    // Update posture
+    if (party.lealdade >= 60) {
+      party.posicaoAtual = 'base';
+    } else if (party.lealdade >= 35) {
+      party.posicaoAtual = 'centrao';
+    } else {
+      party.posicaoAtual = 'oposicao';
+    }
+  });
+
+  const baseCalculated = next.partidos.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.deputados, 0);
+  const centraoCalculated = next.partidos.filter(p => p.posicaoAtual === 'centrao').reduce((acc, p) => acc + p.deputados, 0);
+  const oposicaoCalculated = next.partidos.filter(p => p.posicaoAtual === 'oposicao').reduce((acc, p) => acc + p.deputados, 0);
+
+  next.congresso.deputadosBase = baseCalculated;
+  next.congresso.deputadosCentrao = centraoCalculated;
+  next.congresso.deputadosOposicao = oposicaoCalculated;
+
+  next.congresso.senadoresBase = next.partidos.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.senadores, 0);
+  next.congresso.senadoresOposicao = 81 - next.congresso.senadoresBase;
+
+  next.congresso.governabilidade = Math.round((baseCalculated / 513) * 100);
+
+  // Impeachment risk check
+  if (next.popularidade.geral < 25 && next.congresso.deputadosBase < 172) {
+    next.congresso.riscoImpeachment = Math.min(100, next.congresso.riscoImpeachment + 15);
+  } else if (next.popularidade.geral > 45) {
+    next.congresso.riscoImpeachment = Math.max(0, next.congresso.riscoImpeachment - 10);
+  }
+
+  // 4. Social Classes Dynamics (3 Estratos)
+  // 4.1 Ricos (Classe A/B)
+  let deltaAB = 0;
+  if (next.aliquotaImposto > 34) deltaAB -= 2;
+  if (next.aliquotaImposto < 32) deltaAB += 2;
+  if (next.economia.inflation > 5.5) deltaAB -= 1.5;
+  if (next.economia.superavitDeficit > 0) deltaAB += 2;
+  if (next.economia.superavitDeficit < -35) deltaAB -= 2;
+  if (next.economia.confiancaEmpresarial > 65) deltaAB += 1.5;
+  next.popularidade.classes.classe_ab = Math.max(5, Math.min(95, Math.round(next.popularidade.classes.classe_ab + deltaAB)));
+
+  // 4.2 Classe Média (Classe C)
+  let deltaC = 0;
+  if (next.economia.unemployment < 7.0) deltaC += 2;
+  if (next.economia.unemployment > 8.5) deltaC -= 2.5;
+  if (next.economia.selic < 10.5) deltaC += 1.5;
+  if (next.economia.selic > 12.5) deltaC -= 2;
+  if (next.economia.inflation > 5.5) deltaC -= 2;
+  if (next.economia.pibGrowth > 2.0) deltaC += 1;
+  next.popularidade.classes.classe_c = Math.max(5, Math.min(95, Math.round(next.popularidade.classes.classe_c + deltaC)));
+
+  // 4.3 Pobres (Classe D/E)
+  let deltaDE = 0;
+  if (next.economia.inflation > 5.0) deltaDE -= 3; // Inflação de comida machuca muito
+  if (next.economia.inflation < 4.0) deltaDE += 2;
+  if (next.economia.unemployment < 7.5) deltaDE += 2;
+  if (next.economia.unemployment > 9.0) deltaDE -= 3;
+  if (next.economia.orcamentoLivre > 35) deltaDE += 1.5;
+  if (next.economia.orcamentoLivre < 20) deltaDE -= 2;
+  next.popularidade.classes.classe_de = Math.max(5, Math.min(95, Math.round(next.popularidade.classes.classe_de + deltaDE)));
+
+  // 5. Special Groups & Professional Sectors Dynamics
+  // Ensure all keys exist
+  if (next.popularidade.grupos.operarios === undefined) next.popularidade.grupos.operarios = 50;
+  if (next.popularidade.grupos.professores === undefined) next.popularidade.grupos.professores = 50;
+  if (next.popularidade.grupos.advogados === undefined) next.popularidade.grupos.advogados = 55;
+  if (next.popularidade.grupos.empresarios === undefined) next.popularidade.grupos.empresarios = 55;
+
+  // Operários
+  let deltaOperarios = 0;
+  if (next.economia.unemployment < 7.0) deltaOperarios += 2;
+  if (next.economia.unemployment > 8.5) deltaOperarios -= 2;
+  if (next.economia.pibGrowth > 2.0) deltaOperarios += 1;
+  if (next.economia.inflation > 6.0) deltaOperarios -= 2;
+  next.popularidade.grupos.operarios = Math.max(5, Math.min(95, Math.round(next.popularidade.grupos.operarios + deltaOperarios)));
+
+  // Professores
+  let deltaProfessores = 0;
+  if (next.investimentoInfra > 24) deltaProfessores += 1;
+  if (next.economia.orcamentoLivre < 20) deltaProfessores -= 2;
+  next.popularidade.grupos.professores = Math.max(5, Math.min(95, Math.round(next.popularidade.grupos.professores + deltaProfessores)));
+
+  // Advogados
+  let deltaAdvogados = 0;
+  if (next.stf.climaHarmonia > 75) deltaAdvogados += 2;
+  if (next.stf.climaHarmonia < 45) deltaAdvogados -= 3;
+  if (next.congresso.climaCPI > 60) deltaAdvogados -= 1;
+  next.popularidade.grupos.advogados = Math.max(5, Math.min(95, Math.round(next.popularidade.grupos.advogados + deltaAdvogados)));
+
+  // Empresários
+  let deltaEmpresarios = 0;
+  if (next.economia.confiancaEmpresarial > 65) deltaEmpresarios += 2;
+  if (next.economia.selic > 12.0) deltaEmpresarios -= 2;
+  if (next.aliquotaImposto > 34) deltaEmpresarios -= 2;
+  if (next.economia.pibGrowth > 2.2) deltaEmpresarios += 1.5;
+  if (next.economia.dividaPib > 85) deltaEmpresarios -= 1.5; // High debt penalty for investments
+  next.popularidade.grupos.empresarios = Math.max(5, Math.min(95, Math.round(next.popularidade.grupos.empresarios + deltaEmpresarios)));
+
+  // Mercado
+  let deltaMercado = 0;
+  if (next.economia.superavitDeficit > -10) deltaMercado += 2;
+  if (next.economia.superavitDeficit < -35) deltaMercado -= 3;
+  if (next.economia.inflation < 4.2) deltaMercado += 1;
+  if (next.economia.dividaPib < 70) deltaMercado += 1.5; // Investment Grade bonus
+  if (next.economia.dividaPib > 80) deltaMercado -= 2.0; // High Debt rating penalty
+  next.popularidade.grupos.mercado = Math.max(5, Math.min(95, Math.round(next.popularidade.grupos.mercado + deltaMercado)));
+
+  // Agro
+  let deltaAgro = 0;
+  if (next.economia.dolar > 5.30) deltaAgro += 1; // Dólar alto favorece exportações de soja/carne
+  if (next.investimentoInfra > 22) deltaAgro += 1; // Estradas e ferrovias
+  next.popularidade.grupos.agro = Math.max(5, Math.min(95, Math.round(next.popularidade.grupos.agro + deltaAgro)));
+
+  // Servidores
+  let deltaServidores = 0;
+  if (next.economia.orcamentoLivre > 35) deltaServidores += 1;
+  if (next.economia.orcamentoLivre < 20) deltaServidores -= 2;
+  next.popularidade.grupos.servidores = Math.max(5, Math.min(95, Math.round(next.popularidade.grupos.servidores + deltaServidores)));
+
+  // Militares e Segurança
+  let deltaMilitares = 0;
+  if (next.investimentoInfra > 20) deltaMilitares += 1;
+  next.popularidade.grupos.militares_seguranca = Math.max(5, Math.min(95, Math.round(next.popularidade.grupos.militares_seguranca + deltaMilitares)));
+
+  // 6. Overall Popularity as Demographic Weighted Average
+  // Brazil demographics roughly: 10% A/B (Rico), 40% C (Classe Média), 50% D/E (Pobre)
+  const weightedPop = Math.round(
+    (next.popularidade.classes.classe_ab * 0.10) +
+    (next.popularidade.classes.classe_c * 0.40) +
+    (next.popularidade.classes.classe_de * 0.50)
+  );
+  next.popularidade.geral = Math.max(5, Math.min(95, weightedPop));
+  next.popularidade.rejeicao = Math.max(5, Math.min(95, 100 - next.popularidade.geral - 8));
+
+  // Record history
+  next.popularidade.historico.push({
+    mes: next.mes,
+    ano: next.ano,
+    aprovacao: next.popularidade.geral,
+    rejeicao: next.popularidade.rejeicao,
+    pib: next.economia.pibGrowth,
+    inflacao: next.economia.inflation
+  });
+
+  // 7. Legislative Cycle & Plenary Resolutions
+  // 7.1 Clean up expired bargain agreements
+  next.acordosBarganha = (next.acordosBarganha || []).filter(a => (a.mesFirmado + a.duracaoMeses) > next.mes);
+
+  // 7.2 Automatic Plenary Vote for laws left on the Ordem do Dia at the end of the turn
+  const legislativeNews: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }> = [];
+  (next.leis || []).forEach(law => {
+    if (law.status === 'pronta_votacao') {
+      const estimate = calculateLawVoteEstimate(law, next);
+      law.votosRegistradosSim = estimate.totalSim;
+      law.votosRegistradosNao = estimate.totalNao;
+      law.votosRegistradosAbsten = estimate.totalAbsten;
+      law.mesVotada = next.mes - 1;
+
+      if (estimate.totalSim >= estimate.quorumNecessario) {
+        if (law.tipo === 'PEC') {
+          if (law.ritoVotacao === 'dois_turnos' && (law.turnoAtual === 1 || !law.turnoAtual)) {
+            law.turnoAtual = 2;
+            law.votosPrimeiroTurno = { sim: estimate.totalSim, nao: estimate.totalNao, absten: estimate.totalAbsten };
+            law.status = 'pronta_votacao';
+            legislativeNews.push({
+              manchete: `🏛️ PEC APROVADA EM 1º TURNO: "${law.titulo}" obtém ${estimate.totalSim} votos e segue para votação em 2º Turno (Art. 60, §2º da CF/88)!`,
+              jornal: 'Agência Câmara de Notícias',
+              tipo: 'boa'
+            });
+          } else {
+            law.status = 'aprovada';
+            applyLawEffects(next, law, 1.0);
+            legislativeNews.push({
+              manchete: `🏛️ EMENDA CONSTITUCIONAL PROMULGADA: "${law.titulo}" é aprovada definitivamente em 2 turnos e promulgada pelas Mesas Diretoras!`,
+              jornal: 'Diário Oficial do Congresso',
+              tipo: 'boa'
+            });
+          }
+        } else {
+          law.status = 'aguardando_sancao';
+          const tipoNome = law.tipo === 'PLP' ? 'Projeto de Lei Complementar' : (law.tipo === 'MPV' ? 'Medida Provisória' : (law.tipo === 'EMENDA' ? 'Emenda / Destaque' : 'Projeto de Lei'));
+          legislativeNews.push({
+            manchete: `📜 CÂMARA APROVA: ${tipoNome} "${law.titulo}" aprovado em Plenário e remetido ao Palácio do Planalto para Sanção ou Veto Presidencial!`,
+            jornal: 'Agência Brasil',
+            tipo: 'boa'
+          });
+        }
+      } else {
+        law.status = 'arquivada';
+        law.mesArquivamento = next.mes;
+        law.anoArquivamento = next.ano;
+        law.motivoArquivamento = `Rejeitada em Plenário (${estimate.totalSim}/${estimate.quorumNecessario} votos). Arquivada nos termos do Art. 67 da CF/88.`;
+        legislativeNews.push({
+          manchete: `❌ PROJETO REJEITADO E ARQUIVADO (Art. 67 CF/88): Plenário rejeita "${law.titulo}" (${estimate.totalSim}/${estimate.quorumNecessario} votos). A proposta está arquivada até o próximo Ano Legislativo.`,
+          jornal: 'Poder360',
+          tipo: 'ruim'
+        });
+      }
+    }
+  });
+
+  // 7.3 Advance thematic committees and introduce new proposals
+  const legAdvancement = advanceLegislativeMonth(next);
+  next.leis = legAdvancement.updatedLaws;
+  legislativeNews.push(...legAdvancement.newsItems);
+
+  // 7.4 Process STF Judicialization countdown (D20 months) and Plenary judgments
+  const stfAdvancement = processMonthlySTFJudgements(next);
+  next.leis = stfAdvancement.updatedLaws;
+  legislativeNews.push(...stfAdvancement.newsItems);
+
+  // 7.5 Process STF Ageing and Compulsory Retirements (Art. 40, § 1º, II CRFB/88)
+  const isYearTurn = next.ano > oldAno;
+  const stfRetirements = checkSTFRetirements(next, isYearTurn);
+  next.stf = stfRetirements.state.stf;
+  legislativeNews.push(...stfRetirements.news);
+
+  // 7.6 Process PGR 2-Year Constitutional Mandate (Art. 128, § 1º CRFB/88) & Dynamic Inquiries
+  if (next.pgr) {
+    next.pgr.mesesMandatoCumpridos = (next.pgr.mesesMandatoCumpridos || 0) + 1;
+    if (next.mes === next.pgr.mandatoTerminoMes) {
+      legislativeNews.push({
+        manchete: `📜 FIM DO MANDATO BIENAL NA PGR (Art. 128, § 1º): Encerra-se o mandato constitucional de 2 anos de ${next.pgr.nome}. O Presidente da República deve decidir sobre a recondução ou a indicação de um novo Procurador-Geral da República.`,
+        jornal: 'Diário Oficial da União',
+        tipo: 'neutra'
+      });
+    }
+
+    // Avanço dinâmico de inquéritos sob a PGR
+    if (next.pgr.investigacoesAtivas && next.pgr.investigacoesAtivas.length > 0) {
+      next.pgr.investigacoesAtivas.forEach(inv => {
+        if (inv.status === 'investigando') {
+          // Autonomia alta + alinhamento baixo acelera inquéritos
+          const speed = next.pgr.autonomia >= 80 && next.pgr.alinhamentoGoverno <= 50 ? 5 : 2;
+          inv.progresso = Math.min(100, inv.progresso + speed);
+
+          if (inv.progresso >= 100 && inv.status === 'investigando') {
+            inv.status = 'denunciado';
+            legislativeNews.push({
+              manchete: `⚖️ DENÚNCIA CRIMINAL DA PGR NO STF: Procuradoria-Geral da República formaliza denúncia contra ${inv.alvoNome} por ${inv.motivo} perante o Supremo Tribunal Federal!`,
+              jornal: 'GloboNews',
+              tipo: 'ruim'
+            });
+          }
+        }
+      });
+    }
+  }
+
+  // 8. Generate new decisions and crises
+  const unusedDecisions = POOL_DECISIONS.filter(
+    d => !next.decisoesTomadas.some(t => t.titulo === d.titulo)
+  );
+
+  if (unusedDecisions.length > 0) {
+    const selected = unusedDecisions[Math.floor(Math.random() * unusedDecisions.length)];
+    next.decisoesPendentes = [selected];
+  } else {
+    // Re-pick random crisis
+    const randomPick = POOL_DECISIONS[Math.floor(Math.random() * POOL_DECISIONS.length)];
+    next.decisoesPendentes = [randomPick];
+  }
+
+  // 9. Social Feed & News generation with Authentic Social Sector Voices
+  next.feedSocial = generateSocialFeed(next);
+  const baseNews = generateNews(next);
+  next.noticiasRecentes = [...legislativeNews, ...baseNews].slice(0, 8);
+
+  // 10. Check Game Over / Victory Conditions & Impeachment Rules
+  let promisesScore = 0;
+  let fulfilledCount = 0;
+  let promiseDestaques: string[] = [];
+
+  if (next.mes >= 48 && next.promessas) {
+    next.promessas.forEach(p => {
+      let progress = 0;
+      if (p.tipo === 'pib') progress = next.economia.pibGrowth / p.alvo;
+      else if (p.tipo === 'desemprego') progress = (20 - next.economia.unemployment) / (20 - p.alvo);
+      else if (p.tipo === 'inflacao') progress = (15 - next.economia.inflation) / (15 - p.alvo);
+      else if (p.tipo === 'superavit') progress = next.economia.superavitDeficit / p.alvo;
+      else if (p.tipo === 'popularidade') progress = next.popularidade.geral / p.alvo;
+      else if (p.tipo === 'orcamento_livre') progress = next.economia.orcamentoLivre / p.alvo;
+      else if (p.tipo === 'governabilidade') progress = next.congresso.governabilidade / p.alvo;
+
+      if (progress >= 1) {
+        fulfilledCount++;
+        promisesScore += 300;
+        p.cumprida = true;
+        promiseDestaques.push(`Cumpriu a promessa: ${p.titulo}`);
+      } else {
+        p.cumprida = false;
+        promiseDestaques.push(`Falhou na promessa: ${p.titulo}`);
+      }
+    });
+  }
+
+  // --- IMPEACHMENT MECHANICS ---
+  const congressoAprov = next.congresso.governabilidade;
+  const popularAprov = next.popularidade.geral;
+
+  if (!next.processoImpeachment) {
+    next.processoImpeachment = {
+      aberto: false,
+      d6Abertura: 0,
+      d12Votacao: 0,
+      mesesTotais: 0,
+      mesesRestantes: 0,
+      mesAbertura: 0
+    };
+  }
+
+  if (next.processoImpeachment.aberto) {
+    // Check if recovery target reached (>= 60% in BOTH Congress & Popular approval)
+    if (congressoAprov >= 60 && popularAprov >= 60) {
+      next.processoImpeachment.aberto = false;
+      next.congresso.riscoImpeachment = Math.max(10, next.congresso.riscoImpeachment - 40);
+      next.noticiasRecentes.unshift({
+        manchete: `✅ PROCESSO DE IMPEACHMENT ARQUIVADO! O governo recuperou a aprovação no Congresso (${congressoAprov.toFixed(0)}%) e na opinião pública (${popularAprov.toFixed(0)}%), atingindo os 60% exigidos!`,
+        jornal: 'Agência Brasil',
+        tipo: 'boa'
+      });
+    } else {
+      // Countdown decreases by 1 month
+      next.processoImpeachment.mesesRestantes -= 1;
+
+      if (next.processoImpeachment.mesesRestantes <= 0) {
+        // TIME EXPIRED: IMPEACHMENT VOTE APPROVED!
+        next.statusJogo = 'impeachment';
+        next.resultadoFinal = {
+          pontuacao: Math.max(100, Math.round(next.popularidade.geral * 5 + next.economia.pibGrowth * 20)),
+          tituloConquistado: 'Impeachmado pelo Congresso Nacional',
+          motivoFim: `O prazo de ${next.processoImpeachment.mesesTotais} mês(es) se esgotou e o Plenário aprovou o Impeachment! O governo não alcançou os 60% de aprovação no Congresso (${congressoAprov.toFixed(0)}%) e na População (${popularAprov.toFixed(0)}%).`,
+          destaques: [
+            `Mandato cassado no Mês ${next.mes}`,
+            `Aprovação no Congresso: ${congressoAprov.toFixed(0)}% (Necessário: 60%)`,
+            `Aprovação Popular: ${popularAprov.toFixed(0)}% (Necessário: 60%)`
+          ]
+        };
+        next.noticiasRecentes.unshift({
+          manchete: `🚨 URGENTE: CONGRESSO APROVA IMPEACHMENT DO PRESIDENTE DA REPÚBLICA! Mandato encerrado!`,
+          jornal: 'Jornal Nacional',
+          tipo: 'ruim'
+        });
+      } else {
+        // Still pending countdown
+        next.noticiasRecentes.unshift({
+          manchete: `⚠️ IMPEACHMENT EM ANDAMENTO: Faltam ${next.processoImpeachment.mesesRestantes} mês(es) para a votação final no Plenário! Suba a aprovação no Congresso (${congressoAprov.toFixed(0)}%) e População (${popularAprov.toFixed(0)}%) para 60%!`,
+          jornal: 'Folha de S.Paulo',
+          tipo: 'ruim'
+        });
+      }
+    }
+  } else {
+    // If NOT currently open, check if trigger conditions are met (Congress < 50% AND Popularity < 50%)
+    if (congressoAprov < 50 && popularAprov < 50) {
+      // Roll 1D6 for chance of opening
+      const d6RollImpeachment = Math.floor(Math.random() * 6) + 1;
+      
+      if (d6RollImpeachment < 3) {
+        // OPEN IMPEACHMENT! (Roll 1-2)
+        const d12RollVotacao = Math.floor(Math.random() * 12) + 1;
+        next.processoImpeachment = {
+          aberto: true,
+          d6Abertura: d6RollImpeachment,
+          d12Votacao: d12RollVotacao,
+          mesesTotais: d12RollVotacao,
+          mesesRestantes: d12RollVotacao,
+          mesAbertura: next.mes
+        };
+        next.congresso.riscoImpeachment = 90;
+        next.noticiasRecentes.unshift({
+          manchete: `⚡ URGENTE: PROCESSO DE IMPEACHMENT ABERTO NO CONGRESSO! Aprovação caiu abaixo de 50% (Sorteio: ${d6RollImpeachment} < 3). Votação do impeachment em ${d12RollVotacao} mês(es) (D12: ${d12RollVotacao}). Suba a aprovação no Congresso e População para 60%!`,
+          jornal: 'G1 Política',
+          tipo: 'ruim'
+        });
+      } else {
+        // D6 >= 3, not opened this month
+        next.noticiasRecentes.unshift({
+          manchete: `🎲 RISCO DE IMPEACHMENT: Aprovação no Congresso (${congressoAprov.toFixed(0)}%) e Popular (${popularAprov.toFixed(0)}%) estão abaixo de 50%, mas o pedido foi engavetado este mês (Sorteio rolado: ${d6RollImpeachment} ≥ 3).`,
+          jornal: 'O Globo',
+          tipo: 'ruim'
+        });
+      }
+    }
+  }
+
+  const mandatoAtual = next.mandatoAtual || 1;
+  const mesFimMandato = mandatoAtual === 1 ? 48 : 96;
+
+  if (next.statusJogo !== 'impeachment' && next.mes >= mesFimMandato) {
+    if (mandatoAtual === 1) {
+      next.statusJogo = 'aguardando_reeleicao';
+      // Gerar adversário
+      const oponentes = [
+        { nome: 'Governador', sobrenome: 'da Oposição', partido: 'PSDB', ideologia: 'centro' as any, reputacao: 'Moderado', forcaEleitoral: 45 },
+        { nome: 'Senador', sobrenome: 'Radical', partido: 'PSOL', ideologia: 'esquerda' as any, reputacao: 'Idealista', forcaEleitoral: 35 },
+        { nome: 'Empresário', sobrenome: 'Nacional', partido: 'NOVO', ideologia: 'direita' as any, reputacao: 'Pragmático', forcaEleitoral: 40 },
+        { nome: 'Líder', sobrenome: 'Sindical', partido: 'PT', ideologia: 'esquerda' as any, reputacao: 'Carismático', forcaEleitoral: 42 }
+      ];
+      next.reeleicaoAdversario = oponentes[Math.floor(Math.random() * oponentes.length)];
+    } else {
+      // Fim do 2º Mandato
+      next.statusJogo = 'mandato_cumprido';
+      next.resultadoFinal = {
+        pontuacao: Math.round(next.popularidade.geral * 15 + next.economia.pibGrowth * 40) + promisesScore,
+        tituloConquistado: 'Estadista Bicampeão (2 Mandatos)',
+        motivoFim: 'Você cumpriu seus 8 anos no Palácio do Planalto, esgotando o limite constitucional de reeleições!',
+        destaques: [
+          '8 anos completos de mandato',
+          `PIB final: ${next.economia.pibGrowth}%`,
+          `Aprovação popular final: ${next.popularidade.geral}%`,
+          ...promiseDestaques
+        ]
+      };
+    }
+  }
+
+  return next;
+}
+
+function generateSocialFeed(state: GameState): SocialPost[] {
+  const posts: SocialPost[] = [];
+  const presName = state.presidente.nome;
+
+  // 1. Tweet do Estrato Rico ou Mercado
+  if (state.popularidade.classes.classe_ab > 60) {
+    posts.push({
+      id: `post_${Date.now()}_ab_pos`,
+      autor: 'Faria Lima Journal',
+      arroba: '@farialima_invest',
+      avatar: '💼',
+      conteudo: `Investidores elogiam política fiscal e previsibilidade institucional. Superávit em R$ ${state.economia.superavitDeficit} Bi e confiança empresarial aquecida!`,
+      curtidas: '24.2k',
+      retweets: '4.8k',
+      horario: 'Há 5 min',
+      tipo: 'apoio'
+    });
+  } else if (state.popularidade.classes.classe_ab < 40) {
+    posts.push({
+      id: `post_${Date.now()}_ab_neg`,
+      autor: 'Clube dos Empresários & Mercado',
+      arroba: '@capital_brasil',
+      avatar: '📉',
+      conteudo: `Alíquota tributária em ${state.aliquotaImposto}% e risco fiscal sufocam investimentos privados. Precisamos de corte de despesas urgentes!`,
+      curtidas: '31.5k',
+      retweets: '7.2k',
+      horario: 'Há 10 min',
+      tipo: 'critica'
+    });
+  }
+
+  // 2. Tweet da Classe Média
+  if (state.popularidade.classes.classe_c > 55) {
+    posts.push({
+      id: `post_${Date.now()}_c_pos`,
+      autor: 'Cidadão de Classe Média',
+      arroba: '@classe_media_br',
+      avatar: '🚗',
+      conteudo: `Desemprego controlado em ${state.economia.unemployment}% e comércio movimentado no fim de semana. Dá para respirar melhor neste mês!`,
+      curtidas: '18.9k',
+      retweets: '3.4k',
+      horario: 'Há 18 min',
+      tipo: 'apoio'
+    });
+  } else {
+    posts.push({
+      id: `post_${Date.now()}_c_neg`,
+      autor: 'Família Trabalhadora',
+      arroba: '@brasileiro_comum',
+      avatar: '🛒',
+      conteudo: `Taxa Selic a ${state.economia.selic}% e gasolina cara pesam no bolso da classe média. Financiamento de carro e casa própria virou sonho impossível!`,
+      curtidas: '45.1k',
+      retweets: '12.4k',
+      horario: 'Há 25 min',
+      tipo: 'critica'
+    });
+  }
+
+  // 3. Tweet da Classe Pobre / Base Popular
+  if (state.popularidade.classes.classe_de > 55) {
+    posts.push({
+      id: `post_${Date.now()}_de_pos`,
+      autor: 'Voz da Periferia',
+      arroba: '@vozdaperiferia_oficial',
+      avatar: '🏠',
+      conteudo: `Programas sociais em dia e comida mais barata na feira comunitária. O governo ${presName} está olhando para quem mais precisa!`,
+      curtidas: '52.7k',
+      retweets: '14.1k',
+      horario: 'Há 30 min',
+      tipo: 'apoio'
+    });
+  } else {
+    posts.push({
+      id: `post_${Date.now()}_de_neg`,
+      autor: 'Dona Maria do Bairro',
+      arroba: '@donamaria_comunidade',
+      avatar: '🍲',
+      conteudo: `O preço do botijão de gás e da cesta básica tá um absurdo com inflação a ${state.economia.inflation}%. O povo da favela não come planilha da Fazenda!`,
+      curtidas: '67.3k',
+      retweets: '19.8k',
+      horario: 'Há 35 min',
+      tipo: 'critica'
+    });
+  }
+
+  // 4. Setor Operários / Sindicatos
+  if (state.popularidade.grupos.operarios > 55) {
+    posts.push({
+      id: `post_${Date.now()}_operarios`,
+      autor: 'Sindicato dos Metalúrgicos & Operários',
+      arroba: '@operarios_unidos',
+      avatar: '🏭',
+      conteudo: `Produção industrial em alta e valorização dos direitos dos trabalhadores do chão de fábrica. A classe operária apoia o desenvolvimento nacional!`,
+      curtidas: '28.4k',
+      retweets: '6.9k',
+      horario: 'Há 45 min',
+      tipo: 'apoio'
+    });
+  } else {
+    posts.push({
+      id: `post_${Date.now()}_operarios_crit`,
+      autor: 'Central dos Trabalhadores',
+      arroba: '@centrais_sindicais',
+      avatar: '🚩',
+      conteudo: `Trabalhadores fabris e de aplicativos exigem reajuste real e melhores condições de trabalho. Alerta de greve geral se não houver diálogo!`,
+      curtidas: '36.2k',
+      retweets: '11.5k',
+      horario: 'Há 50 min',
+      tipo: 'critica'
+    });
+  }
+
+  // 5. Setor Professores / Educadores
+  if (state.popularidade.grupos.professores > 55) {
+    posts.push({
+      id: `post_${Date.now()}_prof`,
+      autor: 'Associação Nacional dos Professores',
+      arroba: '@professores_brasil',
+      avatar: '🎓',
+      conteudo: `Piso salarial da educação cumprido e verbas de pesquisa garantidas para as universidades federais. Vitória da ciência e da educação pública!`,
+      curtidas: '33.1k',
+      retweets: '9.2k',
+      horario: 'Há 1 hora',
+      tipo: 'apoio'
+    });
+  } else {
+    posts.push({
+      id: `post_${Date.now()}_prof_crit`,
+      autor: 'Frente em Defesa da Educação',
+      arroba: '@educacao_em_luta',
+      avatar: '📚',
+      conteudo: `Cortes orçamentários nas escolas públicas e falta de reajuste do piso do magistério geram indignação nos colégios e universidades!`,
+      curtidas: '41.0k',
+      retweets: '13.7k',
+      horario: 'Há 1 hora',
+      tipo: 'critica'
+    });
+  }
+
+  // 6. Setor Advogados / Juristas
+  if (state.popularidade.grupos.advogados > 55) {
+    posts.push({
+      id: `post_${Date.now()}_adv`,
+      autor: 'Boletim do Mundo Jurídico',
+      arroba: '@direito_em_foco',
+      avatar: '⚖️',
+      conteudo: `Advogados e juristas destacam harmonia entre Planalto e Suprema Corte (${state.stf.climaHarmonia}%). Respeito à Constituição e segurança aos negócios.`,
+      curtidas: '19.4k',
+      retweets: '4.1k',
+      horario: 'Há 2 horas',
+      tipo: 'apoio'
+    });
+  } else {
+    posts.push({
+      id: `post_${Date.now()}_adv_crit`,
+      autor: 'Observatório Constitucional',
+      arroba: '@juristas_alerta',
+      avatar: '⚖️',
+      conteudo: `Instabilidade institucional e atritos entre Poderes preocupam a advocacia e magistratura. Necessário resguardar o devido processo legal!`,
+      curtidas: '22.8k',
+      retweets: '5.6k',
+      horario: 'Há 2 horas',
+      tipo: 'noticia'
+    });
+  }
+
+  return posts;
+}
+
+function generateNews(state: GameState) {
+  const headlines = [];
+  if (state.economia.pibGrowth > 2.2) {
+    headlines.push({
+      manchete: `PIB surpreende analistas e projeta expansão de ${state.economia.pibGrowth}% no ano`,
+      jornal: 'Valor Econômico',
+      tipo: 'boa' as const
+    });
+  } else {
+    headlines.push({
+      manchete: `Atividade econômica desacelera e mercado cobra estímulos do Planalto`,
+      jornal: 'Estadão',
+      tipo: 'ruim' as const
+    });
+  }
+
+  if (state.congresso.governabilidade > 55) {
+    headlines.push({
+      manchete: `Governo consolida maioria confortável e aprova matérias de interesse na Câmara`,
+      jornal: 'GloboNews',
+      tipo: 'boa' as const
+    });
+  } else {
+    headlines.push({
+      manchete: `Lira e líderes partidários impõem derrotas ao Executivo e exigem liberação de emendas`,
+      jornal: 'Poder360',
+      tipo: 'ruim' as const
+    });
+  }
+
+  return headlines;
+}
+
+/**
+ * Applies social, fiscal, and economic effects of a passed/sanctioned law to the GameState across all spheres
+ */
+export function applyLawEffects(state: GameState, law: LawProject, multiplier: number = 1.0) {
+  // Enact special tax reform triggers if the PEC is signed
+  if (law.id === 'reforma_tributaria') {
+    state.impostoUnicoAtivo = true;
+    state.aliquotaImposto = 25.0; // Stable dual VAT rate
+    state.impostoConsumo = 15.0;   // VAT split
+    state.impostoIndustria = 0.0; // Industry double taxation eliminated completely!
+    state.impostoRenda = 10.0;     // Remaining progressive taxes
+  }
+
+  // Ensure social indicators structure exists
+  if (!state.indicadoresSociais) {
+    state.indicadoresSociais = {
+      idh: 0.765,
+      saudePublica: 58,
+      educacaoIdeb: 60,
+      criminalidade: 64,
+      meioAmbiente: 52,
+      infraestrutura: 48,
+      pobrezaExtrema: 5.6
+    };
+  }
+
+  // 1. Fiscal & Orçamento da União
+  if (law.impactoFiscal) {
+    state.economia.superavitDeficit = Number((state.economia.superavitDeficit + (law.impactoFiscal * multiplier)).toFixed(1));
+    state.economia.orcamentoLivre = Math.max(0, Number((state.economia.orcamentoLivre + (law.impactoFiscal * multiplier * 0.4)).toFixed(1)));
+  }
+  // 2. PIB
+  if (law.impactoPIB) {
+    state.economia.pibGrowth = Math.max(-5.0, Math.min(8.5, Number((state.economia.pibGrowth + (law.impactoPIB * multiplier)).toFixed(2))));
+  }
+  // 3. Popularidade Geral
+  if (law.impactoPopularidade) {
+    state.popularidade.geral = Math.max(5, Math.min(95, Math.round(state.popularidade.geral + (law.impactoPopularidade * multiplier))));
+    state.popularidade.rejeicao = Math.max(5, Math.min(95, 100 - state.popularidade.geral - 8));
+  }
+  // 4. IDH (Índice de Desenvolvimento Humano)
+  if (law.impactoIDH) {
+    state.indicadoresSociais.idh = Math.max(0.400, Math.min(0.990, Number((state.indicadoresSociais.idh + (law.impactoIDH * multiplier)).toFixed(3))));
+  }
+  // 5. Saúde Pública do Cidadão
+  if (law.impactoSaude) {
+    state.indicadoresSociais.saudePublica = Math.max(5, Math.min(99, Math.round(state.indicadoresSociais.saudePublica + (law.impactoSaude * multiplier))));
+  }
+  // 6. Educação Básica / IDEB
+  if (law.impactoEducacao) {
+    state.indicadoresSociais.educacaoIdeb = Math.max(5, Math.min(99, Math.round(state.indicadoresSociais.educacaoIdeb + (law.impactoEducacao * multiplier))));
+  }
+  // 7. Criminalidade (Reduz criminalidade se negativo)
+  if (law.impactoCriminalidade) {
+    state.indicadoresSociais.criminalidade = Math.max(5, Math.min(99, Math.round(state.indicadoresSociais.criminalidade + (law.impactoCriminalidade * multiplier))));
+  }
+  // 8. Meio Ambiente & Sustentabilidade
+  if (law.impactoMeioAmbiente) {
+    state.indicadoresSociais.meioAmbiente = Math.max(5, Math.min(99, Math.round(state.indicadoresSociais.meioAmbiente + (law.impactoMeioAmbiente * multiplier))));
+  }
+  // 9. Infraestrutura
+  if (law.impactoInfraestrutura) {
+    state.indicadoresSociais.infraestrutura = Math.max(5, Math.min(99, Math.round(state.indicadoresSociais.infraestrutura + (law.impactoInfraestrutura * multiplier))));
+  }
+  // 10. Classes Sociais
+  if (law.impactoClasses) {
+    if (law.impactoClasses.classe_ab) {
+      state.popularidade.classes.classe_ab = Math.max(5, Math.min(95, Math.round(state.popularidade.classes.classe_ab + (law.impactoClasses.classe_ab * multiplier))));
+    }
+    if (law.impactoClasses.classe_c) {
+      state.popularidade.classes.classe_c = Math.max(5, Math.min(95, Math.round(state.popularidade.classes.classe_c + (law.impactoClasses.classe_c * multiplier))));
+    }
+    if (law.impactoClasses.classe_de) {
+      state.popularidade.classes.classe_de = Math.max(5, Math.min(95, Math.round(state.popularidade.classes.classe_de + (law.impactoClasses.classe_de * multiplier))));
+    }
+  }
+  // 11. Grupos & Setores
+  if (law.impactoGrupos) {
+    Object.entries(law.impactoGrupos).forEach(([grpKey, val]) => {
+      const g = grpKey as keyof typeof state.popularidade.grupos;
+      if (state.popularidade.grupos[g] !== undefined && typeof val === 'number') {
+        state.popularidade.grupos[g] = Math.max(5, Math.min(95, Math.round(state.popularidade.grupos[g] + (val * multiplier))));
+      }
+    });
+  }
+}
+
+/**
+ * President Sanciona (Signs into Law) an approved bill on the presidential desk
+ */
+export function sancionarLei(prevState: GameState, lawId: string): GameState {
+  const next = JSON.parse(JSON.stringify(prevState)) as GameState;
+  const law = (next.leis || []).find(l => l.id === lawId);
+  if (!law || law.status !== 'aguardando_sancao') return next;
+
+  law.status = 'aprovada';
+  law.tipoVeto = undefined;
+  applyLawEffects(next, law, 1.0);
+
+  next.noticiasRecentes.unshift({
+    manchete: `✒️ LEI SANCIONADA: Presidente assina no Planalto e publica no Diário Oficial: "${law.titulo}"!`,
+    jornal: 'Diário Oficial da União',
+    tipo: 'boa'
+  });
+
+  return next;
+}
+
+/**
+ * President Veta Totalmente (Full Veto) an approved bill, creating political wear and returning it to Congress for Veto Deliberation
+ */
+export function vetarTotalmenteLei(prevState: GameState, lawId: string, motivo?: string): GameState {
+  const next = JSON.parse(JSON.stringify(prevState)) as GameState;
+  const law = (next.leis || []).find(l => l.id === lawId);
+  if (!law || (law.status !== 'aguardando_sancao' && law.status !== 'pronta_votacao')) return next;
+
+  law.status = 'apreciacao_veto';
+  law.tipoVeto = 'total';
+  law.motivoVeto = motivo || 'Contrariedade ao interesse público e grave risco ao equilíbrio fiscal da União.';
+
+  // 1. Desgaste Institucional com a Mesa Diretora e Presidências da Câmara e Senado
+  const desgasteCamara = (law.origem === 'centrao' || law.origem === 'oposicao') ? 12 : 6;
+  const desgasteSenado = (law.origem === 'centrao' || law.origem === 'oposicao') ? 10 : 5;
+
+  next.congresso.relacaoPresidenteCamara = Math.max(5, next.congresso.relacaoPresidenteCamara - desgasteCamara);
+  next.congresso.relacaoPresidenteSenado = Math.max(5, (next.congresso.relacaoPresidenteSenado || 50) - desgasteSenado);
+
+  // 2. Desgaste com os Partidos Autores ou que Patrocinaram a Proposta
+  (next.partidos || []).forEach(p => {
+    const isAuthor = (law.autor && law.autor.toLowerCase().includes(p.sigla.toLowerCase())) ||
+      (law.origem === 'centrao' && p.posicaoAtual === 'centrao') ||
+      (law.origem === 'oposicao' && p.posicaoAtual === 'oposicao');
+    
+    if (isAuthor) {
+      p.lealdade = Math.max(5, p.lealdade - 8);
+    }
+  });
+
+  // 3. Repercussão Setorial
+  if ((law.impactoAgro || 0) > 10) {
+    next.popularidade.grupos.agro = Math.max(5, next.popularidade.grupos.agro - 8);
+  }
+  if ((law.impactoCriminalidade || 0) < -10) {
+    next.popularidade.grupos.militares_seguranca = Math.max(5, next.popularidade.grupos.militares_seguranca - 8);
+  }
+  if ((law.impactoEvangelicos || 0) > 10) {
+    next.popularidade.grupos.evangelicos = Math.max(5, next.popularidade.grupos.evangelicos - 8);
+  }
+
+  // 4. Repercussão com o Mercado (se evitou pauta-bomba fiscal)
+  if (law.impactoFiscal < -10) {
+    next.popularidade.grupos.mercado = Math.min(95, next.popularidade.grupos.mercado + 8);
+  }
+
+  next.noticiasRecentes.unshift({
+    manchete: `🚫 VETO TOTAL COMUNICADO AO CONGRESSO: Presidente da República veta integralmente "${law.titulo}". Congresso abre prazo regimental para apreciação em Sessão Conjunta!`,
+    jornal: 'Agência Brasil',
+    tipo: 'neutra'
+  });
+
+  return next;
+}
+
+/**
+ * Deliberates Presidential Veto in a Joint Congress Session (Art. 66, §4º da CF/88)
+ * - 257+ votes = Veto is OVERRIDDEN (Promulgated anyway)
+ * - < 257 votes = Veto is SUSTAINED (Law is permanently archived)
+ */
+export function deliberarVetoPresidencialNoCongresso(
+  prevState: GameState,
+  lawId: string
+): {
+  state: GameState;
+  vetoDerrubado: boolean;
+  votosDerrubada: number;
+  votosManutencao: number;
+  votosAbsten: number;
+  quorumNecessario: number;
+  mensagem: string;
+} {
+  const next = JSON.parse(JSON.stringify(prevState)) as GameState;
+  const law = (next.leis || []).find(l => l.id === lawId);
+  if (!law) {
+    return {
+      state: next,
+      vetoDerrubado: false,
+      votosDerrubada: 0,
+      votosManutencao: 0,
+      votosAbsten: 0,
+      quorumNecessario: 257,
+      mensagem: 'Projeto não encontrado.'
+    };
+  }
+
+  const estimate = calculateVetoOverrideEstimate(law, next);
+  const quorumNecessario = estimate.quorumDerrubada; // 257
+  const vetoDerrubado = estimate.votosDerrubada >= quorumNecessario;
+
+  law.votosApreciacaoVeto = {
+    votosDerrubada: estimate.votosDerrubada,
+    votosManutencao: estimate.votosManutencao,
+    votosAbsten: estimate.votosAbsten,
+    quorumNecessario,
+    resultado: vetoDerrubado ? 'derrubado' : 'mantido',
+    mesVotado: next.mes
+  };
+
+  let mensagem = '';
+
+  if (vetoDerrubado) {
+    // Veto foi rejeitado pelo Congresso e a lei é promulgada à força!
+    law.status = 'aprovada';
+    law.vetoDerrubado = true;
+    applyLawEffects(next, law, 1.0);
+
+    // Desgaste político da derrota
+    next.popularidade.geral = Math.max(5, next.popularidade.geral - 3);
+    next.congresso.governabilidade = Math.max(5, (next.congresso.governabilidade || 50) - 4);
+
+    mensagem = `⚡ VETO DERRUBADO PELO CONGRESSO! Com ${estimate.votosDerrubada} votos (mínimo de 257), o Congresso Nacional rejeitou o veto presidencial ao projeto "${law.titulo}". A lei foi promulgada pelo Presidente do Congresso e entra em vigor integralmente!`;
+
+    next.noticiasRecentes.unshift({
+      manchete: `⚡ DERRUBADA DE VETO PRESIDENCIAL: Congresso Nacional impõe derrota ao Planalto com ${estimate.votosDerrubada} votos e promulga "${law.titulo}"!`,
+      jornal: 'Congresso em Foco',
+      tipo: 'ruim'
+    });
+  } else {
+    // Veto foi mantido! O veto prevalece e a lei é arquivada definitivamente
+    law.status = 'arquivada';
+    law.mesArquivamento = next.mes;
+    law.anoArquivamento = next.ano;
+    law.motivoArquivamento = `Veto Presidencial mantido pelo Congresso Nacional (${estimate.votosDerrubada}/${quorumNecessario} votos para derrubada).`;
+
+    // Vitória política do Governo
+    next.popularidade.geral = Math.min(95, next.popularidade.geral + 2);
+    next.congresso.governabilidade = Math.min(100, (next.congresso.governabilidade || 50) + 3);
+
+    if (law.impactoFiscal < 0) {
+      next.popularidade.grupos.mercado = Math.min(95, next.popularidade.grupos.mercado + 5);
+    }
+
+    mensagem = `🏛️ VETO PRESIDENCIAL MANTIDO! A oposição e autores obtiveram apenas ${estimate.votosDerrubada} votos (insuficientes para os 257 exigidos). O veto total do Presidente prevaleceu e a proposição foi definitivamente arquivada!`;
+
+    next.noticiasRecentes.unshift({
+      manchete: `🏛️ VITÓRIA DO PLANALTO: Congresso Nacional mantém veto total do Presidente ao projeto "${law.titulo}" (${estimate.votosDerrubada}/257 votos)`,
+      jornal: 'Folha de S.Paulo',
+      tipo: 'boa'
+    });
+  }
+
+  return {
+    state: next,
+    vetoDerrubado,
+    votosDerrubada: estimate.votosDerrubada,
+    votosManutencao: estimate.votosManutencao,
+    votosAbsten: estimate.votosAbsten,
+    quorumNecessario,
+    mensagem
+  };
+}
+
+/**
+ * President Veta Parcialmente (Partial Veto), cutting harmful clauses while promulgating the rest
+ */
+export function vetarParcialmenteLei(prevState: GameState, lawId: string, motivo?: string): GameState {
+  const next = JSON.parse(JSON.stringify(prevState)) as GameState;
+  const law = (next.leis || []).find(l => l.id === lawId);
+  if (!law || law.status !== 'aguardando_sancao') return next;
+
+  law.status = 'aprovada';
+  law.tipoVeto = 'parcial';
+  law.motivoVeto = motivo || 'Veto aos artigos com vício de iniciativa orçamentária e dispositivos anticoncorrenciais.';
+
+  // Apply mitigated effects
+  applyLawEffects(next, law, 0.70);
+
+  next.noticiasRecentes.unshift({
+    manchete: `✂️ VETO PARCIAL: Presidente promulga "${law.titulo}" com vetos a artigos de impacto fiscal desproporcional`,
+    jornal: 'Folha de S.Paulo',
+    tipo: 'boa'
+  });
+
+  return next;
+}
+
+/**
+ * Roll-call plenary vote triggered directly in UI or end of turn
+ */
+export function votarLeiPlenario(prevState: GameState, lawId: string): {
+  state: GameState;
+  aprovada: boolean;
+  totalSim: number;
+  totalNao: number;
+  totalAbsten: number;
+  quorumNecessario: number;
+  isPEC: boolean;
+  mensagem: string;
+} {
+  const next = JSON.parse(JSON.stringify(prevState)) as GameState;
+  const law = (next.leis || []).find(l => l.id === lawId);
+  if (!law) {
+    return {
+      state: next,
+      aprovada: false,
+      totalSim: 0,
+      totalNao: 0,
+      totalAbsten: 0,
+      quorumNecessario: 257,
+      isPEC: false,
+      mensagem: 'Matéria não encontrada.'
+    };
+  }
+
+  const estimate = calculateLawVoteEstimate(law, next);
+  const quorumNecessario = estimate.quorumNecessario;
+  const aprovada = estimate.totalSim >= quorumNecessario;
+  const isPEC = law.tipo === 'PEC';
+
+  law.votosRegistradosSim = estimate.totalSim;
+  law.votosRegistradosNao = estimate.totalNao;
+  law.votosRegistradosAbsten = estimate.totalAbsten;
+  law.mesVotada = next.mes;
+
+  let mensagem = '';
+
+  if (aprovada) {
+    if (isPEC) {
+      if (law.ritoVotacao === 'dois_turnos' && (law.turnoAtual === 1 || !law.turnoAtual)) {
+        law.turnoAtual = 2;
+        law.votosPrimeiroTurno = { sim: estimate.totalSim, nao: estimate.totalNao, absten: estimate.totalAbsten };
+        law.status = 'pronta_votacao'; // Continua pautada para o 2º Turno
+        mensagem = `🏛️ PEC APROVADA EM 1º TURNO com ${estimate.totalSim} votos (mínimo de 308 necessários)! Conforme o Art. 60, §2º da CRFB/88, a proposta foi encaminhada para votação em 2º TURNO no Plenário.`;
+        next.noticiasRecentes.unshift({
+          manchete: `🏛️ 1º TURNO VENCIDO: "${law.titulo}" obtém ${estimate.totalSim} votos e avança para a votação definitiva em 2º Turno`,
+          jornal: 'Agência Câmara de Notícias',
+          tipo: 'boa'
+        });
+      } else {
+        law.status = 'aprovada';
+        applyLawEffects(next, law, 1.0);
+        mensagem = `🏛️ PEC APROVADA EM 2º TURNO DEFINITIVO com ${estimate.totalSim} votos! Promulgada diretamente pelas Mesas Diretoras da Câmara e do Senado (Art. 60, §3º da CF/88), passando a integrar a Constituição.`;
+        next.noticiasRecentes.unshift({
+          manchete: `📜 EMENDA CONSTITUCIONAL PROMULGADA: "${law.titulo}" é aprovada em 2 turnos e entra em vigor imediatamente!`,
+          jornal: 'Agência Senado',
+          tipo: 'boa'
+        });
+      }
+    } else {
+      law.status = 'aguardando_sancao';
+      const tipoNome = law.tipo === 'PLP' ? 'Projeto de Lei Complementar' : (law.tipo === 'MPV' ? 'Medida Provisória' : (law.tipo === 'EMENDA' ? 'Emenda / Destaque de Plenário' : 'Projeto de Lei Ordinária'));
+      mensagem = `✅ ${tipoNome} aprovado pelo Plenário com ${estimate.totalSim} votos! Enviado como Autógrafo de Lei ao Gabinete do Presidente da República para Sanção ou Veto.`;
+      next.noticiasRecentes.unshift({
+        manchete: `📜 CÂMARA APROVA: "${law.titulo}" avança com ${estimate.totalSim} votos e aguarda sanção do Presidente da República`,
+        jornal: 'Congresso em Foco',
+        tipo: 'boa'
+      });
+    }
+  } else {
+    law.status = 'arquivada';
+    law.mesArquivamento = next.mes;
+    law.anoArquivamento = next.ano;
+    law.motivoArquivamento = `Rejeitada em Plenário (${estimate.totalSim}/${quorumNecessario} votos). Arquivada nos termos do Art. 67 da CF/88.`;
+    const turnoTxt = (isPEC && law.turnoAtual === 2) ? ' em 2º Turno' : '';
+    mensagem = `❌ Projeto rejeitado pelo Plenário${turnoTxt} (${estimate.totalSim}/${quorumNecessario} votos necessários). O texto foi ARQUIVADO conforme o Art. 67 da CF/88 e só poderá ser reapresentado no Ano ${next.ano + 1}.`;
+    next.noticiasRecentes.unshift({
+      manchete: `❌ PLENÁRIO REJEITA E ARQUIVA (Art. 67 CF): "${law.titulo}" não alcança o quórum de ${quorumNecessario} votos e é suspensa para este ano`,
+      jornal: 'Poder360',
+      tipo: 'ruim'
+    });
+  }
+
+  return {
+    state: next,
+    aprovada,
+    totalSim: estimate.totalSim,
+    totalNao: estimate.totalNao,
+    totalAbsten: estimate.totalAbsten,
+    quorumNecessario,
+    isPEC,
+    mensagem
+  };
+}
+
+export function injectPartyBudgetForLaw(
+  lawId: string,
+  partyId: string,
+  valorBi: number,
+  state: GameState
+): { success: boolean; message: string; state: GameState } {
+  const next = JSON.parse(JSON.stringify(state)) as GameState;
+  
+  if (next.economia.orcamentoLivre < valorBi) {
+    return {
+      success: false,
+      message: `Orçamento livre insuficiente (necessários R$ ${valorBi} Bi).`,
+      state
+    };
+  }
+
+  const law = (next.leis || []).find(l => l.id === lawId);
+  const party = (next.partidos || []).find(p => p.id === partyId);
+
+  if (!law || !party) {
+    return { success: false, message: 'Projeto de Lei ou Partido não encontrado.', state };
+  }
+
+  next.economia.orcamentoLivre = Number((next.economia.orcamentoLivre - valorBi).toFixed(1));
+  const valorMi = Math.round(valorBi * 1000);
+  party.orcamentoPartidario = (party.orcamentoPartidario || 0) + valorMi;
+  law.orcamentoInjetadoPartidario = (law.orcamentoInjetadoPartidario || 0) + valorMi;
+
+  next.noticiasRecentes.unshift({
+    manchete: `🏛️ ARTICULAÇÃO FINANCEIRA PARLAMENTAR: Governo aporta R$ ${valorBi} Bi no Fundo do partido ${party.sigla} para mobilizar bancada na pauta "${law.titulo}"!`,
+    jornal: 'Agência Brasil',
+    tipo: 'boa'
+  });
+
+  return {
+    success: true,
+    message: `Aporte de R$ ${valorBi} Bi realizado com sucesso ao ${party.sigla}! A bancada foi mobilizada e a adesão foi reforçada para a votação.`,
+    state: next
+  };
+}
+
+export interface MesaNegotiationCost {
+  custoEmendasBi: number;
+  relacaoComPresidente: number;
+  fatorPressaoBancadas: number;
+  pressaoDescricao: string;
+  detalhesCusto: {
+    baseCost: number;
+    fatorOrigem: number;
+    fatorClimaPolitico: number;
+    descontoRelacao: number;
+  };
+}
+
+export function calculateMesaNegotiationCost(
+  law: LawProject,
+  state: GameState,
+  action: 'engavetar' | 'pautar'
+): MesaNegotiationCost {
+  const relacao = state.congresso.relacaoPresidenteCamara ?? 60;
+
+  // Base cost in R$ Bi
+  const baseCost = law.tipo === 'PEC' ? 2.0 : law.tipo === 'PLP' ? 1.5 : 1.0;
+
+  // Fator Origem: Opposition or Centrão proposals cause high friction with party leaders if shelved or prioritized
+  let fatorOrigem = 1.0;
+  if (action === 'engavetar') {
+    if (law.origem === 'oposicao') fatorOrigem = 1.8;
+    else if (law.origem === 'centrao') fatorOrigem = 1.4;
+    else fatorOrigem = 0.8;
+  } else {
+    if (law.origem === 'executivo') fatorOrigem = 0.9;
+    else if (law.origem === 'oposicao') fatorOrigem = 1.6;
+    else fatorOrigem = 1.2;
+  }
+
+  // Fator Clima Político / Tension in Chamber & Senate
+  const tension = (100 - state.congresso.governabilidade) + (state.congresso.climaCPI > 50 ? 25 : 0);
+  const fatorClimaPolitico = 1.0 + (tension / 100) * 0.75;
+
+  const fatorPressaoBancadas = Number((fatorOrigem * fatorClimaPolitico).toFixed(2));
+
+  // Discount based on Presidential Relationship with House Speaker
+  const descontoRelacao = Number(((relacao / 100) * 0.45).toFixed(2));
+
+  // Final Cost calculation
+  const rawCost = baseCost * fatorPressaoBancadas * (1 - descontoRelacao);
+  const custoEmendasBi = Number(Math.max(0.3, Math.min(5.0, rawCost)).toFixed(1));
+
+  let pressaoDescricao = 'Mesa Diretora com ambiente favorável e diálogo fluido.';
+  if (fatorPressaoBancadas >= 1.8) {
+    pressaoDescricao = 'Pressão INTENSA dos líderes partidários e oposição sobre a Presidência da Casa! O custo em emendas é muito elevado.';
+  } else if (fatorPressaoBancadas >= 1.3) {
+    pressaoDescricao = 'Pressão moderada do Centrão e Bancadas sobre o Presidente da Câmara.';
+  }
+
+  return {
+    custoEmendasBi,
+    relacaoComPresidente: relacao,
+    fatorPressaoBancadas,
+    pressaoDescricao,
+    detalhesCusto: {
+      baseCost,
+      fatorOrigem,
+      fatorClimaPolitico: Number(fatorClimaPolitico.toFixed(2)),
+      descontoRelacao
+    }
+  };
+}
+
+export function negotiateMesaDiretoraAction(
+  lawId: string,
+  action: 'engavetar' | 'pautar' | 'liberar_engavetamento',
+  state: GameState
+): { success: boolean; message: string; state: GameState } {
+  const consumed = consumePresidentialAction(state, 'Mesa Diretora');
+  if (!consumed.success) {
+    return { success: false, message: consumed.message, state };
+  }
+  const next = consumed.state;
+  const law = (next.leis || []).find(l => l.id === lawId);
+
+  if (!law) {
+    return { success: false, message: 'Projeto de lei não encontrado.', state };
+  }
+
+  if (action === 'liberar_engavetamento') {
+    law.status = 'aguardando_pauta';
+    law.comissaoAtual = 'Aguardando Pauta na Mesa Diretora';
+    next.noticiasRecentes.unshift({
+      manchete: `🏛️ MESA DIRETORA: Projeto "${law.titulo}" é retirado do engavetamento e retorna à fila de análise da Presidência da Câmara.`,
+      jornal: 'Agência Câmara',
+      tipo: 'neutra'
+    });
+    return {
+      success: true,
+      message: `A pauta "${law.titulo}" foi desengavetada e retornou à fila de análise da Mesa Diretora.`,
+      state: next
+    };
+  }
+
+  const costInfo = calculateMesaNegotiationCost(law, next, action);
+
+  if (next.economia.orcamentoLivre < costInfo.custoEmendasBi) {
+    return {
+      success: false,
+      message: `Orçamento de Emendas insuficiente! São necessários R$ ${costInfo.custoEmendasBi} Bi em emendas parlamentares para articular com a Presidência da Mesa, mas você possui R$ ${next.economia.orcamentoLivre} Bi livres.`,
+      state
+    };
+  }
+
+  // Deduct cost
+  next.economia.orcamentoLivre = Number((next.economia.orcamentoLivre - costInfo.custoEmendasBi).toFixed(1));
+
+  if (action === 'engavetar') {
+    law.status = 'engavetada';
+    law.comissaoAtual = '🔒 Engavetada pela Presidência da Mesa';
+    
+    // Improve relationship slightly
+    next.congresso.relacaoPresidenteCamara = Math.min(100, (next.congresso.relacaoPresidenteCamara || 60) + 2);
+
+    next.noticiasRecentes.unshift({
+      manchete: `🔒 ARTICULAÇÃO COM A MESA: Palácio do Planalto acerta R$ ${costInfo.custoEmendasBi} Bi em emendas e o Presidente da Câmara engaveta a pauta "${law.titulo}"!`,
+      jornal: 'O Globo - Blog do Cordeiro',
+      tipo: 'boa'
+    });
+
+    return {
+      success: true,
+      message: `Pauta "${law.titulo}" ENGAVETADA com sucesso! A Presidência congelou o projeto. Custo de emendas acertado: R$ ${costInfo.custoEmendasBi} Bi.`,
+      state: next
+    };
+  } else {
+    // Action: 'pautar'
+    // Demote any existing pronta_votacao to aguardando_pauta
+    (next.leis || []).forEach(l => {
+      if (l.status === 'pronta_votacao') {
+        l.status = 'aguardando_pauta';
+        l.comissaoAtual = 'Aguardando Pauta na Mesa Diretora';
+      }
+    });
+
+    law.status = 'pronta_votacao';
+    law.comissaoAtual = 'Plenário da Câmara (Ordem do Dia - Pauta Prioritária)';
+
+    next.congresso.relacaoPresidenteCamara = Math.min(100, (next.congresso.relacaoPresidenteCamara || 60) + 3);
+
+    next.noticiasRecentes.unshift({
+      manchete: `🏛️ PAUTA PRIORITÁRIA DEFINIDA: Após articulação de R$ ${costInfo.custoEmendasBi} Bi com a Presidência da Mesa, a pauta "${law.titulo}" entra como prioridade do Plenário!`,
+      jornal: 'Poder360',
+      tipo: 'boa'
+    });
+
+    return {
+      success: true,
+      message: `A pauta "${law.titulo}" foi inserida como PRIORIDADE EM PLENÁRIO pelo Presidente da Câmara! Custo em emendas: R$ ${costInfo.custoEmendasBi} Bi.`,
+      state: next
+    };
+  }
+}
+
+export function checkImpeachmentAutoRecovery(prevState: GameState): { state: GameState; recovered: boolean; message?: string } {
+  if (!prevState.processoImpeachment || !prevState.processoImpeachment.aberto) {
+    return { state: prevState, recovered: false };
+  }
+
+  const congressoAprov = prevState.congresso.governabilidade;
+  const popularAprov = prevState.popularidade.geral;
+
+  if (congressoAprov >= 60 && popularAprov >= 60) {
+    const next = JSON.parse(JSON.stringify(prevState)) as GameState;
+    if (next.processoImpeachment) {
+      next.processoImpeachment.aberto = false;
+    }
+    next.congresso.riscoImpeachment = Math.max(10, next.congresso.riscoImpeachment - 40);
+
+    const msg = `🎉 PROCESSO DE IMPEACHMENT ARQUIVADO! Você alcançou a marca de 60% de aprovação no Congresso (${congressoAprov.toFixed(0)}%) e na População (${popularAprov.toFixed(0)}%)! O pedido foi oficialmente anulado e engavetado.`;
+
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift({
+      manchete: `✅ PROCESSO DE IMPEACHMENT ARQUIVADO! O governo superou a crise e alcançou 60% de aprovação no Congresso e no Povo!`,
+      jornal: 'Agência Brasil',
+      tipo: 'boa'
+    });
+
+    return { state: next, recovered: true, message: msg };
+  }
+
+  return { state: prevState, recovered: false };
+}
+
+export function executeMinisterProject(prevState: GameState, pastaId: string): { success: boolean; state: GameState; message: string } {
+  const project = MINISTER_PROJECTS.find(p => p.id === pastaId);
+  const ministerIdx = prevState.ministros.findIndex(m => m.id === pastaId);
+  
+  if (!project || ministerIdx === -1) {
+    return { success: false, state: prevState, message: 'Projeto ou ministério não encontrado.' };
+  }
+  
+  const minister = prevState.ministros[ministerIdx];
+  
+  if (minister.ultimoProjetoMes !== undefined && prevState.mes - minister.ultimoProjetoMes < 6) {
+    return { success: false, state: prevState, message: `O ministério precisa de um intervalo de 6 meses entre grandes projetos estruturais. (Último executado no mês ${minister.ultimoProjetoMes})` };
+  }
+  
+  if (prevState.economia.orcamentoLivre < project.custoOrcamento) {
+    return { success: false, state: prevState, message: `Orçamento livre insuficiente. Necessário R$ ${project.custoOrcamento.toFixed(1)} Bi.` };
+  }
+
+  const consumed = consumePresidentialAction(prevState, `Projeto Ministerial: ${project.nome}`);
+  if (!consumed.success) return consumed;
+
+  const next = consumed.state;
+  const minNext = next.ministros[ministerIdx];
+  minNext.ultimoProjetoMes = next.mes;
+  
+  next.economia.orcamentoLivre -= project.custoOrcamento;
+
+  let successMsg = `Projeto "${project.nome}" executado com sucesso!`;
+
+  const eff = minNext.competencia / 100;
+
+  switch (pastaId) {
+    case 'fazenda': {
+      const economy = 6.0 + (eff * 4.0);
+      next.economia.superavitDeficit += economy;
+      successMsg += ` ${economy.toFixed(1)} Bi em gastos cortados.`;
+      break;
+    }
+    case 'casa_civil':
+      next.economia.unemployment = Math.max(3.0, Number((next.economia.unemployment - 0.3 * eff).toFixed(1)));
+      next.economia.pibGrowth = Math.min(10.0, Number((next.economia.pibGrowth + 0.25 * eff).toFixed(2)));
+      break;
+    case 'saude':
+      next.popularidade.classes.classe_de = Math.min(100, Number((next.popularidade.classes.classe_de + 4.0 * eff).toFixed(1)));
+      next.popularidade.classes.classe_c = Math.min(100, Number((next.popularidade.classes.classe_c + 2.0 * eff).toFixed(1)));
+      break;
+    case 'justica':
+      next.popularidade.geral = Math.min(100, Number((next.popularidade.geral + 3.0 * eff).toFixed(1)));
+      next.popularidade.grupos.empresarios = Math.min(100, Number((next.popularidade.grupos.empresarios + 2.0 * eff).toFixed(1)));
+      break;
+    case 'agro':
+      next.popularidade.grupos.mercado = Math.min(100, Number((next.popularidade.grupos.mercado + 8.0 * eff).toFixed(1)));
+      next.economia.dolar = Math.max(3.5, Number((next.economia.dolar - 0.05 * eff).toFixed(2)));
+      break;
+    case 'meio_ambiente':
+      next.economia.reservaInternacional += 2.5 * eff;
+      next.popularidade.grupos.mercado = Math.min(100, Number((next.popularidade.grupos.mercado + 2.0 * eff).toFixed(1)));
+      break;
+    case 'educacao':
+      next.economia.qualificacaoTecnicaPct = Math.min(100, Number((next.economia.qualificacaoTecnicaPct + 3.0 * eff).toFixed(1)));
+      next.popularidade.classes.classe_de = Math.min(100, Number((next.popularidade.classes.classe_de + 3.0 * eff).toFixed(1)));
+      next.popularidade.classes.classe_c = Math.min(100, Number((next.popularidade.classes.classe_c + 3.0 * eff).toFixed(1)));
+      break;
+    case 'minas_energia':
+      next.economia.inflation = Math.max(1.0, Number((next.economia.inflation - 0.25 * eff).toFixed(2)));
+      next.popularidade.classes.classe_de = Math.min(100, Number((next.popularidade.classes.classe_de + 3.0 * eff).toFixed(1)));
+      break;
+    case 'cidades_transportes':
+      next.popularidade.classes.classe_de = Math.min(100, Number((next.popularidade.classes.classe_de + 5.0 * eff).toFixed(1)));
+      next.economia.unemployment = Math.max(3.0, Number((next.economia.unemployment - 0.1 * eff).toFixed(1)));
+      break;
+    case 'itamaraty':
+      next.economia.dolar = Math.max(3.5, Number((next.economia.dolar - 0.08 * eff).toFixed(2)));
+      break;
+  }
+
+  return { success: true, state: next, message: successMsg };
+}
+
+

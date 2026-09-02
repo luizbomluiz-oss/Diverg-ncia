@@ -1,0 +1,92 @@
+--- src/utils/simulation.ts
++++ src/utils/simulation.ts
+@@ -8,6 +8,7 @@
+ import { STF_MINISTERS, STFMinister } from '../data/stf';
+ import { CALENDAR_EVENTS, checkAndTriggerCalendarEvent } from '../data/events';
+ import { MONTH_NAMES } from './storage';
++import { MINISTER_PROJECTS } from '../data/ministers';
+ 
+ const MONTHS_IN_YEAR = 12;
+ 
+@@ -1360,4 +1361,84 @@
+   };
+ }
++
++export function executeMinisterProject(prevState: GameState, pastaId: string): { success: boolean; state: GameState; message: string } {
++  const project = MINISTER_PROJECTS.find(p => p.id === pastaId);
++  const ministerIdx = prevState.ministros.findIndex(m => m.id === pastaId);
++  
++  if (!project || ministerIdx === -1) {
++    return { success: false, state: prevState, message: 'Projeto ou ministério não encontrado.' };
++  }
++  
++  const minister = prevState.ministros[ministerIdx];
++  
++  if (minister.ultimoProjetoMes !== undefined && prevState.mes - minister.ultimoProjetoMes < 6) {
++    return { success: false, state: prevState, message: `O ministério precisa de um intervalo de 6 meses entre grandes projetos estruturais. (Último no mês ${minister.ultimoProjetoMes})` };
++  }
++  
++  if (prevState.economia.orcamentoAnual.pldPrevistoBi < project.custoOrcamento) {
++    return { success: false, state: prevState, message: `Orçamento discricionário insuficiente. Necessário R$ ${project.custoOrcamento.toFixed(1)} Bi.` };
++  }
++
++  const consumed = consumePresidentialAction(prevState, `Projeto: ${project.nome}`);
++  if (!consumed.success) return consumed;
++
++  const next = consumed.state;
++  const minNext = next.ministros[ministerIdx];
++  minNext.ultimoProjetoMes = next.mes;
++  
++  next.economia.orcamentoAnual.pldPrevistoBi -= project.custoOrcamento;
++  next.economia.orcamentoAnual.pldExecutadoBi += project.custoOrcamento;
++
++  let successMsg = `Projeto "${project.nome}" executado com sucesso!`;
++
++  const eff = minister.competencia / 100; // Efficacy based on minister competence
++
++  switch (pastaId) {
++    case 'fazenda':
++      const economy = 6.0 + (eff * 4.0); // 6 to 10 bi
++      next.economia.superavitDeficit += economy;
++      successMsg += ` ${economy.toFixed(1)} Bi em gastos cortados.`;
++      break;
++    case 'casa_civil':
++      next.economia.unemployment = Math.max(3.0, Number((next.economia.unemployment - 0.3 * eff).toFixed(1)));
++      next.economia.pibGrowth = Math.min(10.0, Number((next.economia.pibGrowth + 0.25 * eff).toFixed(2)));
++      break;
++    case 'saude':
++      next.popularidade.classes.classe_de = Math.min(100, Number((next.popularidade.classes.classe_de + 4.0 * eff).toFixed(1)));
++      next.popularidade.classes.classe_c = Math.min(100, Number((next.popularidade.classes.classe_c + 2.0 * eff).toFixed(1)));
++      break;
++    case 'justica':
++      next.popularidade.geral = Math.min(100, Number((next.popularidade.geral + 3.0 * eff).toFixed(1)));
++      next.popularidade.grupos.empresarios = Math.min(100, Number((next.popularidade.grupos.empresarios + 2.0 * eff).toFixed(1)));
++      break;
++    case 'agro':
++      next.popularidade.grupos.mercado = Math.min(100, Number((next.popularidade.grupos.mercado + 8.0 * eff).toFixed(1)));
++      next.economia.dolar = Math.max(3.5, Number((next.economia.dolar - 0.05 * eff).toFixed(2)));
++      break;
++    case 'meio_ambiente':
++      next.economia.reservasBi += 2.5 * eff;
++      next.popularidade.grupos.mercado = Math.min(100, Number((next.popularidade.grupos.mercado + 2.0 * eff).toFixed(1)));
++      break;
++    case 'educacao':
++      next.economia.qualificacaoTecnicaPct = Math.min(100, Number((next.economia.qualificacaoTecnicaPct + 3.0 * eff).toFixed(1)));
++      next.popularidade.classes.classe_de = Math.min(100, Number((next.popularidade.classes.classe_de + 3.0 * eff).toFixed(1)));
++      next.popularidade.classes.classe_c = Math.min(100, Number((next.popularidade.classes.classe_c + 3.0 * eff).toFixed(1)));
++      break;
++    case 'minas_energia':
++      next.economia.inflation = Math.max(1.0, Number((next.economia.inflation - 0.25 * eff).toFixed(2)));
++      next.popularidade.classes.classe_de = Math.min(100, Number((next.popularidade.classes.classe_de + 3.0 * eff).toFixed(1)));
++      break;
++    case 'cidades_transportes':
++      next.popularidade.classes.classe_de = Math.min(100, Number((next.popularidade.classes.classe_de + 5.0 * eff).toFixed(1)));
++      next.economia.unemployment = Math.max(3.0, Number((next.economia.unemployment - 0.1 * eff).toFixed(1)));
++      break;
++    case 'itamaraty':
++      next.economia.dolar = Math.max(3.5, Number((next.economia.dolar - 0.08 * eff).toFixed(2)));
++      break;
++  }
++
++  return { success: true, state: next, message: successMsg };
++}
