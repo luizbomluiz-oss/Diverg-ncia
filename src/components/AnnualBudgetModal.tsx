@@ -28,6 +28,7 @@ import {
   Coins,
   ChevronRight,
   Vote,
+  Briefcase,
   X,
   HelpCircle
 } from 'lucide-react';
@@ -85,6 +86,9 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
   const [emendasParlamentaresBi, setEmendasParlamentaresBi] = useState<number>(
     currentPlan?.emendasParlamentaresBi || state.congresso.emendasOrcamentoTotal || 42.0
   );
+  const [pctEmendasObrigatorias, setPctEmendasObrigatorias] = useState<number>(
+    currentPlan?.pctEmendasObrigatorias || 70
+  );
   const [saudeBi, setSaudeBi] = useState<number>(currentPlan?.saudeBi || 55.0);
   const [educacaoBi, setEducacaoBi] = useState<number>(currentPlan?.educacaoBi || 45.0);
   const [segurancaBi, setSegurancaBi] = useState<number>(currentPlan?.segurancaBi || 35.0);
@@ -100,6 +104,19 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
   const [politicaSalarioMinimo, setPoliticaSalarioMinimo] = useState<PoliticaSalarioMinimo>(
     currentPlan?.politicaSalarioMinimo || state.economia.politicaSalarioMinimo || 'inflacao_pib'
   );
+
+  // Individual Ministry Allocations in LOA
+  const [orcamentoMinisterios, setOrcamentoMinisterios] = useState<Record<string, number>>(() => {
+    if (currentPlan?.orcamentoMinisterios && Object.keys(currentPlan.orcamentoMinisterios).length > 0) {
+      return { ...currentPlan.orcamentoMinisterios };
+    }
+    const map: Record<string, number> = {};
+    (state.ministros || []).forEach(m => {
+      const key = m.pasta || m.id;
+      if (key) map[key] = m.orcamentoMinisterioMi || 5000;
+    });
+    return map;
+  });
 
   // Veto options state
   const [vetouAumentoEmendas, setVetouAumentoEmendas] = useState<boolean>(true);
@@ -118,6 +135,129 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
     return 'elaboracao';
   });
 
+  // Total efetivamente distribuído entre os ministérios
+  const somaMinisteriosMi = useMemo(() => {
+    return Object.values(orcamentoMinisterios).reduce((acc: number, v: number) => acc + (v || 0), 0);
+  }, [orcamentoMinisterios]);
+
+  const somaMinisteriosBi = Number((somaMinisteriosMi / 1000).toFixed(1));
+
+  // Handler for updating ministry budget and syncing service domain variables
+  const handleUpdateMinisterioBudget = (key: string, pastaName: string, valueMi: number) => {
+    setOrcamentoMinisterios(prev => ({
+      ...prev,
+      [key]: valueMi
+    }));
+
+    const pastaLower = (pastaName || key).toLowerCase();
+    const biVal = Number((valueMi / 1000).toFixed(1));
+
+    if (pastaLower.includes('saúde') || pastaLower.includes('saude')) {
+      setSaudeBi(biVal);
+    } else if (pastaLower.includes('educação') || pastaLower.includes('educacao') || pastaLower.includes('mec')) {
+      setEducacaoBi(biVal);
+    } else if (pastaLower.includes('justiça') || pastaLower.includes('segurança') || pastaLower.includes('defesa')) {
+      setSegurancaBi(biVal);
+    } else if (pastaLower.includes('infraestrutura') || pastaLower.includes('cidades') || pastaLower.includes('transportes')) {
+      setInfraestruturaBi(biVal);
+    } else if (pastaLower.includes('agricultura') || pastaLower.includes('fazenda') || pastaLower.includes('desenvolvimento') || pastaLower.includes('agro')) {
+      setSubsidiosIncentivosBi(biVal);
+    }
+  };
+
+  // Helper function to map ministries to their service domain details
+  const getMinistryServiceInfo = (pastaName: string) => {
+    const p = (pastaName || '').toLowerCase();
+    if (p.includes('saúde') || p.includes('saude')) {
+      return {
+        icon: <Heart size={16} className="text-rose-400" />,
+        tag: 'Saúde Pública & SUS',
+        desc: 'Financiamento de leitos, postos de saúde, hospitais federais e medicamentos.',
+        accent: 'accent-rose-500',
+        badgeBg: 'bg-rose-950/60 text-rose-300 border-rose-800/50'
+      };
+    }
+    if (p.includes('educação') || p.includes('educacao') || p.includes('mec')) {
+      return {
+        icon: <GraduationCap size={16} className="text-emerald-400" />,
+        tag: 'Educação & Universidades',
+        desc: 'FUNDEB, bolsas de pesquisa, creches e universidades federais.',
+        accent: 'accent-emerald-500',
+        badgeBg: 'bg-emerald-950/60 text-emerald-300 border-emerald-800/50'
+      };
+    }
+    if (p.includes('justiça') || p.includes('segurança') || p.includes('defesa')) {
+      return {
+        icon: <Shield size={16} className="text-blue-400" />,
+        tag: 'Segurança Pública & Polícia Federal',
+        desc: 'Forças policiais, inteligência federal, presídios e controle de fronteiras.',
+        accent: 'accent-blue-500',
+        badgeBg: 'bg-blue-950/60 text-blue-300 border-blue-800/50'
+      };
+    }
+    if (p.includes('infraestrutura') || p.includes('cidades') || p.includes('transportes')) {
+      return {
+        icon: <Building2 size={16} className="text-amber-400" />,
+        tag: 'Infraestrutura, Rodovias & Obras (PAC)',
+        desc: 'Rodovias, ferrovias, portos, saneamento básico e mobilidade urbana.',
+        accent: 'accent-amber-500',
+        badgeBg: 'bg-amber-950/60 text-amber-300 border-amber-800/50'
+      };
+    }
+    if (p.includes('agricultura') || p.includes('agro') || p.includes('pecuária')) {
+      return {
+        icon: <Coins size={16} className="text-violet-400" />,
+        tag: 'Plano Safra & Subsídios Agrícolas',
+        desc: 'Crédito subsidiado para o agronegócio e incentivos à produção.',
+        accent: 'accent-violet-500',
+        badgeBg: 'bg-violet-950/60 text-violet-300 border-violet-800/50'
+      };
+    }
+    if (p.includes('fazenda') || p.includes('economia')) {
+      return {
+        icon: <DollarSign size={16} className="text-teal-400" />,
+        tag: 'Gestão Fiscal & Incentivos Industriais',
+        desc: 'Arrecadação tributária, política fiscal e incentivos à manufatura.',
+        accent: 'accent-teal-500',
+        badgeBg: 'bg-teal-950/60 text-teal-300 border-teal-800/50'
+      };
+    }
+    if (p.includes('meio ambiente') || p.includes('clima')) {
+      return {
+        icon: <Sparkles size={16} className="text-emerald-300" />,
+        tag: 'Preservação & Fiscalização (IBAMA)',
+        desc: 'Combate ao desmatamento, fiscalização ambiental e projetos de bioeconomia.',
+        accent: 'accent-emerald-400',
+        badgeBg: 'bg-emerald-950/60 text-emerald-300 border-emerald-800/50'
+      };
+    }
+    if (p.includes('minas') || p.includes('energia')) {
+      return {
+        icon: <TrendingUp size={16} className="text-yellow-400" />,
+        tag: 'Energia, Mineração & Matriz Elétrica',
+        desc: 'Expansão de linhas de transmissão, petróleo (Pré-Sal) e transição energética.',
+        accent: 'accent-yellow-500',
+        badgeBg: 'bg-yellow-950/60 text-yellow-300 border-yellow-800/50'
+      };
+    }
+    if (p.includes('relações') || p.includes('itamaraty')) {
+      return {
+        icon: <Users size={16} className="text-cyan-400" />,
+        tag: 'Diplomacia & Política Externa',
+        desc: 'Rede de embaixadas, comércio exterior e acordos internacionais.',
+        accent: 'accent-cyan-500',
+        badgeBg: 'bg-cyan-950/60 text-cyan-300 border-cyan-800/50'
+      };
+    }
+    return {
+      icon: <Briefcase size={16} className="text-indigo-400" />,
+      tag: 'Gestão Pública & Programas Federais',
+      desc: 'Custeio das atividades ministeriais, articulação e diretrizes.',
+      accent: 'accent-indigo-500',
+      badgeBg: 'bg-indigo-950/60 text-indigo-300 border-indigo-800/50'
+    };
+  };
+
   // Calculate live financials for Executive draft
   const liveFinancials = useMemo(() => {
     return calculateBudgetFinancials(
@@ -129,7 +269,8 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
         segurancaBi,
         infraestruturaBi,
         subsidiosIncentivosBi,
-        salarioMinimoProposto
+        salarioMinimoProposto,
+        orcamentoMinisterios
       },
       state
     );
@@ -142,6 +283,7 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
     infraestruturaBi,
     subsidiosIncentivosBi,
     salarioMinimoProposto,
+    orcamentoMinisterios,
     state
   ]);
 
@@ -155,13 +297,16 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
       impostoRenda,
       impostoUnicoAtivo,
       emendasParlamentaresBi,
+      pctEmendasObrigatorias,
+      pctEmendasDiscricionarias: 100 - pctEmendasObrigatorias,
       saudeBi,
       educacaoBi,
       segurancaBi,
       infraestruturaBi,
       subsidiosIncentivosBi,
       salarioMinimoProposto,
-      politicaSalarioMinimo
+      politicaSalarioMinimo,
+      orcamentoMinisterios
     });
 
     onUpdateState(result.state);
@@ -384,8 +529,8 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                         </div>
                         <input
                           type="range"
-                          min="20"
-                          max="35"
+                          min="10"
+                          max="50"
                           step="0.5"
                           value={aliquotaImposto}
                           onChange={e => setAliquotaImposto(Number(e.target.value))}
@@ -407,8 +552,8 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                         </div>
                         <input
                           type="range"
-                          min="5"
-                          max="25"
+                          min="2"
+                          max="40"
                           step="0.5"
                           value={impostoConsumo}
                           onChange={e => setImpostoConsumo(Number(e.target.value))}
@@ -426,8 +571,8 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                         </div>
                         <input
                           type="range"
-                          min="2"
-                          max="20"
+                          min="1"
+                          max="35"
                           step="0.5"
                           value={impostoIndustria}
                           onChange={e => setImpostoIndustria(Number(e.target.value))}
@@ -445,8 +590,8 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                         </div>
                         <input
                           type="range"
-                          min="2"
-                          max="20"
+                          min="1"
+                          max="35"
                           step="0.5"
                           value={impostoRenda}
                           onChange={e => setImpostoRenda(Number(e.target.value))}
@@ -473,8 +618,8 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                   </div>
                   <input
                     type="range"
-                    min="20"
-                    max="65"
+                    min="10"
+                    max="150"
                     step="1"
                     value={emendasParlamentaresBi}
                     onChange={e => setEmendasParlamentaresBi(Number(e.target.value))}
@@ -484,134 +629,33 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                     Mais emendas facilitam alianças no Congresso, porém abastecem os caixas partidários tornando leis
                     futuras mais caras.
                   </p>
-                </div>
 
-                {/* 3. Saúde Pública */}
-                <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between text-xs sm:text-sm">
-                    <span className="font-bold text-slate-200 flex items-center gap-2">
-                      <Heart size={16} className="text-rose-400" />
-                      Orçamento da Saúde (SUS / Hospitais)
-                    </span>
-                    <span className="font-mono font-black text-rose-300 text-base">R$ {saudeBi.toFixed(1)} Bi</span>
+                  {/* Divisão Emendas Obrigatórias vs De % (Discricionárias) */}
+                  <div className="pt-3 border-t border-slate-800 space-y-2 mt-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-300">Divisão: Obrigatórias (Impositivas) vs De % (Discricionárias)</span>
+                      <span className="font-mono text-amber-300 font-bold">{pctEmendasObrigatorias}% / {100 - pctEmendasObrigatorias}%</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-[10px] text-slate-400 whitespace-nowrap">Impositivas ({ (emendasParlamentaresBi * pctEmendasObrigatorias / 100).toFixed(1) } Bi)</span>
+                      <input
+                        type="range"
+                        min="50"
+                        max="100"
+                        step="5"
+                        value={pctEmendasObrigatorias}
+                        onChange={e => setPctEmendasObrigatorias(Number(e.target.value))}
+                        className="w-full accent-amber-500 cursor-pointer"
+                      />
+                      <span className="text-[10px] text-slate-400 whitespace-nowrap">De % ({ (emendasParlamentaresBi * (100 - pctEmendasObrigatorias) / 100).toFixed(1) } Bi)</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      Emendas obrigatórias asseguram previsibilidade e lealdade das bancadas; emendas de % conferem poder direto de barganha ao Planalto na liberação mensal.
+                    </p>
                   </div>
-                  <input
-                    type="range"
-                    min="25"
-                    max="90"
-                    step="1"
-                    value={saudeBi}
-                    onChange={e => setSaudeBi(Number(e.target.value))}
-                    className="w-full accent-rose-500 cursor-pointer"
-                  />
-                  <p className="text-[11px] text-slate-400">
-                    Financiamento de leitos, postos de saúde e remédios. Aumenta a aprovação das classes populares (D e
-                    E).
-                  </p>
                 </div>
 
-                {/* 4. Educação & Universidades */}
-                <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between text-xs sm:text-sm">
-                    <span className="font-bold text-slate-200 flex items-center gap-2">
-                      <GraduationCap size={16} className="text-emerald-400" />
-                      Educação Pública & Universidades
-                    </span>
-                    <span className="font-mono font-black text-emerald-300 text-base">
-                      R$ {educacaoBi.toFixed(1)} Bi
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="20"
-                    max="80"
-                    step="1"
-                    value={educacaoBi}
-                    onChange={e => setEducacaoBi(Number(e.target.value))}
-                    className="w-full accent-emerald-500 cursor-pointer"
-                  />
-                  <p className="text-[11px] text-slate-400">
-                    FUNDEB, bolsas de pesquisa, creches e universidades federais. Eleva o IDEB e satisfaz os
-                    professores.
-                  </p>
-                </div>
-
-                {/* 5. Segurança Pública */}
-                <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between text-xs sm:text-sm">
-                    <span className="font-bold text-slate-200 flex items-center gap-2">
-                      <Shield size={16} className="text-blue-400" />
-                      Segurança Pública & Polícia Federal
-                    </span>
-                    <span className="font-mono font-black text-blue-300 text-base">R$ {segurancaBi.toFixed(1)} Bi</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="15"
-                    max="65"
-                    step="1"
-                    value={segurancaBi}
-                    onChange={e => setSegurancaBi(Number(e.target.value))}
-                    className="w-full accent-blue-500 cursor-pointer"
-                  />
-                  <p className="text-[11px] text-slate-400">
-                    Aparelhamento das forças policiais, presídios federais e fronteiras. Reduz índices criminais.
-                  </p>
-                </div>
-
-                {/* 6. Infraestrutura & PAC */}
-                <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between text-xs sm:text-sm">
-                    <span className="font-bold text-slate-200 flex items-center gap-2">
-                      <Building2 size={16} className="text-amber-400" />
-                      Infraestrutura, Ferrovias & Obras
-                    </span>
-                    <span className="font-mono font-black text-amber-300 text-base">
-                      R$ {infraestruturaBi.toFixed(1)} Bi
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="10"
-                    max="75"
-                    step="1"
-                    value={infraestruturaBi}
-                    onChange={e => setInfraestruturaBi(Number(e.target.value))}
-                    className="w-full accent-amber-500 cursor-pointer"
-                  />
-                  <p className="text-[11px] text-slate-400">
-                    Obras de rodovias, ferrovias, saneamento e portos. Estimula o PIB e a geração de empregos na
-                    indústria.
-                  </p>
-                </div>
-
-                {/* 7. Subsídios & Incentivos */}
-                <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between text-xs sm:text-sm">
-                    <span className="font-bold text-slate-200 flex items-center gap-2">
-                      <Coins size={16} className="text-violet-400" />
-                      Subsídios Produtivos & Plano Safra
-                    </span>
-                    <span className="font-mono font-black text-violet-300 text-base">
-                      R$ {subsidiosIncentivosBi.toFixed(1)} Bi
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="10"
-                    max="50"
-                    step="1"
-                    value={subsidiosIncentivosBi}
-                    onChange={e => setSubsidiosIncentivosBi(Number(e.target.value))}
-                    className="w-full accent-violet-500 cursor-pointer"
-                  />
-                  <p className="text-[11px] text-slate-400">
-                    Crédito agrícola subsidiado e incentivos à manufatura nacional. Alinha as bancadas do Agro e
-                    Empresariais.
-                  </p>
-                </div>
-
-                {/* 8. Salário Mínimo e Diretriz */}
+                {/* 3. Salário Mínimo e Diretriz */}
                 <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-xl space-y-2">
                   <div className="flex items-center justify-between text-xs sm:text-sm">
                     <span className="font-bold text-slate-200 flex items-center gap-2">
@@ -624,8 +668,8 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                   </div>
                   <input
                     type="range"
-                    min="1412"
-                    max="2200"
+                    min="1200"
+                    max="5000"
                     step="10"
                     value={salarioMinimoProposto}
                     onChange={e => setSalarioMinimoProposto(Number(e.target.value))}
@@ -660,6 +704,160 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                     >
                       Aumento Real Agressivo (+3.5%)
                     </button>
+                  </div>
+                </div>
+
+                {/* 4. Dotação Orçamentária e Serviços das Pastas Ministeriais (LOA) */}
+                <div className="p-4 bg-slate-950/80 border border-indigo-500/30 rounded-xl space-y-4 md:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between border-b border-slate-800 pb-2.5 gap-2">
+                    <div className="flex items-center gap-2">
+                      <Briefcase size={18} className="text-indigo-400" />
+                      <span className="font-bold text-slate-100 text-sm">
+                        Orçamento e Serviços das Pastas Ministeriais (LOA)
+                      </span>
+                    </div>
+                    <span className="text-xs text-indigo-300 font-mono font-bold bg-indigo-950/60 px-2.5 py-1 rounded-md border border-indigo-800/50">
+                      Gastos Diretos por Ministério
+                    </span>
+                  </div>
+
+                  {/* Summary Widget for Discretionary Budget */}
+                  <div className="p-3.5 bg-slate-900/80 border border-indigo-500/30 rounded-xl space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div>
+                        <div className="text-slate-400">Total Alocado nos Ministérios:</div>
+                        <div className="font-mono font-bold text-indigo-300 text-sm sm:text-base">
+                          R$ {(somaMinisteriosMi / 1000).toFixed(1)} Bi{' '}
+                          <span className="text-[11px] font-normal text-slate-400">
+                            ({somaMinisteriosMi.toLocaleString('pt-BR')} Mi)
+                          </span>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-slate-400">Teto de Emendas Parlamentares:</div>
+                        <div className="font-mono font-bold text-amber-300 text-sm sm:text-base">
+                          R$ {emendasParlamentaresBi.toFixed(1)} Bi
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-slate-400">Total Despesas Discricionárias:</div>
+                        <div className="font-mono font-bold text-emerald-400 text-sm sm:text-base">
+                          R$ {((somaMinisteriosMi / 1000) + emendasParlamentaresBi).toFixed(1)} Bi
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-400">
+                    Os serviços públicos federais (Saúde/SUS, Educação, Segurança, Infraestrutura, etc.) estão vinculados diretamente ao orçamento de cada ministério. Defina o valor anual repassado na LOA.
+                  </p>
+
+                  {/* Alerta Global de Ciúme Orçamentário */}
+                  {(() => {
+                    const fachadaMins = (state.ministros || []).filter(m => {
+                      const key = m.pasta || m.id;
+                      const val = orcamentoMinisterios[key] ?? (m.orcamentoMinisterioMi || 5000);
+                      const pSigla = m.partidoSigla || (m.partidoId ? m.partidoId.toUpperCase() : null);
+                      return !!pSigla && val < 3000;
+                    });
+                    const uniqueParties = [...new Set(fachadaMins.map(m => m.partidoSigla || m.partidoId))];
+
+                    if (uniqueParties.length === 0) return null;
+
+                    return (
+                      <div className="flex items-start gap-2.5 text-xs text-rose-300 bg-rose-950/70 p-3 rounded-xl border border-rose-800/60 shadow-inner">
+                        <AlertTriangle size={18} className="shrink-0 text-rose-400 mt-0.5 animate-pulse" />
+                        <div className="space-y-0.5">
+                          <strong className="text-rose-200 block font-bold">⚡ Alerta de Ciúme Orçamentário nos Partidos:</strong>
+                          <span>
+                            Os partidos <strong>{uniqueParties.join(', ')}</strong> possuem ministérios com orçamentos insignificantes (&lt; R$ 3,0 Bi). Entregar "pastas de fachada" causará revolta na bancada, reduzindo o apoio dos deputados no Congresso!
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1">
+                    {(state.ministros || []).map(m => {
+                      const key = m.pasta || m.id;
+                      const val = orcamentoMinisterios[key] ?? (m.orcamentoMinisterioMi || 5000);
+                      const biVal = (val / 1000).toFixed(1);
+                      const service = getMinistryServiceInfo(m.pasta);
+                      const partidoSigla = m.partidoSigla || (m.partidoId ? m.partidoId.toUpperCase() : null);
+                      const isFachada = !!partidoSigla && val < 3000;
+
+                      return (
+                        <div
+                          key={key}
+                          className={`p-3.5 rounded-xl space-y-2.5 transition-all ${
+                            isFachada
+                              ? 'bg-rose-950/30 border border-rose-800/60 shadow-lg'
+                              : 'bg-slate-900/70 border border-slate-800'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2 border-b border-slate-800/80 pb-2">
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                {service.icon}
+                                <span className="font-bold text-slate-100 text-xs sm:text-sm truncate" title={m.pasta}>
+                                  {m.pasta}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${service.badgeBg}`}>
+                                  {service.tag}
+                                </span>
+                                {partidoSigla && (
+                                  <span className="text-[10px] font-bold bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/30">
+                                    {partidoSigla}
+                                  </span>
+                                )}
+                                {isFachada && (
+                                  <span className="text-[10px] font-bold bg-rose-950 text-rose-300 px-1.5 py-0.5 rounded border border-rose-700/80 animate-pulse flex items-center gap-1">
+                                    <AlertTriangle size={11} />
+                                    Pasta de Fachada
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className={`font-mono font-black text-sm sm:text-base ${isFachada ? 'text-rose-300' : 'text-indigo-300'}`}>
+                                R$ {val.toLocaleString('pt-BR')} Mi
+                              </div>
+                              <div className="text-[11px] font-mono font-bold text-slate-400">
+                                (R$ {biVal} Bi)
+                              </div>
+                            </div>
+                          </div>
+
+                          <p className="text-[11px] text-slate-400 leading-snug">
+                            {service.desc}
+                          </p>
+
+                          {isFachada && (
+                            <div className="text-[11px] text-rose-300 bg-rose-950/50 p-2 rounded-lg border border-rose-800/50 font-medium leading-tight">
+                              ⚡ <strong>Ciúme Orçamentário:</strong> O {partidoSigla} considera este valor irrisório. A bancada encarará como "pasta de fachada" e retirará o apoio ao governo!
+                            </div>
+                          )}
+
+                          <div className="space-y-1">
+                            <input
+                              type="range"
+                              min="500"
+                              max="60000"
+                              step="250"
+                              value={val}
+                              onChange={e => handleUpdateMinisterioBudget(key, m.pasta, Number(e.target.value))}
+                              className={`w-full ${service.accent} cursor-pointer h-2 bg-slate-950 rounded-lg border border-slate-800`}
+                            />
+                            <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                              <span>Titular: {m.nome || 'A Definir'}</span>
+                              <span>Min: R$ 500 Mi | Máx: R$ 60 Bi</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

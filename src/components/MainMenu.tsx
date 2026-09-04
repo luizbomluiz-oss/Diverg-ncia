@@ -3,8 +3,9 @@ import { GameState } from '../types';
 import { getSavedGames, deleteGame } from '../utils/storage';
 import { getMonthYearLabel } from '../utils/simulation';
 import { NewGameModal } from './NewGameModal';
+import { TutorialModal } from './TutorialModal';
 import { sound } from '../utils/audio';
-import { Play, Trash2, Calendar, Users, Briefcase } from 'lucide-react';
+import { Play, Trash2, Calendar, Users, Briefcase, BookOpen, AlertTriangle } from 'lucide-react';
 
 interface MainMenuProps {
   onStartNewGame: (scenarioId: string, customData?: any) => void;
@@ -14,6 +15,7 @@ interface MainMenuProps {
 export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }) => {
   const [saves, setSaves] = useState<GameState[]>([]);
   const [isNewGameOpen, setIsNewGameOpen] = useState(false);
+  const [isTutorialOpen, setIsTutorialOpen] = useState(false);
 
   useEffect(() => {
     setSaves(getSavedGames());
@@ -33,8 +35,21 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
 
       {/* Content wrapper */}
       <div className="relative z-10 flex flex-col items-center w-full max-w-3xl">
+        {/* BETA Warning Banner */}
+        <div className="w-full bg-slate-900/95 border border-amber-500/30 rounded-2xl p-4 mb-6 flex items-start gap-3 text-xs leading-relaxed max-w-3xl shadow-xl">
+          <AlertTriangle className="text-amber-500 shrink-0 mt-0.5 animate-pulse" size={18} />
+          <div>
+            <span className="font-bold text-amber-400 block mb-0.5 uppercase tracking-wide">
+              AVISO: JOGO EM DESENVOLVIMENTO (VERSÃO BETA)
+            </span>
+            <span className="text-slate-300 font-mono text-[11px]">
+              Divergência é um simulador político em fase ativa de desenvolvimento e testes. Mecânicas de jogo, balanço orçamentário, eventos de notícias e dinâmicas do STF e PGR estão sendo balanceados constantemente para garantir a melhor experiência de jogo.
+            </span>
+          </div>
+        </div>
+
         {/* Branding Header */}
-        <div className="text-center space-y-4 mb-10 mt-8">
+        <div className="text-center space-y-4 mb-10 mt-4">
           <div className="w-24 h-24 rounded-3xl bg-emerald-950/90 border-2 border-amber-500/60 text-5xl flex items-center justify-center mx-auto shadow-2xl shadow-emerald-900/50 animate-pulse">
             🇧🇷
           </div>
@@ -57,16 +72,28 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
               Assuma a Presidência da República. Enfrente os desafios da economia, negocie com o Congresso e mantenha sua popularidade.
             </p>
           </div>
-          <button
-            onClick={() => {
-              sound.playClick();
-              setIsNewGameOpen(true);
-            }}
-            className="w-full md:w-auto px-8 py-3.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-sm shadow-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
-          >
-            <Play size={18} className="fill-current" />
-            <span>Novo Jogo</span>
-          </button>
+          <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto shrink-0">
+            <button
+              onClick={() => {
+                sound.playClick();
+                setIsTutorialOpen(true);
+              }}
+              className="px-5 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm border border-slate-700 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+            >
+              <BookOpen size={16} className="text-amber-400" />
+              <span>Como Jogar</span>
+            </button>
+            <button
+              onClick={() => {
+                sound.playClick();
+                setIsNewGameOpen(true);
+              }}
+              className="px-7 py-3.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-sm shadow-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+            >
+              <Play size={18} className="fill-current" />
+              <span>Novo Jogo</span>
+            </button>
+          </div>
         </div>
 
         {/* Saved Games List */}
@@ -152,6 +179,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
           onClose={() => setIsNewGameOpen(false)}
         />
       )}
+
+      <TutorialModal
+        isOpen={isTutorialOpen}
+        onClose={() => setIsTutorialOpen(false)}
+      />
       </div>
     </div>
   );

@@ -241,6 +241,7 @@ export interface PoliticalParty {
   humorPresidente?: number; // -100 to 100
   interessesEstrategicos?: string[];
   lealdade: number; // 0-100% de probabilidade de voto com o governo
+  lealdadeNatural?: number; // Linha de base ideológica/natural de lealdade (para convergência dinâmica mensal)
   pautasPrioritarias: string[];
   alinhamentoEstratos: {
     classe_ab: number; // 0-100 (Ricos)
@@ -252,6 +253,9 @@ export interface PoliticalParty {
   exigenciaMinisterio?: string;
   orcamentoPartidario?: number; // R$ Milhões (ex: 180)
   orcamentoPartidarioMax?: number; // R$ Milhões (ex: 180)
+  caixaParalelo?: number; // R$ Milhões acumulados em caixa escuso/fundo do partido
+  custoOperacionalAnual?: number; // R$ Milhões necessários por ano
+  liderPatrimonio?: number; // R$ Milhões de patrimônio do líder
 }
 
 export interface BargainAgreement {
@@ -286,6 +290,9 @@ export interface CongressState {
   senadoresOposicao: number; // e.g. 35
   relacaoPresidenteCamara: number; // 0-100
   relacaoPresidenteSenado: number; // 0-100
+  presidenteCamaraNome?: string;
+  presidenteSenadoNome?: string;
+  membrosComissoesNomes?: string[];
   governabilidade: number; // 0-100
   emendasPagasAno: number; // R$ Bi paid this year
   emendasOrcamentoTotal: number; // R$ Bi total allocation
@@ -310,6 +317,14 @@ export interface Minister {
   sobSuspeita?: boolean;
   ultimoProjetoMes?: number; // Tracks when a project was last executed for this portfolio
   traits?: Trait[]; // Add traits to Ministers
+  partidoId?: string; // Partido do ministro
+  partidoSigla?: string;
+  caixaPessoal?: number; // R$ Milhões desviados para patrimônio pessoal
+  tagAcusadoRoubo?: boolean; // Se foi acusado de roubo/desvio e não foi cassado pelo STF
+  sobInvestigacaoMPF?: boolean; // Inquérito ativo no MPF
+  mesesSobEscandalo?: number; // Contagem cumulativa de meses sob investigação mantido no cargo
+  orcamentoMinisterioMi?: number; // Orçamento anual da pasta em R$ Milhões
+  cassadoPeloSTF?: boolean;
 }
 
 export interface Deputado {
@@ -324,6 +339,12 @@ export interface Deputado {
   experiencia: number;
   traits: Trait[];
   foto: string;
+  caixaPessoal?: number; // R$ Milhões em patrimônio acumulado
+  lealdadeComprada?: boolean; // Se recebeu repasse do partido e vota 100% alinhado com o partido
+  opiniaoPresidente?: number; // 0-100 afinidade/opinião individual com o Presidente da República
+  tagAcusadoRoubo?: boolean; // Tag de Acusado de Roubo (alta taxa de traição)
+  investigadoPorDesvio?: boolean; // Identificado pelo MPF em inquérito
+  cassadoPeloSTF?: boolean;
 }
 
 export interface MinisterProject {
@@ -742,6 +763,8 @@ export interface AnnualBudgetPlan {
   impostoRenda: number; // % (ex: 8.0)
   impostoUnicoAtivo: boolean; // PEC da Reforma Tributária ativa
   emendasParlamentaresBi: number; // R$ Bi (ex: 45.0)
+  pctEmendasObrigatorias?: number; // % (ex: 70)
+  pctEmendasDiscricionarias?: number; // % (ex: 30)
   saudeBi: number; // R$ Bi (ex: 55.0)
   educacaoBi: number; // R$ Bi (ex: 45.0)
   segurancaBi: number; // R$ Bi (ex: 38.0)
@@ -749,6 +772,7 @@ export interface AnnualBudgetPlan {
   subsidiosIncentivosBi: number; // R$ Bi (ex: 28.0)
   salarioMinimoProposto: number; // R$ (ex: 1518)
   politicaSalarioMinimo: PoliticaSalarioMinimo;
+  orcamentoMinisterios?: Record<string, number>; // Dotação orçamentária dos ministérios fixada na LOA (em R$ Mi)
   
   // Congress (CMO) Substitutive / Modifications
   modificacoesCongresso?: {
@@ -889,6 +913,30 @@ export interface OponenteReeleicao {
   forcaEleitoral: number;
 }
 
+export interface InqueritoMPF {
+  id: string;
+  titulo: string;
+  ministerioId: string;
+  ministerioNome: string;
+  ministroNome: string;
+  partidoId: string;
+  partidoSigla: string;
+  valorTotalDesviadoMi: number; // R$ Milhões
+  mesInicio: number;
+  duracaoTotalMeses: number; // 1d20
+  mesesRestantes: number;
+  deputadosBeneficiadosIds: string[]; // Deputados desbaratados no inquérito
+  nomesDeputadosBeneficiados: string[];
+  status: 'em_investigacao' | 'denuncia_enviada_stf' | 'julgado_condenado' | 'julgado_absolvido' | 'arquivado';
+  faseDescricao: string;
+  relatorioEvidencias: string[];
+  votosSTF?: {
+    condena: number;
+    absolve: number;
+    detalhes: Array<{ ministroNome: string; voto: 'condena' | 'absolve'; motivo: string }>;
+  };
+}
+
 export interface GameState {
   id: string;
   lastSavedAt: number;
@@ -907,6 +955,7 @@ export interface GameState {
     idade?: number;
     profissao?: string;
     corPele?: string;
+    genero?: 'masculino' | 'feminino';
   };
   dificuldade: 'facil' | 'realista' | 'hardcore';
   isNegotiatingMinisterios: boolean;
@@ -930,6 +979,9 @@ export interface GameState {
   };
   bancoJuristas?: Jurist[];
   pgr: PGRProfile;
+  inqueritosMPF?: InqueritoMPF[];
+  historicoInqueritosMPF?: InqueritoMPF[];
+  inqueritoJulgamentoAtivo?: InqueritoMPF;
   leis: LawProject[];
   decisoesPendentes: MonthlyDecision[];
   decisoesTomadas: Array<{

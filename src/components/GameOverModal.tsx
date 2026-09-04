@@ -1,15 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GameState } from '../types';
 import { sound } from '../utils/audio';
+import { MandateStatisticsModal } from './MandateStatisticsModal';
 import { 
   Award, 
   RotateCcw, 
-  CheckCircle, 
-  AlertTriangle, 
-  TrendingUp, 
-  Users, 
-  Landmark,
-  Share2
+  Share2, 
+  BarChart2,
+  CheckCircle2,
+  Sparkles
 } from 'lucide-react';
 
 interface GameOverModalProps {
@@ -21,6 +20,8 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   state,
   onRestart
 }) => {
+  const [showStats, setShowStats] = useState(false);
+
   const res = state.resultadoFinal || {
     pontuacao: 500,
     tituloConquistado: 'Fim do Mandato',
@@ -31,8 +32,19 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   const isImpeachment = state.statusJogo === 'impeachment';
   const isReelection = state.statusJogo === 'reeleito';
 
+  if (showStats) {
+    return (
+      <MandateStatisticsModal 
+        state={state} 
+        onClose={() => setShowStats(false)} 
+        onRestart={onRestart}
+        isEndGame={true}
+      />
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 font-sans">
       <div className="bg-slate-900 rounded-2xl border border-amber-500/50 p-6 sm:p-8 max-w-xl w-full shadow-2xl space-y-6 text-center">
         {/* Presidential Crest & Icon */}
         <div className="space-y-2">
@@ -80,17 +92,30 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           </div>
         </div>
 
-        {/* Restart Button */}
-        <button
-          onClick={() => {
-            sound.playClick();
-            onRestart();
-          }}
-          className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-sm shadow-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
-        >
-          <RotateCcw size={16} />
-          <span>Iniciar Novo Mandato Presidencial</span>
-        </button>
+        {/* Action Buttons */}
+        <div className="space-y-2.5">
+          <button
+            onClick={() => {
+              sound.playClick();
+              setShowStats(true);
+            }}
+            className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-bold text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+          >
+            <BarChart2 size={16} />
+            <span>📊 Ver Estatísticas Detalhadas & Exportar Card (JPEG)</span>
+          </button>
+
+          <button
+            onClick={() => {
+              sound.playClick();
+              onRestart();
+            }}
+            className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-sm shadow-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+          >
+            <RotateCcw size={16} />
+            <span>Iniciar Novo Mandato Presidencial</span>
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -28,6 +28,25 @@ export function initAnnualBudgetPlan(state: GameState, ano?: number): AnnualBudg
   const infraestruturaBi = state.investimentoInfra || basePlan?.infraestruturaBi || 30.0;
   const subsidiosIncentivosBi = basePlan?.subsidiosIncentivosBi !== undefined ? basePlan.subsidiosIncentivosBi : 25.0;
   const emendasParlamentaresBi = state.congresso.emendasOrcamentoTotal || basePlan?.emendasParlamentaresBi || 42.0;
+  const pctEmendasObrigatorias = basePlan?.pctEmendasObrigatorias !== undefined ? basePlan.pctEmendasObrigatorias : 70;
+  const pctEmendasDiscricionarias = basePlan?.pctEmendasDiscricionarias !== undefined ? basePlan.pctEmendasDiscricionarias : 30;
+
+  // Initialize individual ministry allocations in the LOA
+  const orcamentoMinisterios: Record<string, number> = {};
+  if (state.ministros) {
+    state.ministros.forEach(m => {
+      const key = m.pasta || m.id;
+      if (key) {
+        if (basePlan?.orcamentoMinisterios && basePlan.orcamentoMinisterios[key] !== undefined) {
+          orcamentoMinisterios[key] = basePlan.orcamentoMinisterios[key];
+        } else if (m.orcamentoMinisterioMi) {
+          orcamentoMinisterios[key] = m.orcamentoMinisterioMi;
+        } else {
+          orcamentoMinisterios[key] = 5000;
+        }
+      }
+    });
+  }
 
   return {
     id: `ploa_ano_${currentAno}`,
@@ -40,13 +59,16 @@ export function initAnnualBudgetPlan(state: GameState, ano?: number): AnnualBudg
     impostoRenda,
     impostoUnicoAtivo,
     emendasParlamentaresBi,
+    pctEmendasObrigatorias,
+    pctEmendasDiscricionarias,
     saudeBi,
     educacaoBi,
     segurancaBi,
     infraestruturaBi,
     subsidiosIncentivosBi,
     salarioMinimoProposto,
-    politicaSalarioMinimo
+    politicaSalarioMinimo,
+    orcamentoMinisterios
   };
 }
 
@@ -63,6 +85,7 @@ export function calculateBudgetFinancials(
     infraestruturaBi: number;
     subsidiosIncentivosBi: number;
     salarioMinimoProposto: number;
+    orcamentoMinisterios?: Record<string, number>;
   },
   state: GameState
 ) {
@@ -76,14 +99,20 @@ export function calculateBudgetFinancials(
   const custoPrevidenciaSM = Math.max(0, plan.salarioMinimoProposto - 1412) * 0.38;
   const despesasObrigatoriasBi = 580.0 + custoPrevidenciaSM;
 
-  // Discretionary Expenses proposed
-  const despesasDiscricionariasBi =
-    plan.emendasParlamentaresBi +
-    plan.saudeBi +
-    plan.educacaoBi +
-    plan.segurancaBi +
-    plan.infraestruturaBi +
-    plan.subsidiosIncentivosBi;
+  // Discretionary Expenses proposed: Sum of Ministry Budgets + Parliamentary Amendments
+  let totalMinisteriosBi = 0;
+  if (plan.orcamentoMinisterios && Object.keys(plan.orcamentoMinisterios).length > 0) {
+    totalMinisteriosBi = Object.values(plan.orcamentoMinisterios).reduce((acc, v) => acc + (v || 0), 0) / 1000;
+  } else {
+    totalMinisteriosBi =
+      plan.saudeBi +
+      plan.educacaoBi +
+      plan.segurancaBi +
+      plan.infraestruturaBi +
+      plan.subsidiosIncentivosBi;
+  }
+
+  const despesasDiscricionariasBi = plan.emendasParlamentaresBi + totalMinisteriosBi;
 
   const despesaTotalFixadaBi = Number((despesasObrigatoriasBi + despesasDiscricionariasBi).toFixed(1));
   const resultadoPrimarioProjetadoBi = Number((receitaTotalEstimadaBi - despesaTotalFixadaBi).toFixed(1));
@@ -92,6 +121,7 @@ export function calculateBudgetFinancials(
     receitaTotalEstimadaBi,
     despesasObrigatoriasBi: Number(despesasObrigatoriasBi.toFixed(1)),
     despesasDiscricionariasBi: Number(despesasDiscricionariasBi.toFixed(1)),
+    totalMinisteriosBi: Number(totalMinisteriosBi.toFixed(1)),
     despesaTotalFixadaBi,
     resultadoPrimarioProjetadoBi,
     statusFiscal: resultadoPrimarioProjetadoBi >= 0 ? 'Superávit Primário' : 'Déficit Primário'
@@ -111,6 +141,8 @@ export function submitBudgetToCongress(
     impostoRenda: number;
     impostoUnicoAtivo: boolean;
     emendasParlamentaresBi: number;
+    pctEmendasObrigatorias?: number;
+    pctEmendasDiscricionarias?: number;
     saudeBi: number;
     educacaoBi: number;
     segurancaBi: number;
@@ -118,6 +150,7 @@ export function submitBudgetToCongress(
     subsidiosIncentivosBi: number;
     salarioMinimoProposto: number;
     politicaSalarioMinimo: PoliticaSalarioMinimo;
+    orcamentoMinisterios?: Record<string, number>;
   }
 ): { state: GameState; plan: AnnualBudgetPlan; message: string } {
   const next = JSON.parse(JSON.stringify(prevState)) as GameState;
@@ -188,6 +221,8 @@ export function submitBudgetToCongress(
     impostoRenda: proposal.impostoRenda,
     impostoUnicoAtivo: proposal.impostoUnicoAtivo,
     emendasParlamentaresBi: proposal.emendasParlamentaresBi,
+    pctEmendasObrigatorias: proposal.pctEmendasObrigatorias !== undefined ? proposal.pctEmendasObrigatorias : 70,
+    pctEmendasDiscricionarias: proposal.pctEmendasDiscricionarias !== undefined ? proposal.pctEmendasDiscricionarias : 30,
     saudeBi: proposal.saudeBi,
     educacaoBi: proposal.educacaoBi,
     segurancaBi: proposal.segurancaBi,
@@ -195,6 +230,7 @@ export function submitBudgetToCongress(
     subsidiosIncentivosBi: proposal.subsidiosIncentivosBi,
     salarioMinimoProposto: proposal.salarioMinimoProposto,
     politicaSalarioMinimo: proposal.politicaSalarioMinimo,
+    orcamentoMinisterios: proposal.orcamentoMinisterios,
     modificacoesCongresso: {
       relatorGeralNome: relatorNome,
       relatorGeralPartido: relatorPartido,
@@ -287,6 +323,22 @@ export function sancionarOrcamentoIntegral(prevState: GameState): { state: GameS
   next.economia.politicaSalarioMinimo = plan.politicaSalarioMinimo;
   next.economia.classesSociais = calculateSocialClassesForSM(salarioMinimoFinal, next.economia.classesSociais);
 
+  // Update Ministries budgets (Dotação Orçamentária por Ministério fixada na LOA)
+  if (next.ministros) {
+    next.ministros.forEach(m => {
+      const key = m.pasta || m.id;
+      if (plan.orcamentoMinisterios && plan.orcamentoMinisterios[key] !== undefined) {
+        m.orcamentoMinisterioMi = plan.orcamentoMinisterios[key];
+      } else {
+        const pastaLower = (m.pasta || '').toLowerCase();
+        if (pastaLower.includes('saúde')) m.orcamentoMinisterioMi = Math.round((saudeBi * 1000) / 4);
+        else if (pastaLower.includes('educação')) m.orcamentoMinisterioMi = Math.round((educacaoBi * 1000) / 4);
+        else if (pastaLower.includes('justiça') || pastaLower.includes('segurança') || pastaLower.includes('defesa')) m.orcamentoMinisterioMi = Math.round((segurancaBi * 1000) / 3);
+        else if (pastaLower.includes('infraestrutura') || pastaLower.includes('cidades') || pastaLower.includes('transportes')) m.orcamentoMinisterioMi = Math.round((infraestruturaBi * 1000) / 3);
+      }
+    });
+  }
+
   // Distribute Annual Party Bench Budgets
   distributePartyBudgets(next, emendasTotaisBi);
 
@@ -319,7 +371,40 @@ export function sancionarOrcamentoIntegral(prevState: GameState): { state: GameS
   next.congresso.relacaoPresidenteCamara = Math.min(100, next.congresso.relacaoPresidenteCamara + 6);
   next.popularidade.grupos.mercado = Math.min(100, Math.max(0, next.popularidade.grupos.mercado + (financials.resultadoPrimarioProjetadoBi >= 0 ? 5 : -4)));
 
-  const msg = `📜 LEI ORÇAMENTÁRIA ANUAL (LOA - Ano ${plan.ano}) Sancionada e Promulgada! Os partidos receberam seus fundos partidários e emendas de bancada.`;
+  // Verificação de Ciúme Orçamentário com a LOA promulgada
+  const ciumePartidosList: string[] = [];
+  (next.partidos || []).forEach(party => {
+    const partyMins = (next.ministros || []).filter(m => {
+      if (!m.nome || m.nome === 'A Definir') return false;
+      if (m.partidoId && m.partidoId === party.id) return true;
+      if (m.partidoSigla && m.partidoSigla.toLowerCase() === party.sigla.toLowerCase()) return true;
+      const dep = next.deputados?.find(d => d.nome === m.nome);
+      return dep && dep.partidoId === party.id;
+    });
+
+    if (partyMins.length > 0) {
+      const totBudget = partyMins.reduce((s, m) => s + (m.orcamentoMinisterioMi || 0), 0);
+      if (totBudget < 3000) {
+        party.lealdade = Math.max(5, party.lealdade - 18);
+        ciumePartidosList.push(`${party.sigla} (R$ ${totBudget.toLocaleString('pt-BR')} Mi)`);
+      }
+    }
+  });
+
+  if (ciumePartidosList.length > 0) {
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift({
+      manchete: `⚡ CIÚME ORÇAMENTÁRIO: Lideranças dos partidos ${ciumePartidosList.join(', ')} protestaram contra os orçamentos irrisórios de suas pastas na LOA promulgada. As bancadas reduziram o apoio ao governo por encarar como 'pastas de fachada'!`,
+      jornal: 'Folha de S.Paulo - Política',
+      tipo: 'ruim'
+    });
+  }
+
+  const msg = `📜 LEI ORÇAMENTÁRIA ANUAL (LOA - Ano ${plan.ano}) Sancionada e Promulgada! Os partidos receberam seus fundos partidários e emendas de bancada.${
+    ciumePartidosList.length > 0
+      ? ` ⚠️ Atenção: Os partidos (${ciumePartidosList.map(s => s.split(' ')[0]).join(', ')}) consideraram suas pastas de fachada por causa do orçamento insignificante (< R$ 3,0 Bi) e reduziram o apoio!`
+      : ''
+  }`;
   return { state: next, message: msg };
 }
 

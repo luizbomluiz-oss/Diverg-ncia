@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { GameState, PoliticalParty, SpecialGroup, BargainAgreement, LawProject, Deputado } from '../types';
 import { sound } from '../utils/audio';
 import { calculateLawVoteEstimate } from '../utils/legislative';
+import { distribuirFundoParaDeputado } from '../utils/desvioCorrupcaoLogic';
 import { COMISSOES_PERMANENTES, getComissaoBySigla } from '../data/commissions';
 import { AgendaCongressoBanner } from './AgendaCongressoBanner';
 import { MesaDiretoraModal } from './MesaDiretoraModal';
@@ -424,6 +425,11 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
               {filteredParties.map(p => {
                 const isActive = p.id === activeParty.id;
                 const hasPact = agreements.some(a => a.partidoId === p.id);
+                const partyMins = (state.ministros || []).filter(m => 
+                  m.nome !== 'A Definir' && (m.partidoId === p.id || m.partidoSigla?.toLowerCase() === p.sigla.toLowerCase())
+                );
+                const hasFachada = partyMins.length > 0 && partyMins.reduce((s, m) => s + (m.orcamentoMinisterioMi || 0), 0) < 3000;
+
                 return (
                   <div
                     key={p.id}
@@ -440,7 +446,7 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                         style={{ backgroundColor: p.cor }} 
                       />
                       <div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <strong className="text-slate-100 text-xs">{p.sigla}</strong>
                           <span className={`text-[10px] px-1.5 py-0.2 rounded font-bold uppercase ${
                             p.posicaoAtual === 'base' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' :
@@ -454,9 +460,14 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                               🤝 Pacto
                             </span>
                           )}
+                          {hasFachada && (
+                            <span className="text-[10px] bg-rose-950 text-rose-300 px-1.5 py-0.2 rounded border border-rose-800 font-bold animate-pulse" title="Ciúme Orçamentário: Pasta de Fachada (< R$ 3,0 Bi) reduz o apoio da bancada!">
+                              ⚡ Ciúme Orçamentário
+                            </span>
+                          )}
                         </div>
                         <span className="text-[10px] text-slate-400 block mt-0.5">
-                          {p.deputados} Deputados &bull; Fundo: R$ {p.orcamentoPartidario ?? Math.round(p.deputados * 2.5)}M
+                          {p.deputados} Deputados &bull; Fundo: R$ {p.orcamentoPartidario ?? Math.round(p.deputados * 2.5)}M &bull; Caixa: <strong className="text-amber-400 font-mono">R$ {p.caixaParalelo || 0} Mi</strong>
                         </span>
                       </div>
                     </div>
@@ -483,8 +494,12 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                 <div className="flex items-center gap-2.5">
                   <Avatar name={activeParty.liderBancada} fallbackIcon="🏛️" className="w-8 h-8 rounded-lg shrink-0" />
                   <div>
-                    <span className="font-bold text-slate-200 block text-xs">Líder: {activeParty.liderBancada}</span>
-                    <span className="text-[10px] text-slate-400">Pres. Nacional: {activeParty.presidentePartido || activeParty.liderBancada}</span>
+                    <span className="font-bold text-slate-200 block text-xs">
+                      Líder: {activeParty.liderBancada}
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      Pres. Nacional: {activeParty.presidentePartido || activeParty.liderBancada}
+                    </span>
                   </div>
                 </div>
                 <button
@@ -494,6 +509,22 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                   <Handshake size={12} />
                   <span>Negociar</span>
                 </button>
+              </div>
+
+              {/* Caixa Partidário e Paralelo */}
+              <div className="grid grid-cols-2 gap-2 bg-slate-900 p-2 rounded-lg border border-slate-800 text-[11px]">
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Caixa Paralelo / Desvios:</span>
+                  <strong className="text-amber-400 font-mono">
+                    R$ {activeParty.caixaParalelo || 0} Mi
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Fundo Eleitoral Oficial:</span>
+                  <strong className="text-indigo-400 font-mono">
+                    R$ {activeParty.orcamentoPartidario || Math.round(activeParty.deputados * 2.5)} Mi
+                  </strong>
+                </div>
               </div>
 
               <p className="text-[11px] text-slate-400">{activeParty.descricao}</p>
@@ -532,9 +563,14 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                       >
                         <Avatar src={dep.foto} name={dep.nome} fallbackIcon="🏛️" className="w-8 h-8 rounded-lg shrink-0" />
                         <div className="min-w-0 flex-1">
-                          <strong className="text-[11px] text-slate-200 block truncate">{dep.nome}</strong>
+                          <strong className="text-[11px] text-slate-200 block truncate flex items-center gap-1">
+                            <span>{dep.nome}</span>
+                            {dep.lealdadeComprada && (
+                              <span className="text-emerald-400 font-bold" title="Voto Fiel Comprado">🤝</span>
+                            )}
+                          </strong>
                           <span className="text-[9px] text-slate-400 font-mono block">
-                            {dep.estado || 'BR'} &bull; Comp: {dep.competencia}%
+                            {dep.estado || 'BR'} &bull; Comp: {dep.competencia}% &bull; Caixa: R$ {dep.caixaPessoal || 0}M
                           </span>
                         </div>
                       </div>
@@ -1376,6 +1412,34 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                               <span className="text-slate-400">Influência / Votos:</span>
                               <strong className="text-indigo-400">+{dep.cadeirasControle} cadeiras</strong>
                             </div>
+                            <div className="flex justify-between items-center text-slate-300">
+                              <span className="text-slate-400">Caixa Pessoal:</span>
+                              <strong className="text-amber-400">R$ {dep.caixaPessoal || 0} Mi</strong>
+                            </div>
+                          </div>
+
+                          {/* Status de Corrupção / Fidelidade */}
+                          <div className="flex flex-wrap gap-1">
+                            {dep.lealdadeComprada && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
+                                🤝 Voto Fiel Comprado
+                              </span>
+                            )}
+                            {dep.tagAcusadoRoubo && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
+                                ⚠️ Acusado de Roubo (STF)
+                              </span>
+                            )}
+                            {dep.sobInvestigacaoMPF && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800">
+                                🚨 Investigado MPF
+                              </span>
+                            )}
+                            {dep.cassadoPeloSTF && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-950 text-red-200 border border-red-700">
+                                ⚖️ Cassado pelo STF
+                              </span>
+                            )}
                           </div>
 
                           {dep.traits && dep.traits.length > 0 && (
@@ -1389,6 +1453,24 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                                 </span>
                               ))}
                             </div>
+                          )}
+
+                          {/* Botão de Repasse do Fundo Partidário para Comprar Fidelidade */}
+                          {onUpdateState && party && (party.caixaParalelo || 0) >= 5 && !dep.lealdadeComprada && !dep.cassadoPeloSTF && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sound.playCoin();
+                                const res = distribuirFundoParaDeputado(state, party.id, dep.id, 5);
+                                if (res.success) {
+                                  onUpdateState(res.state);
+                                }
+                              }}
+                              className="w-full mt-1 py-1 rounded bg-amber-600 hover:bg-amber-500 text-slate-950 text-[10px] font-bold cursor-pointer transition-all flex items-center justify-center gap-1"
+                            >
+                              <Coins size={11} />
+                              <span>Garantir Fidelidade (R$ 5 Mi Caixa)</span>
+                            </button>
                           )}
                         </div>
                       );

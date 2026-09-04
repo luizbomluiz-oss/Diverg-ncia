@@ -13,7 +13,8 @@ import {
   Calendar,
   AlertTriangle,
   Play,
-  Dices
+  Dices,
+  BookOpen
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -22,6 +23,7 @@ interface HeaderProps {
   soundEnabled: boolean;
   onToggleSound: () => void;
   onExitToMenu: () => void;
+  onOpenTutorial: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -29,7 +31,8 @@ export const Header: React.FC<HeaderProps> = ({
   onAdvanceMonth,
   soundEnabled,
   onToggleSound,
-  onExitToMenu
+  onExitToMenu,
+  onOpenTutorial
 }) => {
   const mandatoAtual = state.mandatoAtual || 1;
   const mesAtualMandato = ((state.mes - 1) % 48) + 1;
@@ -60,7 +63,7 @@ export const Header: React.FC<HeaderProps> = ({
             
             <div className="flex flex-wrap items-center gap-2 mt-0.5">
               <p className="text-xs text-slate-400">
-                Presidente: <strong className="text-slate-100 font-medium">{state.presidente.nome} {state.presidente.sobrenome}</strong> ({state.presidente.partido})
+                {state.presidente.genero === 'feminino' ? 'Presidenta:' : 'Presidente:'} <strong className="text-slate-100 font-medium">{state.presidente.nome} {state.presidente.sobrenome}</strong> ({state.presidente.partido})
               </p>
 
               {/* PRESIDENTIAL ACTIONS COUNTER (FIXED AT HEADER NEXT TO PRESIDENT NAME) */}
@@ -105,6 +108,18 @@ export const Header: React.FC<HeaderProps> = ({
             title={soundEnabled ? "Desativar Sons" : "Ativar Sons"}
           >
             {soundEnabled ? <Volume2 size={16} className="text-emerald-400" /> : <VolumeX size={16} className="text-slate-500" />}
+          </button>
+
+          <button
+            onClick={() => {
+              sound.playClick();
+              onOpenTutorial();
+            }}
+            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors flex items-center gap-1.5 px-3"
+            title="Manual do Presidente (Como Jogar)"
+          >
+            <BookOpen size={15} className="text-amber-400" />
+            <span className="text-xs font-semibold hidden sm:inline">Manual</span>
           </button>
 
           <button

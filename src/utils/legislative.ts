@@ -132,19 +132,25 @@ export function calculateDeputyVote(
   }
 
   // 4. Choque e Traços Individuais do Deputado (Traits)
-  let individualClash = 0;
-  dep.traits.forEach(trait => {
-    const impacts = TRAIT_IMPACT_MAP[trait];
-    if (impacts) {
-      impacts.forEach(imp => {
-        const val = typeof law[imp.impactKey] === 'number' ? (law[imp.impactKey] as number) : 0;
-        individualClash += val * imp.weight;
-      });
-    }
-  });
+  let individualBonus = 0;
+  if (dep.lealdadeComprada) {
+    // Deputado recebeu verba do fundo/caixa partidário: fidelidade cega à liderança, ignora convicções pessoais!
+    individualBonus = 0;
+  } else {
+    let individualClash = 0;
+    dep.traits.forEach(trait => {
+      const impacts = TRAIT_IMPACT_MAP[trait];
+      if (impacts) {
+        impacts.forEach(imp => {
+          const val = typeof law[imp.impactKey] === 'number' ? (law[imp.impactKey] as number) : 0;
+          individualClash += val * imp.weight;
+        });
+      }
+    });
 
-  // Converter individualClash em modificador de probabilidade (-0.35 a +0.35)
-  const individualBonus = Math.max(-0.35, Math.min(0.35, individualClash / 75));
+    // Converter individualClash em modificador de probabilidade (-0.35 a +0.35)
+    individualBonus = Math.max(-0.35, Math.min(0.35, individualClash / 75));
+  }
 
   // 5. Injeção de Fundo / Orçamento Partidário nesta Pauta
   let budgetBonus = 0;
@@ -152,8 +158,19 @@ export function calculateDeputyVote(
     budgetBonus = Math.min(0.25, (law.orcamentoInjetadoPartidario / 1000) * 0.10);
   }
 
+  // 6. Efeito da Tag "Acusado de Roubo" (Volatilidade e Alta Taxa de Traição Parlamentar)
+  let betrayalModifier = 0;
+  if (dep.tagAcusadoRoubo) {
+    // Deputados acusados de roubo e desgastados pelo STF tornam-se imprevisíveis e votam contra o governo
+    if (orientacao === 'favoravel') {
+      betrayalModifier = -0.25; // 25% mais chance de votar NÃO
+    } else if (orientacao === 'contraria') {
+      betrayalModifier = 0.20; // 20% mais chance de trair e votar SIM
+    }
+  }
+
   // Probabilidade Final combinada
-  let finalLikelihood = baseLikelihood + partyIdeologyBonus + publicPressureBonus + individualBonus + budgetBonus;
+  let finalLikelihood = baseLikelihood + partyIdeologyBonus + publicPressureBonus + individualBonus + budgetBonus + betrayalModifier;
   finalLikelihood = Math.max(0.03, Math.min(0.97, finalLikelihood));
 
   // Determinar voto
@@ -649,6 +666,22 @@ export function advanceLegislativeMonth(state: GameState): {
   Object.keys(lawsByComissao).forEach(sigla => {
     const queue = lawsByComissao[sigla];
     
+    // VERIFICAR OBSTRUÇÃO DA OPOSIÇÃO / CENTRÃO DESCONTENTE
+    const comissao = getComissaoBySigla(sigla);
+    let isObstructed = false;
+    let blockingParty = undefined;
+    
+    if (comissao && comissao.partidoPresidente) {
+      const party = state.partidos.find(p => p.sigla === comissao.partidoPresidente);
+      if (party) {
+        // Bloqueio ocorre se a lealdade for muito baixa ou (popularidade baixa E não é base fiel)
+        if (party.lealdade < 25 || (state.popularidade.geral < 35 && party.posicaoAtual !== 'base')) {
+          isObstructed = true;
+          blockingParty = party;
+        }
+      }
+    }
+
     // Find if there's already an active law in this commission
     let activeLaw = queue.find(l => l.comissaoAtualAnaliseAtiva);
 
@@ -662,11 +695,29 @@ export function advanceLegislativeMonth(state: GameState): {
     }
 
     if (activeLaw) {
-      activeLaw.mesesEmDiscussao = (activeLaw.mesesEmDiscussao || 0) + 1;
-      const neededPerCommission = activeLaw.mesesNecessariosComissao || 1;
+      if (isObstructed && blockingParty && activeLaw.origem !== 'oposicao') {
+        // Lei não avança neste mês devido a obstrução na comissão
+        const existingNews = newsItems.find(n => n.manchete.includes('OBSTRUÇÃO na'));
+        if (!existingNews) {
+           newsItems.push({
+             manchete: `🛑 OBSTRUÇÃO na ${sigla}: Sob o comando do ${blockingParty.sigla}, a comissão travou o andamento do projeto "${activeLaw.titulo}" devido à crise política. Negocie cargos e emendas para destravar.`,
+             jornal: 'Congresso em Foco',
+             tipo: 'ruim'
+           });
+        }
+        
+        if (!activeLaw.historicoTramitacao) activeLaw.historicoTramitacao = [];
+        const existingEtapa = activeLaw.historicoTramitacao.find(h => h.comissaoSigla === sigla);
+        if (existingEtapa) {
+           existingEtapa.status = 'pendente';
+           existingEtapa.relator = `Relator (${blockingParty.sigla}) - OBSTRUÍDO`;
+        }
+      } else {
+        activeLaw.mesesEmDiscussao = (activeLaw.mesesEmDiscussao || 0) + 1;
+        const neededPerCommission = activeLaw.mesesNecessariosComissao || 1;
 
-      // When committee debates finish
-      if (activeLaw.mesesEmDiscussao >= neededPerCommission) {
+        // When committee debates finish
+        if (activeLaw.mesesEmDiscussao >= neededPerCommission) {
         activeLaw.comissaoAtualAnaliseAtiva = false; // Reset the active flag so next month the commission picks another
 
         const currentComissaoSigla = activeLaw.comissoesTramitacao![activeLaw.indiceComissaoAtual!];
@@ -708,11 +759,14 @@ export function advanceLegislativeMonth(state: GameState): {
             relator: `Dep. Relator (${nextComissao?.partidoPresidente || 'Centrão'})`
           });
 
-          newsItems.push({
-            manchete: `Parecer aprovado na ${currentComissaoSigla}: Projeto "${activeLaw.titulo}" avança e aguarda na fila da ${nextSigla}!`,
-            jornal: 'Agência Câmara de Notícias',
-            tipo: 'neutra'
-          });
+          const hasParecerNews = newsItems.some(n => n.manchete.includes('Parecer aprovado na'));
+          if (!hasParecerNews) {
+            newsItems.push({
+              manchete: `Parecer aprovado na ${currentComissaoSigla}: Projeto "${activeLaw.titulo}" avança e aguarda na fila da ${nextSigla}!`,
+              jornal: 'Agência Câmara de Notícias',
+              tipo: 'neutra'
+            });
+          }
         } else {
           // Finished ALL committees! Ready for Plenário backlog
           activeLaw.status = 'aguardando_pauta';
@@ -725,6 +779,7 @@ export function advanceLegislativeMonth(state: GameState): {
         }
       }
     }
+      }
   });
 
   // 2. ENFORCE RULE: EXACTLY AT MOST ONE PROPOSAL IN 'pronta_votacao' PER MONTH

@@ -26,17 +26,39 @@ interface PGRTabProps {
   state: GameState;
   onUpdateState: (newState: GameState) => void;
   showToast: (msg: string) => void;
+  autoOpenNomination?: boolean;
+  onCloseAutoOpen?: () => void;
 }
 
 export const PGRTab: React.FC<PGRTabProps> = ({
   state,
   onUpdateState,
-  showToast
+  showToast,
+  autoOpenNomination,
+  onCloseAutoOpen
 }) => {
   const [isNominationModalOpen, setIsNominationModalOpen] = useState(false);
   const [isDestitutionModalOpen, setIsDestitutionModalOpen] = useState(false);
+  const [subAbaPGR, setSubAbaPGR] = useState<'ativos' | 'arquivados'>('ativos');
+
+  React.useEffect(() => {
+    if (autoOpenNomination) {
+      setIsNominationModalOpen(true);
+    }
+  }, [autoOpenNomination]);
 
   const pgr = state.pgr;
+
+  const inqueritosAtivos = (state.inqueritosMPF || []).filter(i => i.status === 'em_investigacao');
+  
+  const inqueritosArquivados = [
+    ...(state.inqueritosMPF || []),
+    ...(state.historicoInqueritosMPF || [])
+  ].filter(i => i.status === 'arquivado').reduce((acc, current) => {
+    const exists = acc.find(item => item.id === current.id);
+    if (!exists) return acc.concat([current]);
+    return acc;
+  }, [] as typeof state.inqueritosMPF);
 
   const mesesRestantes = Math.max(0, pgr.mandatoTerminoMes - state.mes);
   const progressoMandato = Math.min(100, Math.round(((24 - mesesRestantes) / 24) * 100));
@@ -194,71 +216,186 @@ export const PGRTab: React.FC<PGRTabProps> = ({
           </button>
         </div>
 
-        {/* Active Investigations & Denunciations */}
+        {/* Active Investigations & Archived Investigations */}
         <div className="lg:col-span-2 bg-slate-900 rounded-xl p-5 border border-slate-800 space-y-4 shadow-lg flex flex-col justify-between">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <ShieldAlert className="text-rose-400" size={20} />
               <h2 className="font-bold text-slate-100 text-sm sm:text-base font-cinzel">
-                Inquéritos Penais & Ações Originárias no STF (Art. 102, I, 'b' e 'c')
+                Inquéritos Penais & Investigações do MPF
               </h2>
             </div>
-            <span className="bg-rose-950 text-rose-300 text-xs px-2.5 py-1 rounded-full border border-rose-800 font-mono font-bold">
-              {pgr.investigacoesAtivas.length} Inquérito(s)
-            </span>
+
+            {/* Toggle de Sub-Aba: Ativos vs Arquivados */}
+            <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-lg border border-slate-800">
+              <button
+                onClick={() => {
+                  sound.playClick();
+                  setSubAbaPGR('ativos');
+                }}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  subAbaPGR === 'ativos'
+                    ? 'bg-indigo-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <span>🔍 Ativos ({inqueritosAtivos.length})</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  sound.playClick();
+                  setSubAbaPGR('arquivados');
+                }}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  subAbaPGR === 'arquivados'
+                    ? 'bg-slate-800 text-amber-300 border border-slate-700 shadow'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <span>📁 Arquivados ({inqueritosArquivados.length})</span>
+              </button>
+            </div>
           </div>
 
-          {pgr.investigacoesAtivas.length === 0 ? (
-            <div className="p-8 bg-slate-950/60 rounded-xl text-center space-y-2 border border-slate-800 my-auto">
-              <CheckCircle className="mx-auto text-emerald-500" size={36} />
-              <p className="text-xs text-slate-300 font-semibold">Nenhum inquérito ou ação penal ativa contra autoridades no momento.</p>
-              <p className="text-[11px] text-slate-500">O governo e seus aliados desfrutam de estabilidade e segurança jurídica perante a PGR.</p>
-            </div>
-          ) : (
-            <div className="space-y-3 overflow-y-auto max-h-[380px] pr-1">
-              {pgr.investigacoesAtivas.map(inv => (
-                <div key={inv.id} className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2.5 shadow">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 font-bold uppercase">
-                          {inv.alvoTipo}
-                        </span>
-                        <h3 className="font-bold text-slate-100 text-sm">{inv.alvoNome}</h3>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-1">{inv.motivo}</p>
-                    </div>
-
-                    <span className={`text-[10px] font-mono px-2 py-1 rounded font-bold uppercase ${
-                      inv.gravidade === 'escandalo' ? 'bg-rose-900 text-white animate-pulse' :
-                      inv.gravidade === 'grave' ? 'bg-amber-950 text-amber-300 border border-amber-800' :
-                      'bg-slate-800 text-slate-300'
-                    }`}>
-                      {inv.gravidade}
-                    </span>
-                  </div>
-
-                  <div className="space-y-1 pt-1">
-                    <div className="flex justify-between text-[11px] font-mono text-slate-400">
-                      <span>Risco de Denúncia Criminal ao STF:</span>
-                      <strong className="text-rose-400">{inv.progresso}%</strong>
-                    </div>
-                    <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
-                      <div
-                        className="bg-rose-500 h-full transition-all duration-300"
-                        style={{ width: `${inv.progresso}%` }}
-                      />
-                    </div>
-                  </div>
+          {/* CONTEÚDO SUB-ABA ATIVOS */}
+          {subAbaPGR === 'ativos' && (
+            <>
+              {inqueritosAtivos.length === 0 ? (
+                <div className="p-8 bg-slate-950/60 rounded-xl text-center space-y-2 border border-slate-800 my-auto">
+                  <CheckCircle className="mx-auto text-emerald-500" size={36} />
+                  <p className="text-xs text-slate-300 font-semibold">Nenhum inquérito ativo no MPF contra autoridades no momento.</p>
+                  <p className="text-[11px] text-slate-500">O governo e seus aliados desfrutam de estabilidade e segurança jurídica perante a PGR.</p>
                 </div>
-              ))}
-            </div>
+              ) : (
+                <div className="space-y-4 overflow-y-auto max-h-[480px] pr-1">
+                  {inqueritosAtivos.map(inq => {
+                    const total = inq.duracaoTotalMeses || 1;
+                    const restantes = inq.mesesRestantes !== undefined ? inq.mesesRestantes : total;
+                    const decorridos = Math.max(0, total - restantes);
+                    const progresso = Math.min(100, Math.round((decorridos / total) * 100));
+
+                    return (
+                      <div 
+                        key={inq.id} 
+                        className="p-4 rounded-xl border space-y-3 shadow bg-slate-950 border-amber-500/50"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700">
+                              🔍 EM INVESTIGAÇÃO (PGR)
+                            </span>
+                            <strong className="text-slate-100 text-sm">
+                              {inq.ministroNome} ({inq.ministerioNome})
+                            </strong>
+                            {inq.partidoSigla && (
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 font-mono">
+                                {inq.partidoSigla}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="text-[11px] font-mono text-slate-400">
+                            <span>Prazo D20: </span>
+                            <strong className="text-amber-400">{restantes}m restantes</strong>
+                            <span> ({total}m total)</span>
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-slate-300 font-serif">{inq.faseDescricao || inq.titulo}</p>
+
+                        {/* Linha de Progresso Temporal */}
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px] font-mono text-slate-400">
+                            <span>Progresso da Apuração ({decorridos}/{total} meses):</span>
+                            <strong className="text-amber-400">{progresso}%</strong>
+                          </div>
+                          <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
+                            <div
+                              className="h-full bg-amber-500 transition-all duration-300"
+                              style={{ width: `${progresso}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Beneficiários Descobertos */}
+                        {inq.nomesDeputadosBeneficiados && inq.nomesDeputadosBeneficiados.length > 0 && (
+                          <div className="pt-2 border-t border-slate-800/60">
+                            <span className="text-[11px] text-rose-400 font-bold block mb-1">
+                              Deputados Identificados (Rolagem 1d6):
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {inq.nomesDeputadosBeneficiados.map((dep, dIdx) => (
+                                <span
+                                  key={dIdx}
+                                  className="text-[10px] px-2 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800 font-mono"
+                                >
+                                  ⚠️ {dep}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* CONTEÚDO SUB-ABA ARQUIVADOS */}
+          {subAbaPGR === 'arquivados' && (
+            <>
+              {inqueritosArquivados.length === 0 ? (
+                <div className="p-8 bg-slate-950/60 rounded-xl text-center space-y-2 border border-slate-800 my-auto">
+                  <FileText className="mx-auto text-slate-600" size={36} />
+                  <p className="text-xs text-slate-300 font-semibold">Nenhum inquérito foi arquivado pela PGR até o momento.</p>
+                  <p className="text-[11px] text-slate-500">Inquéritos cujos prazos expiram sem justa causa probatória ou com parecer desfavorável são guardados aqui.</p>
+                </div>
+              ) : (
+                <div className="space-y-3 overflow-y-auto max-h-[480px] pr-1">
+                  {inqueritosArquivados.map(inq => (
+                    <div 
+                      key={inq.id}
+                      className="p-4 rounded-xl border border-slate-800 bg-slate-950 space-y-2 shadow"
+                    >
+                      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                            📁 ARQUIVADO PELA PGR
+                          </span>
+                          <strong className="text-slate-200 text-sm">
+                            {inq.ministroNome} ({inq.ministerioNome})
+                          </strong>
+                          {inq.partidoSigla && (
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 font-mono">
+                              {inq.partidoSigla}
+                            </span>
+                          )}
+                        </div>
+
+                        <span className="text-[11px] font-mono text-slate-500">
+                          Mês de Início: {inq.mesInicio}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-400 font-serif italic">
+                        {inq.faseDescricao || 'Inquérito Arquivado pela Procuradoria-Geral por falta de elementos suficientes de justa causa penal.'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
 
           <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 text-xs text-slate-400 flex items-center justify-between gap-4">
             <div>
-              <strong className="text-slate-200 block mb-0.5">Defesa da Ordem Jurídica & Equilíbrio Constitucional</strong>
-              <span>O PGR é fiscal da lei. Caso um inquérito atinja 100%, a denúncia é submetida ao Supremo Tribunal Federal.</span>
+              <strong className="text-slate-200 block mb-0.5">Rito Constitucional de Inquéritos</strong>
+              <span>
+                Quando o prazo da investigação (d20) encerra, o inquérito é arquivado pela PGR por falta de justa causa ou transformado em Denúncia Criminal e remetido à aba do STF para julgamento do Plenário.
+              </span>
             </div>
             <Scale className="text-indigo-400 shrink-0" size={24} />
           </div>
@@ -293,7 +430,10 @@ export const PGRTab: React.FC<PGRTabProps> = ({
       {/* Modals */}
       <PGRNominationModal
         isOpen={isNominationModalOpen}
-        onClose={() => setIsNominationModalOpen(false)}
+        onClose={() => {
+          setIsNominationModalOpen(false);
+          if (onCloseAutoOpen) onCloseAutoOpen();
+        }}
         state={state}
         onUpdateState={onUpdateState}
         showToast={showToast}

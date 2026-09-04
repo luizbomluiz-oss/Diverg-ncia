@@ -53,6 +53,8 @@ import { GameOverModal } from './components/GameOverModal';
 import { ReelectionModal } from './components/ReelectionModal';
 import { MainMenu } from './components/MainMenu';
 import { MinisterialManagementModal } from './components/MinisterialManagementModal';
+import { MonthlyNewspaperModal } from './components/MonthlyNewspaperModal';
+import { TutorialModal } from './components/TutorialModal';
 
 import { 
   Building2, 
@@ -65,7 +67,8 @@ import {
   Sparkles,
   Handshake,
   Heart,
-  ShieldAlert
+  ShieldAlert,
+  Newspaper
 } from 'lucide-react';
 
 export default function App() {
@@ -81,6 +84,11 @@ export default function App() {
   const [bargainPreselectedLawId, setBargainPreselectedLawId] = useState<string | undefined>(undefined);
   const [d20ModalData, setD20ModalData] = useState<{ d20Result: number; lawTitle: string } | null>(null);
   const [isAnnualBudgetModalOpen, setIsAnnualBudgetModalOpen] = useState<boolean>(false);
+  const [isMonthlyNewspaperOpen, setIsMonthlyNewspaperOpen] = useState<boolean>(false);
+  const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(false);
+  const [nominationBlock, setNominationBlock] = useState<'stf' | 'pgr' | null>(null);
+  const [autoOpenSTF, setAutoOpenSTF] = useState(false);
+  const [autoOpenPGR, setAutoOpenPGR] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -123,6 +131,23 @@ export default function App() {
       return;
     }
 
+    if (gameState) {
+      // 1. Check STF vacant seats
+      const stfVacancies = gameState.stf.vagasAbertas ?? Math.max(0, 11 - gameState.stf.ministros.length);
+      if (stfVacancies > 0) {
+        sound.playClick();
+        setNominationBlock('stf');
+        return;
+      }
+
+      // 2. Check PGR Mandate Expiration
+      if (gameState.pgr && gameState.mes >= gameState.pgr.mandatoTerminoMes) {
+        sound.playClick();
+        setNominationBlock('pgr');
+        return;
+      }
+    }
+
     setGameState(prev => {
       if (!prev) return prev;
       const next = advanceMonthSimulation(prev);
@@ -134,6 +159,7 @@ export default function App() {
         }
       } else {
         sound.playNotification();
+        setIsMonthlyNewspaperOpen(true);
       }
       return next;
     });
@@ -360,12 +386,35 @@ export default function App() {
       // 3. Appoint party minister if offered
       if (agreement.ministerioCedido) {
         const mNome = agreement.ministerioCedido.ministerioNome;
-        const existingMin = next.ministros.find(m => m.pasta.toLowerCase().includes(mNome.toLowerCase().slice(0, 8)));
+        const existingMin = next.ministros.find(m => m.pasta.toLowerCase().includes(mNome.toLowerCase().slice(0, 8)) || m.id === agreement.ministerioCedido.ministerioId);
         if (existingMin) {
-          existingMin.nome = `Indicado Político do ${agreement.partidoSigla}`;
+          const availableDeps = next.deputados.filter(
+            d => d.partidoId === agreement.partidoId && 
+            !next.ministros.some(m => m.nome === d.nome) &&
+            !d.cassadoPeloSTF
+          );
+
+          let chosenDepName = `Indicado do ${agreement.partidoSigla}`;
+          let chosenDepFoto = "🏛️";
+          let chosenDepCompetence = 50;
+
+          if (availableDeps.length > 0) {
+            const randDep = availableDeps[Math.floor(Math.random() * availableDeps.length)];
+            chosenDepName = randDep.nome;
+            chosenDepFoto = randDep.foto || "🏛️";
+            chosenDepCompetence = randDep.competencia || 50;
+          }
+
+          existingMin.nome = chosenDepName;
+          existingMin.foto = chosenDepFoto;
+          existingMin.partidoId = agreement.partidoId;
+          existingMin.partidoSigla = agreement.partidoSigla;
+          existingMin.competencia = chosenDepCompetence;
           existingMin.perfil = 'politico_centrao';
-          existingMin.forcaPolitica = Math.min(50, existingMin.forcaPolitica + 15);
-          existingMin.lealdade = 90;
+          existingMin.forcaPolitica = Math.min(85, existingMin.forcaPolitica + 20);
+          existingMin.lealdade = 25; // Baixa lealdade com o Presidente (indicado pelo partido)
+          existingMin.integridade = 25; // Baixa integridade (prioriza desvios para o caixa paralelo do partido)
+          existingMin.biografia = `${chosenDepName} foi indicado(a) pelo ${agreement.partidoSigla} em negociação política de coalizão para assumir esta pasta. Possui total fidelidade ao partido, mas baixa lealdade com o Planalto (25%), atuando para desviar fundos do ministério ao caixa da legenda.`;
         }
       }
 
@@ -498,7 +547,15 @@ export default function App() {
       const idx = next.ministros.findIndex(m => m.id === pastaId || m.pasta === pastaId);
       if (idx !== -1) {
         const oldMinister = next.ministros[idx];
-        next.ministros[idx] = { ...newMinister, id: oldMinister.id, pasta: oldMinister.pasta };
+        next.ministros[idx] = { 
+          ...newMinister, 
+          id: oldMinister.id, 
+          pasta: oldMinister.pasta,
+          orcamentoMinisterioMi: oldMinister.orcamentoMinisterioMi || newMinister.orcamentoMinisterioMi || 5000,
+          mesesSobEscandalo: 0,
+          sobInvestigacaoMPF: false,
+          tagAcusadoRoubo: false
+        };
 
         // Handle Party Loyalty Impact (A "Briga por Ministérios")
         // Did any party demand this ministry?
@@ -528,6 +585,13 @@ export default function App() {
              if (party) {
                party.lealdade = Math.min(100, party.lealdade + 30);
                party.posicaoAtual = 'base';
+
+               // Party appointee is loyal to party, has low loyalty to President (25%) and low integrity (25%) to divert funds
+               next.ministros[idx].partidoId = party.id;
+               next.ministros[idx].partidoSigla = party.sigla;
+               next.ministros[idx].lealdade = 25; // Baixa lealdade com o Presidente
+               next.ministros[idx].integridade = 25; // Baixa integridade (prioriza caixa paralelo do partido)
+               next.ministros[idx].perfil = 'politico_centrao';
 
                if (!next.acordosBarganha) next.acordosBarganha = [];
                next.acordosBarganha = next.acordosBarganha.filter(a => a.partidoId !== party.id);
@@ -581,7 +645,55 @@ export default function App() {
       const next = consumed.state;
       const minister = next.ministros.find(m => m.id === pastaId);
       if (minister) {
-        showToast(`Exoneração publicada: ${minister.nome} deixou o governo.`);
+        const dep = next.deputados.find(d => d.nome === minister.nome);
+        const partidoId = dep ? dep.partidoId : minister.partidoId;
+
+        if (partidoId) {
+          const partido = next.partidos.find(p => p.id === partidoId || p.sigla === minister.partidoSigla);
+          if (partido) {
+            // Perda de opinião massiva com o partido do ministro demitido (-40% lealdade)
+            partido.lealdade = Math.max(0, partido.lealdade - 40);
+            if (partido.lealdade < 30) {
+              partido.posicaoAtual = 'oposicao';
+            }
+
+            // Atualiza governabilidade congresso
+            const baseCalc = next.partidos.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.deputados, 0);
+            const centraoCalc = next.partidos.filter(p => p.posicaoAtual === 'centrao').reduce((acc, p) => acc + p.deputados, 0);
+            const oposicaoCalc = next.partidos.filter(p => p.posicaoAtual === 'oposicao').reduce((acc, p) => acc + p.deputados, 0);
+            next.congresso.deputadosBase = baseCalc;
+            next.congresso.deputadosCentrao = centraoCalc;
+            next.congresso.deputadosOposicao = oposicaoCalc;
+            next.congresso.governabilidade = Math.round((baseCalc / 513) * 100);
+
+            // Deputados do partido
+            const partidoDeputados = next.deputados.filter(d => d.partidoId === partido.id);
+            partidoDeputados.forEach(d => {
+              if (d.lealdadeComprada || (d.traits && d.traits.includes('fiel_comprado' as any))) {
+                // Perda expressiva com deputados que têm a tag Voto Fiel Comprado
+                d.opiniaoPresidente = Math.max(0, (d.opiniaoPresidente ?? 50) - 30);
+              } else {
+                // Perda menor ao restante dos deputados do partido que não têm a tag
+                d.opiniaoPresidente = Math.max(0, (d.opiniaoPresidente ?? 50) - 10);
+              }
+            });
+
+            showToast(`⚠️ Demissão de ${minister.nome}: O partido ${partido.sigla} rompeu com o Planalto (-40% Lealdade) e bancada se revoltou!`);
+          }
+        }
+
+        minister.nome = 'A Definir';
+        minister.perfil = 'tecnico';
+        minister.partidoId = undefined;
+        minister.partidoSigla = undefined;
+        minister.caixaPessoal = 0;
+        minister.sobSuspeita = false;
+        minister.sobInvestigacaoMPF = false;
+        minister.tagAcusadoRoubo = false;
+        minister.mesesSobEscandalo = 0;
+        minister.cassadoPeloSTF = false;
+
+        showToast(`Exoneração publicada: ${minister.pasta || pastaId} está sem titular.`);
       }
       return next;
     });
@@ -788,6 +900,7 @@ export default function App() {
     idade?: number;
     profissao?: string;
     corPele?: string;
+    genero?: 'masculino' | 'feminino';
     promessas?: string[];
   }) => {
     const fresh = createInitialGameState(scenarioId);
@@ -803,6 +916,7 @@ export default function App() {
       if (customData.idade) fresh.presidente.idade = customData.idade;
       if (customData.profissao) fresh.presidente.profissao = customData.profissao;
       if (customData.corPele) fresh.presidente.corPele = customData.corPele;
+      if (customData.genero) fresh.presidente.genero = customData.genero;
 
       if (customData.partido || customData.ideologia) {
         const pPartyStr = (customData.partido || '').toLowerCase();
@@ -939,7 +1053,7 @@ export default function App() {
     { id: 'opiniao' as const, label: 'Opinião & Redes', icon: Users, count: null },
     { id: 'federacao' as const, label: 'Federação (27)', icon: MapPin, count: null },
     { id: 'stf' as const, label: 'STF & Justiça', icon: Scale, count: null },
-    { id: 'pgr' as const, label: 'PGR & MPF', icon: ShieldAlert, count: gameState.pgr.investigacoesAtivas.length > 0 ? gameState.pgr.investigacoesAtivas.length : null }
+    { id: 'pgr' as const, label: 'PGR & MPF', icon: ShieldAlert, count: (gameState.inqueritosMPF || []).length > 0 ? (gameState.inqueritosMPF || []).length : null }
   ];
 
   const targetBargainParty = gameState.partidos.find(p => p.id === activeBargainPartyId);
@@ -953,11 +1067,12 @@ export default function App() {
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
         onExitToMenu={() => setGameState(null)}
+        onOpenTutorial={() => setIsTutorialOpen(true)}
       />
 
       {/* Main Navigation Bar */}
       <div className="bg-slate-900 border-b border-slate-800 sticky top-[93px] z-30 shadow-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
           <nav className="flex space-x-1 sm:space-x-2 overflow-x-auto py-2 no-scrollbar">
             {navTabs.map((tab) => {
               const Icon = tab.icon;
@@ -988,6 +1103,19 @@ export default function App() {
               );
             })}
           </nav>
+
+          {/* Quick Newspaper Button */}
+          <button
+            onClick={() => {
+              sound.playClick();
+              setIsMonthlyNewspaperOpen(true);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-mono font-bold transition-all shrink-0 cursor-pointer"
+            title="Ler Edição do Jornal do Mês"
+          >
+            <Newspaper size={16} />
+            <span className="hidden sm:inline">📰 Jornal do Mês</span>
+          </button>
         </div>
       </div>
 
@@ -1161,6 +1289,8 @@ export default function App() {
             onHarmonizeSTF={handleHarmonizeSTF}
             onUpdateState={(newState) => setGameState(newState)}
             onJudicializeLaw={handleJudicializarSTF}
+            autoOpenNomination={autoOpenSTF}
+            onCloseAutoOpen={() => setAutoOpenSTF(false)}
           />
         )}
 
@@ -1169,6 +1299,8 @@ export default function App() {
             state={gameState}
             onUpdateState={(newState) => setGameState(newState)}
             showToast={showToast}
+            autoOpenNomination={autoOpenPGR}
+            onCloseAutoOpen={() => setAutoOpenPGR(false)}
           />
         )}
       </main>
@@ -1303,6 +1435,72 @@ export default function App() {
           }}
         />
       )}
+
+      {/* Monthly Newspaper Modal */}
+      {isMonthlyNewspaperOpen && gameState && (
+        <MonthlyNewspaperModal
+          state={gameState}
+          onClose={() => setIsMonthlyNewspaperOpen(false)}
+        />
+      )}
+
+      {/* Block Nomination Popup (STF / PGR) */}
+      {nominationBlock && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-slate-900 border-2 border-amber-500/60 rounded-xl max-w-md w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
+            <div className="p-5 text-center space-y-4">
+              <div className="w-16 h-16 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400">
+                <Scale size={32} />
+              </div>
+              <h3 className="text-lg font-bold font-cinzel text-slate-100 uppercase tracking-wide">
+                Exigência Constitucional (CF/88)
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {nominationBlock === 'stf' ? (
+                  "Há vaga(s) em aberto no Supremo Tribunal Federal (STF). Pela Carta de 1988, o Chefe de Estado não pode postergar a indicação de ministros para a suprema corte, devendo indicar juristas de notável saber jurídico e reputação ilibada."
+                ) : (
+                  "O mandato bienal constitucional do Procurador-Geral da República (PGR) expirou. É obrigação do Presidente reconduzir o atual PGR ou indicar um novo nome dentre a carreira para sabatina no Senado."
+                )}
+              </p>
+              <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-[11px] font-mono text-amber-300/90 text-left">
+                <strong>Efeito de Bloqueio:</strong> Você não pode avançar para o próximo mês da presidência com cargos fundamentais da República vagos ou expirados.
+              </div>
+            </div>
+            <div className="p-4 bg-slate-950 border-t border-slate-800 flex gap-2">
+              <button
+                onClick={() => {
+                  sound.playClick();
+                  setNominationBlock(null);
+                }}
+                className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer"
+              >
+                Voltar
+              </button>
+              <button
+                onClick={() => {
+                  sound.playClick();
+                  if (nominationBlock === 'stf') {
+                    setActiveTab('stf');
+                    setAutoOpenSTF(true);
+                  } else {
+                    setActiveTab('pgr');
+                    setAutoOpenPGR(true);
+                  }
+                  setNominationBlock(null);
+                }}
+                className="flex-1 py-2 rounded-lg bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-slate-950 font-black text-xs cursor-pointer shadow-lg shadow-amber-950/20"
+              >
+                Realizar Nomeação
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <TutorialModal
+        isOpen={isTutorialOpen}
+        onClose={() => setIsTutorialOpen(false)}
+      />
     </div>
   );
 }

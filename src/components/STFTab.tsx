@@ -34,19 +34,29 @@ interface STFTabProps {
   onHarmonizeSTF: () => void;
   onUpdateState?: (newState: GameState) => void;
   onJudicializeLaw?: (lawId: string) => void;
+  autoOpenNomination?: boolean;
+  onCloseAutoOpen?: () => void;
 }
 
 export const STFTab: React.FC<STFTabProps> = ({
   state,
   onHarmonizeSTF,
   onUpdateState,
-  onJudicializeLaw
+  onJudicializeLaw,
+  autoOpenNomination,
+  onCloseAutoOpen
 }) => {
   const [selectedJusticeForAudience, setSelectedJusticeForAudience] = useState<STFJustice | null>(null);
   const [isJuristasModalOpen, setIsJuristasModalOpen] = useState(false);
   const [isNominationModalOpen, setIsNominationModalOpen] = useState(false);
   const [selectedJuristForNomination, setSelectedJuristForNomination] = useState<Jurist | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (autoOpenNomination) {
+      setIsNominationModalOpen(true);
+    }
+  }, [autoOpenNomination]);
 
   const judicializedLaws = (state.leis || []).filter(
     l => l.status === 'judicializada_stf' || (l.judicializada && (l.mesesRestantesSTF || 0) > 0)
@@ -263,6 +273,145 @@ export const STFTab: React.FC<STFTabProps> = ({
           </div>
         )}
       </div>
+
+      {/* SEÇÃO ESPECIAL: Denúncias Criminais da PGR em Julgamento no STF */}
+      {(() => {
+        const denunciasSTF = [
+          ...(state.inqueritosMPF || []),
+          ...(state.historicoInqueritosMPF || [])
+        ].filter(inq => 
+          inq.status === 'denuncia_enviada_stf' ||
+          inq.status === 'julgado_condenado' ||
+          inq.status === 'julgado_absolvido'
+        ).reduce((acc, current) => {
+          const x = acc.find(item => item.id === current.id);
+          if (!x) return acc.concat([current]);
+          return acc;
+        }, [] as typeof state.inqueritosMPF);
+
+        if (!denunciasSTF || denunciasSTF.length === 0) return null;
+
+        return (
+          <div className="bg-slate-900 rounded-xl p-5 border border-rose-500/40 space-y-4 shadow-lg">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Gavel className="text-rose-400" size={22} />
+                <div>
+                  <h2 className="font-bold text-slate-100 text-sm sm:text-base font-cinzel">
+                    Denúncias Criminais da PGR Remetidas ao Plenário do STF
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Ações penais contra autoridades com foro por prerrogativa de função. Processos remetidos pela PGR após a conclusão dos inquéritos.
+                  </p>
+                </div>
+              </div>
+              <span className="bg-rose-950 text-rose-300 text-xs px-2.5 py-1 rounded-full border border-rose-800 font-mono font-bold">
+                {denunciasSTF.length} Ação(ões) no STF
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {denunciasSTF.map(inq => (
+                <div 
+                  key={inq.id}
+                  className={`p-4 rounded-xl border space-y-3 ${
+                    inq.status === 'denuncia_enviada_stf'
+                      ? 'bg-rose-950/40 border-rose-600 shadow-lg animate-pulse'
+                      : inq.status === 'julgado_condenado'
+                      ? 'bg-red-950/50 border-red-700'
+                      : 'bg-slate-950 border-slate-800'
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded ${
+                        inq.status === 'denuncia_enviada_stf' ? 'bg-rose-950 text-rose-300 border border-rose-700' :
+                        inq.status === 'julgado_condenado' ? 'bg-red-900 text-red-100 border border-red-700' :
+                        'bg-blue-950 text-blue-300 border border-blue-800'
+                      }`}>
+                        {inq.status === 'denuncia_enviada_stf' ? '⚖️ Em Pauta no Plenário' :
+                         inq.status === 'julgado_condenado' ? '🚨 Condenado & Cassado' : '⚠️ Absolvido'}
+                      </span>
+                      <strong className="text-slate-100 text-sm">
+                        {inq.ministroNome} ({inq.ministerioNome})
+                      </strong>
+                      {inq.partidoSigla && (
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 font-mono">
+                          {inq.partidoSigla}
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="text-[11px] font-mono text-slate-400">
+                      Montante sob Suspeita: <strong className="text-amber-400">R$ {inq.valorTotalDesviadoMi} Mi</strong>
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-300 font-serif">{inq.faseDescricao}</p>
+
+                  {/* Beneficiários Descobertos */}
+                  {inq.nomesDeputadosBeneficiados && inq.nomesDeputadosBeneficiados.length > 0 && (
+                    <div className="pt-2 border-t border-slate-800/60">
+                      <span className="text-[11px] text-rose-400 font-bold block mb-1">
+                        Parlamentares Envolvidos na Denúncia:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {inq.nomesDeputadosBeneficiados.map((dep, dIdx) => (
+                          <span
+                            key={dIdx}
+                            className="text-[10px] px-2 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800 font-mono"
+                          >
+                            ⚠️ {dep}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Plenário do STF: Votação dos 11 Ministros */}
+                  {inq.votosSTF && (
+                    <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-2 text-xs">
+                      <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                        <span className="font-bold text-slate-200 flex items-center gap-1.5">
+                          <Vote size={14} className="text-amber-400" /> Votação do Plenário de 11 Ministros
+                        </span>
+                        <span className="font-mono font-bold text-slate-300">
+                          {inq.votosSTF.condena} Condenações &bull; {inq.votosSTF.absolve} Absolvições
+                        </span>
+                      </div>
+                      
+                      <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                        {inq.votosSTF.detalhes.map((v, vIdx) => (
+                          <div key={vIdx} className="flex items-center justify-between text-[11px]">
+                            <span className="text-slate-300">{v.ministroNome}:</span>
+                            <span className={`font-mono font-bold ${v.voto === 'condena' ? 'text-rose-400' : 'text-cyan-400'}`}>
+                              {v.voto === 'condena' ? '🔴 CONDENA' : '🔵 ABSOLVE'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {inq.status === 'julgado_condenado' ? (
+                        <div className="text-[11px] text-red-400 font-bold pt-1 border-t border-slate-800">
+                          🚨 VEREDITO DO SUPREMO: Formada maioria de {inq.votosSTF.condena} votos pela condenação (mínimo de 6). Perda sumária do cargo público e cassação de mandatos determinada!
+                        </div>
+                      ) : inq.status === 'julgado_absolvido' ? (
+                        <div className="text-[11px] text-amber-400 font-bold pt-1 border-t border-slate-800">
+                          ⚠️ VEREDITO DO SUPREMO: Absolvido por não atingir a maioria de 6 votos ({inq.votosSTF.condena} Condenações x {inq.votosSTF.absolve} Absolvições). Recebem a marca de [Acusado de Roubo].
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-rose-300 font-bold pt-1 border-t border-slate-800">
+                          ⚖️ EM JULGAMENTO NO PLENÁRIO: Processo em votação pelos 11 Ministros (Exige maioria de 6 votos para cassação).
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* SEÇÃO 2: Os 11 Ministros do STF & Audiências Individuais no Planalto */}
       <div className="space-y-4">
@@ -489,6 +638,7 @@ export const STFTab: React.FC<STFTabProps> = ({
         onClose={() => {
           setIsNominationModalOpen(false);
           setSelectedJuristForNomination(null);
+          if (onCloseAutoOpen) onCloseAutoOpen();
         }}
         state={state}
         onUpdateState={(newState) => {

@@ -64,21 +64,26 @@ export const MinisterialNegotiationModal: React.FC<MinisterialNegotiationModalPr
     } else {
       pool.sort((a,b) => getRealInfluence(b, b.partidoId, state) - getRealInfluence(a, a.partidoId, state));
     }
-    return pool.map(dep => ({
-
+    return pool.map(dep => {
+      const partyObj = state.partidos.find(p => p.id === dep.partidoId);
+      const partySigla = partyObj ? partyObj.sigla : dep.partidoId;
+      return {
         id: `dep_${dep.id}`,
         pasta: selectedDemand.pastaId,
         nome: dep.nome,
-        perfil: dep.traits.includes('tecnico') ? 'tecnico' : 'politico_centrao',
+        partidoId: dep.partidoId,
+        partidoSigla: partySigla,
+        perfil: 'politico_centrao',
         competencia: getAreaCompetence(dep, selectedDemand.ministerio),
         forcaPolitica: getRealInfluence(dep, dep.partidoId, state) * 5,
-        lealdade: 60,
-        integridade: 70,
+        lealdade: 25, // Baixa lealdade com o Presidente (leal ao Partido)
+        integridade: 25, // Baixa integridade (favorece caixa paralelo do partido)
         foto: dep.foto,
-        biografia: `Deputado(a) com perfil: ${dep.traits.join(', ')}.`,
+        biografia: `Indicado do ${partySigla} em negociação política. Leal ao partido, possui baixa lealdade ao Planalto (25%) e foco na captação de fundos.`,
         salario: 41650,
         traits: dep.traits
-      } as Minister));
+      } as Minister;
+    });
   }, [selectedDemand, state.deputados, state.partidos, sortOrder]);
 
   const handleSelectDemand = (demand: any) => {

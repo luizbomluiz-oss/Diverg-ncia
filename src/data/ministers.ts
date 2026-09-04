@@ -12,7 +12,8 @@ export const INITIAL_MINISTERS: Minister[] = [
     integridade: 0,
     foto: '❓',
     biografia: 'Pasta sem titular definido.',
-    salario: 41650
+    salario: 41650,
+    orcamentoMinisterioMi: 8500
   },
   {
     id: 'casa_civil',
@@ -25,7 +26,8 @@ export const INITIAL_MINISTERS: Minister[] = [
     integridade: 0,
     foto: '❓',
     biografia: 'Pasta sem titular definido.',
-    salario: 41650
+    salario: 41650,
+    orcamentoMinisterioMi: 4200
   },
   {
     id: 'saude',
@@ -38,7 +40,8 @@ export const INITIAL_MINISTERS: Minister[] = [
     integridade: 0,
     foto: '❓',
     biografia: 'Pasta sem titular definido.',
-    salario: 41650
+    salario: 41650,
+    orcamentoMinisterioMi: 12000
   },
   {
     id: 'justica',
@@ -51,7 +54,8 @@ export const INITIAL_MINISTERS: Minister[] = [
     integridade: 0,
     foto: '❓',
     biografia: 'Pasta sem titular definido.',
-    salario: 41650
+    salario: 41650,
+    orcamentoMinisterioMi: 7500
   },
   {
     id: 'agro',
@@ -64,7 +68,8 @@ export const INITIAL_MINISTERS: Minister[] = [
     integridade: 0,
     foto: '❓',
     biografia: 'Pasta sem titular definido.',
-    salario: 41650
+    salario: 41650,
+    orcamentoMinisterioMi: 9500
   },
   {
     id: 'meio_ambiente',
@@ -77,7 +82,8 @@ export const INITIAL_MINISTERS: Minister[] = [
     integridade: 0,
     foto: '❓',
     biografia: 'Pasta sem titular definido.',
-    salario: 41650
+    salario: 41650,
+    orcamentoMinisterioMi: 3800
   },
   {
     id: 'educacao',
@@ -90,7 +96,8 @@ export const INITIAL_MINISTERS: Minister[] = [
     integridade: 0,
     foto: '❓',
     biografia: 'Pasta sem titular definido.',
-    salario: 41650
+    salario: 41650,
+    orcamentoMinisterioMi: 11000
   },
   {
     id: 'minas_energia',
@@ -103,7 +110,8 @@ export const INITIAL_MINISTERS: Minister[] = [
     integridade: 0,
     foto: '❓',
     biografia: 'Pasta sem titular definido.',
-    salario: 41650
+    salario: 41650,
+    orcamentoMinisterioMi: 6500
   },
   {
     id: 'cidades_transportes',
@@ -116,7 +124,8 @@ export const INITIAL_MINISTERS: Minister[] = [
     integridade: 0,
     foto: '❓',
     biografia: 'Pasta sem titular definido.',
-    salario: 41650
+    salario: 41650,
+    orcamentoMinisterioMi: 10500
   },
   {
     id: 'itamaraty',
@@ -129,7 +138,8 @@ export const INITIAL_MINISTERS: Minister[] = [
     integridade: 0,
     foto: '❓',
     biografia: 'Pasta sem titular definido.',
-    salario: 41650
+    salario: 41650,
+    orcamentoMinisterioMi: 3200
   }
 ];
 

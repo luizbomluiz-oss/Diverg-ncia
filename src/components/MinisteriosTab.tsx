@@ -44,20 +44,26 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
     // Converter deputados para ministros candidatos
     const deputadosPool = state.deputados
       .filter(dep => isCompatible(dep, pastaName))
-      .map(dep => ({
-        id: `dep_${dep.id}`,
-        pasta: '',
-        nome: dep.nome,
-        perfil: dep.traits.includes('tecnico') ? 'tecnico' : 'politico_centrao',
-        competencia: dep.competencia,
-        forcaPolitica: dep.cadeirasControle * 5, // Convertendo cadeiras para força política
-        lealdade: 60,
-        integridade: 70,
-        foto: dep.foto || '🏛️',
-        biografia: `Deputado(a) com perfil: ${dep.traits.join(', ')}.`,
-        salario: 41650,
-        traits: dep.traits
-      } as Minister));
+      .map(dep => {
+        const partyObj = state.partidos.find(p => p.id === dep.partidoId);
+        const isPartyDep = dep.partidoId && dep.partidoId !== 'SEM PARTIDO';
+        return {
+          id: `dep_${dep.id}`,
+          pasta: '',
+          nome: dep.nome,
+          partidoId: dep.partidoId,
+          partidoSigla: partyObj ? partyObj.sigla : dep.partidoId,
+          perfil: isPartyDep ? 'politico_centrao' : (dep.traits.includes('tecnico') ? 'tecnico' : 'politico_centrao'),
+          competencia: dep.competencia,
+          forcaPolitica: dep.cadeirasControle * 5,
+          lealdade: isPartyDep ? 25 : 75, // Deputados partidários têm baixa lealdade com o Presidente
+          integridade: isPartyDep ? 25 : 80, // Deputados partidários têm baixa integridade (foco em desvios)
+          foto: dep.foto || '🏛️',
+          biografia: `Deputado(a) indicado(a) pelo partido ${partyObj ? partyObj.sigla : 'Político'}.`,
+          salario: 41650,
+          traits: dep.traits
+        } as Minister;
+      });
     
     return [
       ...CANDIDATE_MINISTERS_POOL.filter(m => isCompatible(m as any, pastaName)),
@@ -108,20 +114,83 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
                 <div className="flex items-center gap-3">
                   <Avatar src={m.foto} name={m.nome} fallbackIcon="🏛️" className="w-11 h-11 rounded-xl" />
                   <div>
-                    <h3 className="font-bold text-slate-200 text-sm">{m.nome}</h3>
+                    <h3 className="font-bold text-slate-200 text-sm flex items-center gap-1.5 flex-wrap">
+                      <span>{m.nome}</span>
+                      {m.partidoSigla && (
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 font-mono font-bold">
+                          {m.partidoSigla}
+                        </span>
+                      )}
+                    </h3>
                     <span className="text-[11px] text-amber-400 font-medium block">{m.pasta}</span>
                   </div>
                 </div>
 
-                <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded font-mono ${
-                  m.perfil === 'tecnico' ? 'bg-blue-950 text-blue-300 border border-blue-800' :
-                  m.perfil === 'politico_centrao' ? 'bg-amber-950 text-amber-300 border border-amber-800' :
-                  m.perfil === 'empresarial' ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' :
-                  'bg-purple-950 text-purple-300 border border-purple-800'
-                }`}>
-                  {m.perfil.replace('_', ' ')}
-                </span>
+                <div className="flex flex-col items-end gap-1">
+                  <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded font-mono ${
+                    m.perfil === 'tecnico' ? 'bg-blue-950 text-blue-300 border border-blue-800' :
+                    m.perfil === 'politico_centrao' ? 'bg-amber-950 text-amber-300 border border-amber-800' :
+                    m.perfil === 'empresarial' ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' :
+                    'bg-purple-950 text-purple-300 border border-purple-800'
+                  }`}>
+                    {m.perfil.replace('_', ' ')}
+                  </span>
+
+                  {m.sobInvestigacaoMPF && (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-700 animate-pulse">
+                      🚨 Inquérito MPF {m.mesesSobEscandalo ? `(${m.mesesSobEscandalo}º mês)` : ''}
+                    </span>
+                  )}
+                  {m.tagAcusadoRoubo && (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700">
+                      ⚠️ Acusado de Roubo
+                    </span>
+                  )}
+                  {m.partidoSigla && (m.orcamentoMinisterioMi || 0) < 3000 && (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-700/80 animate-pulse">
+                      ⚡ Pasta de Fachada
+                    </span>
+                  )}
+                </div>
               </div>
+
+              {m.orcamentoMinisterioMi !== undefined && (
+                <div className={`mt-2 text-[10px] px-2 py-1 rounded border flex items-center justify-between ${
+                  m.partidoSigla && m.orcamentoMinisterioMi < 3000
+                    ? 'bg-rose-950/40 border-rose-800/60 text-rose-200'
+                    : 'bg-slate-950/80 border-slate-800 text-slate-300'
+                }`}>
+                  <span className="text-slate-400">🏛️ Orçamento da Pasta:</span>
+                  <strong className={`font-mono ${m.partidoSigla && m.orcamentoMinisterioMi < 3000 ? 'text-rose-400 font-bold' : 'text-emerald-400'}`}>
+                    R$ {m.orcamentoMinisterioMi.toLocaleString('pt-BR')} Mi
+                  </strong>
+                </div>
+              )}
+
+              {m.partidoSigla && (m.orcamentoMinisterioMi || 0) < 3000 && (
+                <div className="mt-1.5 text-[10px] px-2 py-1 rounded bg-rose-950/50 border border-rose-800/50 text-rose-300 font-medium">
+                  ⚡ <strong>Ciúme Orçamentário:</strong> Orçamento irrisório (&lt; R$ 3,0 Bi) gera revolta na bancada do {m.partidoSigla}, que considera a pasta pura fachada!
+                </div>
+              )}
+
+              {m.sobInvestigacaoMPF && (
+                <div className="mt-1 text-[10px] px-2 py-1 rounded bg-rose-950/40 border border-rose-800/50 text-rose-300 flex items-center justify-between">
+                  <span>📉 Desgaste Popular:</span>
+                  <span className="font-mono font-bold text-rose-400">
+                    -{((m.mesesSobEscandalo ? Math.min(5.0, 1.0 + (m.mesesSobEscandalo - 1) * 0.5) : 1.0) * (
+                      (state.deputados.find(d => d.nome === m.nome)?.partidoId?.toLowerCase() === state.presidente.partido?.toLowerCase() ||
+                       state.partidos.find(p => p.id.toLowerCase() === state.deputados.find(d => d.nome === m.nome)?.partidoId?.toLowerCase())?.sigla?.toLowerCase() === state.presidente.partido?.toLowerCase()) ? 2.0 : 1.0
+                    )).toFixed(1)}%/mês
+                  </span>
+                </div>
+              )}
+
+              {m.caixaPessoal && m.caixaPessoal > 0 ? (
+                <div className="mt-2 text-[10px] px-2 py-1 rounded bg-slate-950/80 border border-amber-800/40 text-amber-300 flex items-center justify-between">
+                  <span>💰 Caixa Pessoal / Desvios:</span>
+                  <strong className="font-mono text-amber-400">R$ {m.caixaPessoal} Mi</strong>
+                </div>
+              ) : null}
 
               <p className="text-[11px] text-slate-400 mt-2.5 line-clamp-2">
                 {m.biografia}

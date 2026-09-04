@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GameState, MonthlyDecision, LawProject } from '../types';
 import { sound } from '../utils/audio';
 import { Avatar } from './Avatar';
+import { MandateStatisticsModal } from './MandateStatisticsModal';
 import { 
   FileText, 
   AlertCircle, 
@@ -13,7 +14,10 @@ import {
   ArrowRight,
   Stamp,
   PenTool,
-  Scale
+  Scale,
+  Download,
+  Share2,
+  BarChart2
 } from 'lucide-react';
 
 interface GabineteTabProps {
@@ -29,22 +33,59 @@ export const GabineteTab: React.FC<GabineteTabProps> = ({
   onOpenVotingModal,
   onOpenSancaoModal
 }) => {
+  const [showStatsModal, setShowStatsModal] = useState(false);
+
+  const handleExportFoto = async () => {
+    const fotoUrl = state.presidente.foto;
+    if (!fotoUrl) {
+      alert('Nenhuma foto customizada definida para este mandato.');
+      return;
+    }
+    try {
+      const response = await fetch(fotoUrl);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const isSvg = fotoUrl.includes('/svg') || blob.type.includes('svg');
+      a.download = `foto-oficial-${state.presidente.nome.toLowerCase().replace(/\s+/g, '-')}.${isSvg ? 'svg' : 'png'}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      window.open(fotoUrl, '_blank');
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Presidential Overview Banner */}
       <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 rounded-xl p-5 border border-slate-800 shadow-md">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <Avatar 
-              src={state.presidente.foto} 
-              name={`${state.presidente.nome} ${state.presidente.sobrenome}`} 
-              fallbackIcon="🏛️" 
-              className="w-16 h-16 rounded-2xl border-2 border-amber-500/50 shadow-lg text-3xl shrink-0" 
-            />
+            <div className="relative group shrink-0">
+              <Avatar 
+                src={state.presidente.foto} 
+                name={`${state.presidente.nome} ${state.presidente.sobrenome}`} 
+                fallbackIcon="🏛️" 
+                className="w-16 h-16 rounded-2xl border-2 border-amber-500/50 shadow-lg text-3xl shrink-0" 
+              />
+              {state.presidente.foto && (
+                <button
+                  type="button"
+                  onClick={handleExportFoto}
+                  className="absolute -bottom-1 -right-1 p-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-full shadow border border-amber-300 transition-all cursor-pointer hover:scale-110 active:scale-95"
+                  title="Exportar Foto Oficial do Mandato"
+                >
+                  <Download size={12} />
+                </button>
+              )}
+            </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-bold font-cinzel text-slate-100">
-                  Gabinete de {state.presidente.nome} {state.presidente.sobrenome}
+                  Gabinete d{state.presidente.genero === 'feminino' ? 'a Presidenta' : 'o Presidente'} {state.presidente.nome} {state.presidente.sobrenome}
                 </h1>
                 <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
                   3º Andar - Planalto
@@ -57,6 +98,17 @@ export const GabineteTab: React.FC<GabineteTabProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => {
+                sound.playClick();
+                setShowStatsModal(true);
+              }}
+              className="px-3.5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow transition-all cursor-pointer active:scale-95"
+              title="Ver Balanço do Mandato, Gráficos e Exportar Card"
+            >
+              <BarChart2 size={15} />
+              <span>📊 Balanço & Exportar Card</span>
+            </button>
             <div className="bg-slate-950/70 px-3 py-2 rounded-lg border border-slate-800 text-center">
               <span className="text-[11px] text-slate-400 block">Orçamento Livre</span>
               <strong className="text-amber-400 font-mono text-base">R$ {state.economia.orcamentoLivre} Bi</strong>
@@ -432,6 +484,13 @@ export const GabineteTab: React.FC<GabineteTabProps> = ({
           </div>
         </div>
       </div>
+
+      {showStatsModal && (
+        <MandateStatisticsModal
+          state={state}
+          onClose={() => setShowStatsModal(false)}
+        />
+      )}
     </div>
   );
 };

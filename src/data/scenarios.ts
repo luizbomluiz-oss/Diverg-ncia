@@ -460,18 +460,7 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
       alinhamentoGoverno: 68,
       autonomia: 86,
       reputacaoMPF: 90,
-      investigacoesAtivas: [
-        {
-          id: 'inv_1',
-          alvoNome: 'Deputado sob suspeita',
-          alvoTipo: 'deputado',
-          alvoId: 'dep_sample',
-          motivo: 'Suposto envolvimento em desvio de emendas parlamentares',
-          progresso: 40,
-          gravidade: 'moderada',
-          status: 'investigando'
-        }
-      ],
+      investigacoesAtivas: [],
       foto: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
       biografia: 'Subprocurador-Geral da República com perfil técnico e constitucionalista, mantendo discrição, rigor processual e prudência institucional.',
       acoesPropostasSTFCount: 2

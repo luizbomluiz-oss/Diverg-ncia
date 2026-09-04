@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { PRESET_SCENARIOS } from '../data/scenarios';
 import { Ideology, CampaignPromise, PromiseType, AVAILABLE_PROMISES } from '../types';
 import { sound } from '../utils/audio';
@@ -10,7 +10,11 @@ import {
   Sparkles, 
   Shield, 
   SlidersHorizontal,
-  Flame
+  Flame,
+  Upload,
+  Camera,
+  Trash2,
+  Download
 } from 'lucide-react';
 
 interface NewGameModalProps {
@@ -24,7 +28,8 @@ interface NewGameModalProps {
     idade?: number;
     profissao?: string;
     corPele?: string;
-    promessas: string[]; // store just IDs or the full objects. Let's pass the full objects
+    genero?: 'masculino' | 'feminino';
+    promessas: string[];
   }) => void;
   onClose?: () => void;
 }
@@ -50,25 +55,80 @@ const [nome, setNome] = useState('Luís Inácio');
   const [partidoType, setPartidoType] = useState<'existente' | 'novo'>('existente');
   const [partidoPersonalizado, setPartidoPersonalizado] = useState<string>('');
 
+  const [genero, setGenero] = useState<'masculino' | 'feminino'>('masculino');
+  const [avatarMode, setAvatarMode] = useState<'gerar' | 'upload'>('gerar');
+  const [uploadedFoto, setUploadedFoto] = useState<string | null>(null);
+  const [urlInput, setUrlInput] = useState<string>('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [useCustomAvatar, setUseCustomAvatar] = useState<boolean>(false);
   const [skinColor, setSkinColor] = useState<string>('edb98a');
   const [hairType, setHairType] = useState<string>('shortRound');
   const [hairColor, setHairColor] = useState<string>('2c1b18');
   const [facialHair, setFacialHair] = useState<string>('blank');
+  const [clothesColor, setClothesColor] = useState<string>('262e33');
+  const [clothingStyle, setClothingStyle] = useState<string>('blazerAndShirt');
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        alert('A foto deve ter no máximo 5MB.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setUploadedFoto(reader.result as string);
+        setAvatarMode('upload');
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleApplyUrl = () => {
+    if (urlInput.trim()) {
+      setUploadedFoto(urlInput.trim());
+      setAvatarMode('upload');
+    }
+  };
 
   const getAvatarUrl = () => {
-    let url = `https://api.dicebear.com/9.x/avataaars/svg?skinColor=${skinColor}&hairColor=${hairColor}&clothing=blazerAndShirt&clothesColor=262e33&eyes=default&mouth=smile`;
+    if (avatarMode === 'upload' && uploadedFoto) {
+      return uploadedFoto;
+    }
+
+    let url = `https://api.dicebear.com/9.x/avataaars/svg?skinColor=${skinColor}&hairColor=${hairColor}&clothing=${clothingStyle}&clothesColor=${clothesColor}&eyes=default&mouth=smile`;
     if (hairType === 'noHair') {
       url += '&topProbability=0';
     } else {
       url += `&top=${hairType}`;
     }
-    if (facialHair === 'blank') {
+
+    if (genero === 'feminino' || facialHair === 'blank') {
       url += '&facialHairProbability=0';
     } else {
-      url += `&facialHair=${facialHair}&facialHairProbability=100`;
+      url += `&facialHair=${facialHair}&facialHairProbability=100&facialHairColor=${hairColor}`;
     }
     return url;
+  };
+
+  const handleExportAvatar = async () => {
+    const avatarUrl = getAvatarUrl();
+    try {
+      const response = await fetch(avatarUrl);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const isSvg = avatarUrl.includes('/svg') || blob.type.includes('svg');
+      a.download = `candidato-oficial-${nome ? nome.toLowerCase().replace(/\s+/g, '-') : 'presidente'}.${isSvg ? 'svg' : 'png'}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      window.open(avatarUrl, '_blank');
+    }
   };
 
 const handleSelectScenario = (id: string) => {
@@ -117,6 +177,7 @@ const handleStart = () => {
         foto: useCustomAvatar ? customAvatarUrl : undefined,
         profissao,
         corPele: skinColor,
+        genero,
         promessas: selectedPromises
       };
     } else {
@@ -235,6 +296,47 @@ const handleStart = () => {
             {/* Basic Info */}
             <div className="space-y-3">
               <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider border-b border-slate-800 pb-1">Dados Básicos</h3>
+              
+              {/* Gender Selector */}
+              <div>
+                <label className="text-[11px] text-slate-400 block mb-1 font-semibold">Gênero / Título do Candidato(a):</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGenero('masculino');
+                      if (!['shortRound', 'shortFlat', 'sides', 'theCaesar', 'shortWaved', 'dreads01', 'fro', 'noHair'].includes(hairType)) {
+                        setHairType('shortRound');
+                      }
+                    }}
+                    className={`py-1.5 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      genero === 'masculino'
+                        ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-sm'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    <span>👨</span> Masculino (Presidente)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGenero('feminino');
+                      setFacialHair('blank');
+                      if (!['straight01', 'straight02', 'longButNotTooLong', 'miaWallace', 'curly', 'curvy', 'frida', 'fro', 'bun', 'dreads01', 'shortWaved', 'shortRound', 'noHair'].includes(hairType)) {
+                        setHairType('straight01');
+                      }
+                    }}
+                    className={`py-1.5 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      genero === 'feminino'
+                        ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-sm'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    <span>👩</span> Feminino (Presidenta)
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 <div>
                   <label className="text-[11px] text-slate-400 block mb-1">Nome:</label>
@@ -252,12 +354,12 @@ const handleStart = () => {
                   <label className="text-[11px] text-slate-400 block mb-1">Profissão:</label>
                   <select value={profissao} onChange={(e) => setProfissao(e.target.value)} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100">
                     <option value="político">Político Profissional</option>
-                    <option value="empresário">Empresário</option>
+                    <option value="empresário">Empresário(a)</option>
                     <option value="militar">Militar</option>
-                    <option value="professor">Professor / Acadêmico</option>
-                    <option value="advogado">Advogado / Jurista</option>
-                    <option value="trabalhador">Trabalhador Sindical</option>
-                    <option value="religioso">Líder Religioso</option>
+                    <option value="professor">Professor(a) / Acadêmico(a)</option>
+                    <option value="advogado">Advogado(a) / Jurista</option>
+                    <option value="trabalhador">Trabalhador(a) Sindical</option>
+                    <option value="religioso">Líder Religioso(a)</option>
                   </select>
                 </div>
               </div>
@@ -314,67 +416,231 @@ const handleStart = () => {
               </div>
             </div>
 
-            {/* Avatar */}
+            {/* Avatar & Photo Customization */}
             <div className="space-y-3 pt-2">
               <div className="flex items-center gap-2 border-b border-slate-800 pb-1">
-                <input type="checkbox" id="useCustomAvatar" checked={useCustomAvatar} onChange={(e) => setUseCustomAvatar(e.target.checked)} className="accent-amber-500 rounded" />
-                <label htmlFor="useCustomAvatar" className="text-xs font-bold text-slate-300 uppercase tracking-wider cursor-pointer">
-                  Criar Avatar Personalizado
+                <input type="checkbox" id="useCustomAvatar" checked={useCustomAvatar} onChange={(e) => setUseCustomAvatar(e.target.checked)} className="accent-amber-500 rounded cursor-pointer" />
+                <label htmlFor="useCustomAvatar" className="text-xs font-bold text-slate-200 uppercase tracking-wider cursor-pointer flex items-center gap-1.5">
+                  <User size={14} className="text-amber-400" />
+                  Personalizar Foto / Retrato do Candidato(a)
                 </label>
               </div>
 
               {useCustomAvatar && (
-                <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-start bg-slate-900 p-3 rounded-lg border border-slate-800">
-                  <div className="w-24 h-24 rounded-full bg-slate-800 border-2 border-slate-700 flex-shrink-0 overflow-hidden shadow-inner">
-                    <img src={getAvatarUrl()} alt="Avatar Preview" className="w-full h-full object-cover" />
+                <div className="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 space-y-3">
+                  {/* Mode Tabs: Avatar Vetorial vs Upload Foto Própria */}
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                    <span className="text-[11px] text-slate-400 font-semibold">Fonte da Imagem:</span>
+                    <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => setAvatarMode('gerar')}
+                        className={`px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                          avatarMode === 'gerar'
+                            ? 'bg-amber-500 text-slate-950 shadow-sm'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <SlidersHorizontal size={12} />
+                        <span>Gerar Avatar</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAvatarMode('upload');
+                          if (!uploadedFoto && fileInputRef.current) {
+                            fileInputRef.current.click();
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                          avatarMode === 'upload'
+                            ? 'bg-amber-500 text-slate-950 shadow-sm'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <Camera size={12} />
+                        <span>Enviar Minha Foto (Upload)</span>
+                      </button>
+                    </div>
                   </div>
-                  
-                  <div className="grid grid-cols-2 gap-2 flex-1 w-full">
-                    <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">Pele:</label>
-                      <select value={skinColor} onChange={(e) => setSkinColor(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
-                        <option value="ffdbb4">Muito Clara</option>
-                        <option value="edb98a">Clara</option>
-                        <option value="f8d25c">Amarelada</option>
-                        <option value="d08b5b">Parda</option>
-                        <option value="ae5d29">Morena Escura</option>
-                        <option value="614335">Negra</option>
-                      </select>
+
+                  <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-start">
+                    {/* Preview Box */}
+                    <div className="flex flex-col items-center gap-2 shrink-0">
+                      <div className="w-28 h-28 rounded-2xl bg-slate-950 border-2 border-amber-500/60 flex-shrink-0 overflow-hidden shadow-lg relative group">
+                        <img src={getAvatarUrl()} alt="Retrato do Presidente" className="w-full h-full object-cover" />
+                        {avatarMode === 'upload' && uploadedFoto && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUploadedFoto(null);
+                              setAvatarMode('gerar');
+                            }}
+                            className="absolute top-1 right-1 p-1 rounded-full bg-rose-950/90 text-rose-300 border border-rose-700 hover:scale-110 transition-transform cursor-pointer shadow-md"
+                            title="Remover foto e voltar ao avatar vetorial"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-slate-400 font-medium text-center">
+                        {avatarMode === 'upload' && uploadedFoto ? '📸 Foto Própria Ativa' : '🎨 Avatar Vetorial'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleExportAvatar}
+                        className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
+                        title="Baixar a foto/avatar do candidato para seu computador ou celular"
+                      >
+                        <Download size={12} />
+                        <span>Exportar Foto</span>
+                      </button>
                     </div>
-                    <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">Cabelo:</label>
-                      <select value={hairType} onChange={(e) => setHairType(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
-                        <option value="shortRound">Curto Clássico</option>
-                        <option value="shortFlat">Curto Militar</option>
-                        <option value="sides">Curto nas Laterais</option>
-                        <option value="theCaesar">Caesar / Franja</option>
-                        <option value="miaWallace">Chanel</option>
-                        <option value="straight01">Longo Liso</option>
-                        <option value="curly">Longo Cacheado</option>
-                        <option value="noHair">Careca</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">Cor do Cabelo:</label>
-                      <select value={hairColor} onChange={(e) => setHairColor(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
-                        <option value="2c1b18">Preto</option>
-                        <option value="4a3123">Castanho Escuro</option>
-                        <option value="724133">Castanho Claro</option>
-                        <option value="d6b370">Loiro</option>
-                        <option value="b55239">Ruivo</option>
-                        <option value="e8e1e1">Grisalho / Branco</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-slate-400 block mb-1">Barba/Rosto:</label>
-                      <select value={facialHair} onChange={(e) => setFacialHair(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
-                        <option value="blank">Sem Barba</option>
-                        <option value="beardLight">Barba Rala</option>
-                        <option value="beardMajestic">Barba Cheia</option>
-                        <option value="beardMedium">Barba Média</option>
-                        <option value="moustacheMagnum">Bigode</option>
-                      </select>
-                    </div>
+
+                    {/* Controls based on selected mode */}
+                    {avatarMode === 'upload' ? (
+                      <div className="flex-1 w-full space-y-3 bg-slate-950 p-3 rounded-lg border border-slate-800">
+                        <input 
+                          type="file" 
+                          ref={fileInputRef} 
+                          accept="image/*" 
+                          onChange={handleFileUpload} 
+                          className="hidden" 
+                        />
+                        <div>
+                          <span className="text-xs font-bold text-slate-200 block mb-1">
+                            Coloque sua própria foto na campanha presidencial
+                          </span>
+                          <p className="text-[11px] text-slate-400 mb-2">
+                            Envie um arquivo de foto do seu computador ou celular para se colocar como candidato(a) no jogo!
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-md active:scale-95"
+                          >
+                            <Upload size={14} />
+                            <span>Escolher Foto do Computador / Celular</span>
+                          </button>
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-800/80">
+                          <label className="text-[10px] text-slate-400 block mb-1">Ou colar Link / URL de foto pública:</label>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              placeholder="https://exemplo.com/minha-foto.jpg"
+                              value={urlInput}
+                              onChange={(e) => setUrlInput(e.target.value)}
+                              className="flex-1 bg-slate-900 border border-slate-800 rounded px-2.5 py-1 text-xs text-slate-100 placeholder-slate-600"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleApplyUrl}
+                              className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold text-xs rounded border border-slate-700 cursor-pointer"
+                            >
+                              Aplicar
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 flex-1 w-full">
+                        <div>
+                          <label className="text-[10px] text-slate-400 block mb-1">Tom de Pele:</label>
+                          <select value={skinColor} onChange={(e) => setSkinColor(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
+                            <option value="ffdbb4">Muito Clara</option>
+                            <option value="edb98a">Clara</option>
+                            <option value="f8d25c">Amarelada</option>
+                            <option value="d08b5b">Parda</option>
+                            <option value="ae5d29">Morena Escura</option>
+                            <option value="614335">Negra</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-slate-400 block mb-1">Cabelo / Penteado:</label>
+                          <select value={hairType} onChange={(e) => setHairType(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
+                            {genero === 'feminino' ? (
+                              <>
+                                <option value="straight01">Longo Liso Executivo</option>
+                                <option value="straight02">Longo Ondulado</option>
+                                <option value="longButNotTooLong">Médio Liso Elegante</option>
+                                <option value="miaWallace">Chanel com Franja</option>
+                                <option value="bob">Corte Bob Curto</option>
+                                <option value="bun">Coque Presidencial Elegante</option>
+                                <option value="curly">Cacheado Volumoso</option>
+                                <option value="curvy">Volumoso Ondulado</option>
+                                <option value="bigHair">Cabelo Armado Volumoso</option>
+                                <option value="fro">Afro Power</option>
+                                <option value="froBand">Afro com Tiara</option>
+                                <option value="dreads01">Dreads Longos</option>
+                                <option value="shortWaved">Curto Ondulado</option>
+                                <option value="shortRound">Curto Moderno</option>
+                                <option value="noHair">Careca / Raspado</option>
+                              </>
+                            ) : (
+                              <>
+                                <option value="shortRound">Curto Clássico Executivo</option>
+                                <option value="shortFlat">Curto Militar / Flat</option>
+                                <option value="sides">Curto nas Laterais</option>
+                                <option value="theCaesar">Caesar / Franja</option>
+                                <option value="shortWaved">Curto Ondulado</option>
+                                <option value="dreads01">Dreads</option>
+                                <option value="fro">Afro</option>
+                                <option value="noHair">Careca / Raspado</option>
+                              </>
+                            )}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-slate-400 block mb-1">Cor do Cabelo:</label>
+                          <select value={hairColor} onChange={(e) => setHairColor(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
+                            <option value="2c1b18">Preto</option>
+                            <option value="4a3123">Castanho Escuro</option>
+                            <option value="724133">Castanho Claro</option>
+                            <option value="d6b370">Loiro</option>
+                            <option value="b55239">Ruivo</option>
+                            <option value="e8e1e1">Grisalho / Branco</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-slate-400 block mb-1">Traje Social (Terno / Blazer):</label>
+                          <select value={clothingStyle} onChange={(e) => setClothingStyle(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
+                            <option value="blazerAndShirt">👔 Terno / Blazer & Camisa Social</option>
+                            <option value="blazerAndSweater">🧥 Blazer & Gola Social</option>
+                            <option value="collarAndSweater">👔 Esporte Fino com Colarinho</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] text-slate-400 block mb-1">Cor do Terno / Blazer:</label>
+                          <select value={clothesColor} onChange={(e) => setClothesColor(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
+                            <option value="262e33">⬛ Preto / Grafite Executivo</option>
+                            <option value="25557c">🟦 Azul Marinho Presidencial</option>
+                            <option value="51415a">🟪 Vinho / Bordô Nobre</option>
+                            <option value="3c4f5c">🟩 Azul Petróleo / Slate</option>
+                            <option value="929598">🩶 Cinza Clássico</option>
+                            <option value="e6e6e6">⬜ Off-White / Branco</option>
+                          </select>
+                        </div>
+
+                        {genero === 'masculino' && (
+                          <div>
+                            <label className="text-[10px] text-slate-400 block mb-1">Barba / Rosto:</label>
+                            <select value={facialHair} onChange={(e) => setFacialHair(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
+                              <option value="blank">Sem Barba</option>
+                              <option value="beardLight">Barba Rala</option>
+                              <option value="beardMedium">Barba Média</option>
+                              <option value="beardMajestic">Barba Cheia</option>
+                              <option value="moustacheMagnum">Bigode</option>
+                            </select>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

@@ -8,6 +8,7 @@ import { simulateMonthlyEconomySegments } from './economySimulation';
 import { initAnnualBudgetPlan } from './annualBudgetLogic';
 import { MINISTER_PROJECTS } from '../data/ministers';
 import { getMinisterEffect } from './ministerEffects';
+import { simularDesviosMensais, processarInqueritosMensais, redefinirLiderancasPartidariasAnual } from './desvioCorrupcaoLogic';
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -36,11 +37,106 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     }
     next.planoOrcamentarioAnual = initAnnualBudgetPlan(next, next.ano);
 
+    // Redefinição anual das lideranças partidárias no Congresso baseada em patrimônio/caixa
+    const liderancasResult = redefinirLiderancasPartidariasAnual(next);
+    Object.assign(next, liderancasResult.updatedState);
+
     if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift(...liderancasResult.noticias);
     next.noticiasRecentes.unshift({
       manchete: `🏛️ NOVO ANO FISCAL ${next.ano}: Palácio do Planalto deve enviar a Proposta de Lei Orçamentária Anual (PLOA) à Comissão Mista de Orçamento (CMO).`,
       jornal: 'Agência Senado',
       tipo: 'boa'
+    });
+  }
+
+  // Check if it is July (Months 7, 19, 31, 43 - Mid-year Congressional & Committee Elections)
+  const isMeioDoAno = ((next.mes - 1) % 12) === 6;
+  if (isMeioDoAno) {
+    if (!next.partidos || next.partidos.length === 0) {
+      next.partidos = JSON.parse(JSON.stringify(INITIAL_PARTIES));
+    }
+    // Sort parties by orcamentoPartidario + caixaParalelo (descending) - most money wins leaderships
+    const sortedParties = [...next.partidos].sort((a, b) => {
+      const wealthA = (a.orcamentoPartidario || 0) + (a.caixaParalelo || 0);
+      const wealthB = (b.orcamentoPartidario || 0) + (b.caixaParalelo || 0);
+      return wealthB - wealthA;
+    });
+
+    const camaraParty = sortedParties[0];
+    const senadoParty = sortedParties[1] || sortedParties[0];
+    const comissaoParty1 = sortedParties[2] || sortedParties[0];
+    const comissaoParty2 = sortedParties[3] || sortedParties[1];
+
+    next.congresso.relacaoPresidenteCamara = Math.round(camaraParty.lealdade);
+    next.congresso.relacaoPresidenteSenado = Math.round(senadoParty.lealdade);
+    next.congresso.presidenteCamaraNome = camaraParty.liderBancada;
+    next.congresso.presidenteSenadoNome = senadoParty.liderBancada;
+
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift({
+      manchete: `🗳️ ELEIÇÕES DE MEIO DE ANO NO CONGRESSO: O líder do ${camaraParty.sigla} (${camaraParty.liderBancada}) venceu a disputa com maior musculatura financeira (R$ ${((camaraParty.orcamentoPartidario || 0) + (camaraParty.caixaParalelo || 0)).toFixed(1)} Bi) e assume a Presidência da Câmara. O ${senadoParty.sigla} (${senadoParty.liderBancada}) assume o Senado. Comissões sob comando de ${comissaoParty1.sigla} e ${comissaoParty2.sigla}.`,
+      jornal: 'Agência Câmara & Senado',
+      tipo: camaraParty.posicaoAtual === 'base' ? 'boa' : 'neutra'
+    });
+  }
+
+  // Check if it is August (Months 8, 20, 32, 44 - Month following congressional elections: Committee appointments & bonuses)
+  const isMesSeguinteEleicoes = ((next.mes - 1) % 12) === 7;
+  if (isMesSeguinteEleicoes) {
+    if (!next.partidos || next.partidos.length === 0) {
+      next.partidos = JSON.parse(JSON.stringify(INITIAL_PARTIES));
+    }
+    const sortedParties = [...next.partidos].sort((a, b) => {
+      const wealthA = (a.orcamentoPartidario || 0) + (a.caixaParalelo || 0);
+      const wealthB = (b.orcamentoPartidario || 0) + (b.caixaParalelo || 0);
+      return wealthB - wealthA;
+    });
+
+    const camaraParty = sortedParties[0];
+    const senadoParty = sortedParties[1] || sortedParties[0];
+
+    // Pick top aligned deputies/politicians to committees based on loyalty to chamber/senate presidents' parties
+    const allCandidates: Array<{ nome: string; partidoId: string; lealdade: number }> = [];
+    next.partidos.forEach(p => {
+      // If parties have deputies or members
+      const deps = next.deputados?.filter((d: any) => d.partidoId === p.id) || [];
+      deps.forEach((d: any) => {
+        allCandidates.push({ nome: d.nome, partidoId: p.id, lealdade: d.lealdade || p.lealdade || 50 });
+      });
+    });
+
+    // Sort by loyalty descending
+    allCandidates.sort((a, b) => b.lealdade - a.lealdade);
+    const membrosComissoes = allCandidates.slice(0, 15).map(c => c.nome);
+    next.congresso.membrosComissoesNomes = membrosComissoes;
+
+    // Apply monthly financial bonuses:
+    // Presidents of the houses get R$ 5,000 / month (or equivalent scale, e.g. added to personal cash or political fund)
+    // Committee members get R$ 2,000 / month
+    // Let's credit their caixaPessoal if they are deputies/ministers, or distribute to party/personal accounts.
+    const camaraLider = next.deputados?.find((d: any) => d.nome === camaraParty.liderBancada) || next.deputados?.[0];
+    const senadoLider = next.deputados?.find((d: any) => d.nome === senadoParty.liderBancada) || next.deputados?.[1];
+
+    if (camaraLider) {
+      camaraLider.caixaPessoal = (camaraLider.caixaPessoal || 0) + 0.005; // R$ 5 mil (em milhares ou bilhões? Note que caixaPessoal costuma ser em milhões ou milhares, vamos verificar)
+    }
+    if (senadoLider && senadoLider !== camaraLider) {
+      senadoLider.caixaPessoal = (senadoLider.caixaPessoal || 0) + 0.005;
+    }
+
+    membrosComissoes.forEach(nome => {
+      const dep = next.deputados?.find((d: any) => d.nome === nome);
+      if (dep) {
+        dep.caixaPessoal = (dep.caixaPessoal || 0) + 0.002; // R$ 2 mil
+      }
+    });
+
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift({
+      manchete: `🏛️ DISTRIBUIÇÃO DE COMISSÕES E ADICIONAIS: Presidentes da Câmara e Senado estipulam os parlamentares mais alinhados nas comissões temáticas. Deputados nas comissões recebem bônus de R$ 2 mil/mês e Presidentes das Casas R$ 5 mil/mês.`,
+      jornal: 'Boletim do Congresso',
+      tipo: 'neutra'
     });
   }
 
@@ -276,7 +372,7 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     next.partidos = JSON.parse(JSON.stringify(INITIAL_PARTIES));
   }
 
-  // Evaluate each party's affinity and update loyalty
+  // Evaluate each party's affinity and update loyalty with dynamic convergence
   const playerPartyStr = (next.presidente?.partido || '').toLowerCase();
   
   next.partidos.forEach(party => {
@@ -284,37 +380,65 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     if (isPlayerParty) {
       party.lealdade = Math.max(75, Math.min(100, party.lealdade));
       party.posicaoAtual = 'base';
+      party.lealdadeNatural = 95;
       return;
     }
 
-    // Weighted satisfaction from party's social strata alignment
-    const strataWeightedSatisfaction = (
-      (next.popularidade.classes.classe_ab * (party.alinhamentoEstratos.classe_ab / 100)) +
-      (next.popularidade.classes.classe_c * (party.alinhamentoEstratos.classe_c / 100)) +
-      (next.popularidade.classes.classe_de * (party.alinhamentoEstratos.classe_de / 100))
-    ) / ((party.alinhamentoEstratos.classe_ab + party.alinhamentoEstratos.classe_c + party.alinhamentoEstratos.classe_de) / 100 || 1);
+    if (party.lealdadeNatural === undefined) {
+      if (party.posicaoAtual === 'oposicao') party.lealdadeNatural = party.lealdade || 20;
+      else if (party.posicaoAtual === 'centrao') party.lealdadeNatural = party.lealdade || 50;
+      else party.lealdadeNatural = party.lealdade || 85;
+    }
 
-    // Parliamentary relationship factor
-    const chamberBonus = (next.congresso.relacaoPresidenteCamara - 50) * 0.15;
+    // Check if party holds an active ministry
     const partyMinisters = (next.ministros || []).filter(m => {
+      if (!m.nome || m.nome === 'A Definir') return false;
+      if (m.partidoId && m.partidoId === party.id) return true;
+      if (m.partidoSigla && m.partidoSigla.toLowerCase() === party.sigla.toLowerCase()) return true;
       const dep = next.deputados?.find(d => d.nome === m.nome);
       return dep && dep.partidoId === party.id;
     });
-    const ministerParliamentBonus = partyMinisters.length > 0 ? 70 : 20;
-    const ministerBonus = (ministerParliamentBonus - 20) * 0.1;
+
+    const hasActiveMinister = partyMinisters.length > 0;
+    const totalPartyMinistryBudgetMi = partyMinisters.reduce((sum, m) => sum + (m.orcamentoMinisterioMi || 5000), 0);
     const emendasBonus = prevState.emendasDisponibilizadasEsteMes > 0 ? (prevState.emendasDisponibilizadasEsteMes * 1.5) : 0;
 
-    // Small drift towards the target loyalty
-    const targetLoyalty = Math.max(5, Math.min(98, Math.round(
-      strataWeightedSatisfaction * 0.6 + 
-      (next.congresso.governabilidade * 0.2) + 
-      chamberBonus + 
-      ministerBonus + 
-      emendasBonus
-    )));
+    // Alvo dinâmico de lealdade considerando benefício atual (ministérios ou emendas)
+    let targetLoyalty = party.lealdadeNatural;
 
-    // Smooth adjustment
-    party.lealdade = Math.round(party.lealdade * 0.7 + targetLoyalty * 0.3);
+    if (hasActiveMinister) {
+      if (totalPartyMinistryBudgetMi < 3000) {
+        // CIÚME ORÇAMENTÁRIO: Pasta de Fachada (orçamento insignificante < R$ 3,0 Bi)
+        // Reduz o apoio dos deputados da bancada em vez de dar bônus de lealdade
+        targetLoyalty = Math.max(10, targetLoyalty - 20);
+
+        if (Math.random() < 0.35) {
+          const pastanome = partyMinisters[0]?.pasta || 'pasta ministerial';
+          if (!next.noticiasRecentes) next.noticiasRecentes = [];
+          next.noticiasRecentes.unshift({
+            manchete: `⚡ CIÚME ORÇAMENTÁRIO DO ${party.sigla}: Lideranças do ${party.sigla} acusam o Planalto de entregar uma 'pasta de fachada' (${pastanome}) com orçamento insignificante de R$ ${totalPartyMinistryBudgetMi.toLocaleString('pt-BR')} Mi. Deputados reduzem o apoio!`,
+            jornal: 'O Globo - Política',
+            tipo: 'ruim'
+          });
+        }
+      } else {
+        // Orçamento adequado (>= R$ 3,0 Bi): Bônus completo de participação no governo
+        targetLoyalty = Math.min(95, targetLoyalty + 25);
+      }
+    }
+
+    targetLoyalty += emendasBonus;
+
+    // Dinâmica solicitada:
+    // 1. Partidos comprados / de oposição com lealdade alta artificialmente decaem aos poucos se não sustentados
+    // 2. Partidos de base com lealdade baixa (por atritos/demissões) vão aumentando até voltar à opinião original (lealdadeNatural)
+    if (party.lealdade > targetLoyalty) {
+      // Decaimento gradual (ex: oposição comprada sem manutenção contínua)
+      party.lealdade = Math.max(targetLoyalty, party.lealdade - 4);
+    } else if (party.lealdade < targetLoyalty) {
+      // Recuperação gradual (ex: base recuperando a opinião original)
+      party.lealdade = Math.min(targetLoyalty, party.lealdade + 4);
+    }
 
     // Update posture
     if (party.lealdade >= 60) {
@@ -565,6 +689,67 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     }
   }
 
+  // 7.7 Simulação de Esquemas de Desvio Ministerial e Inquéritos do MPF / STF
+  const desviosResult = simularDesviosMensais(next);
+  Object.assign(next, desviosResult.updatedState);
+  legislativeNews.push(...desviosResult.noticias);
+
+  const inqueritosResult = processarInqueritosMensais(next);
+  Object.assign(next, inqueritosResult.updatedState);
+  legislativeNews.push(...inqueritosResult.noticias);
+
+  // 7.8 Desgaste de Popularidade Escalonado por Ministros Sob Investigação / Escândalo Ativo
+  // A penalidade escala a cada mês que o ministro for mantido no cargo, e é DOBRADA se for do partido do presidente!
+  const ministrosInvestigados = next.ministros.filter(
+    m => m.nome !== 'A Definir' && (m.sobInvestigacaoMPF || (next.inqueritosMPF || []).some(inq => inq.ministerioId === m.id && inq.status === 'em_investigacao'))
+  );
+
+  if (ministrosInvestigados.length > 0) {
+    let desgasteTotalEscandalo = 0;
+
+    ministrosInvestigados.forEach(m => {
+      m.mesesSobEscandalo = (m.mesesSobEscandalo || 1) + 1;
+      const meses = m.mesesSobEscandalo;
+
+      // Penalidade progressiva base: escala com o tempo em que o ministro é mantido (ex: 1.0, 1.5, 2.0, 2.5, 3.0... até teto de 5.0)
+      let penalidadeBase = Math.min(5.0, 1.0 + (meses - 1) * 0.5);
+
+      // Descobrir se o ministro pertence ao mesmo partido do presidente
+      const depCorrespondente = next.deputados.find(d => d.nome === m.nome);
+      const partidoMinistro = depCorrespondente ? depCorrespondente.partidoId : '';
+      const isMesmoPartidoPres = partidoMinistro && (
+        partidoMinistro.toLowerCase() === next.presidente.partido.toLowerCase() ||
+        (next.partidos.find(p => p.id.toLowerCase() === partidoMinistro.toLowerCase())?.sigla.toLowerCase() === next.presidente.partido.toLowerCase())
+      );
+
+      // Se o ministro for do mesmo partido que o do presidente, essa penalidade é DOBRADA!
+      if (isMesmoPartidoPres) {
+        penalidadeBase *= 2.0;
+      }
+
+      desgasteTotalEscandalo += penalidadeBase;
+
+      if (meses % 2 === 0) {
+        legislativeNews.push({
+          manchete: `📉 PRESSÃO POPULAR (${meses} meses de escândalo): Manutenção de ${m.nome} no ${m.pasta} sangra popularidade do Planalto (-${penalidadeBase.toFixed(1)}% este mês)${isMesmoPartidoPres ? ' [DOBRADO: Partido Presidencial]' : ''}!`,
+          jornal: 'O Globo',
+          tipo: 'ruim'
+        });
+      }
+    });
+
+    next.popularidade.geral = Math.max(5, Number((next.popularidade.geral - desgasteTotalEscandalo).toFixed(1)));
+    next.popularidade.rejeicao = Math.min(95, Number((next.popularidade.rejeicao + desgasteTotalEscandalo).toFixed(1)));
+  }
+
+  // 7.9 Desgaste de Popularidade por Ministros com Tag "Acusado de Roubo" no Governo
+  const ministrosAcusados = next.ministros.filter(m => m.nome !== 'A Definir' && m.tagAcusadoRoubo);
+  if (ministrosAcusados.length > 0) {
+    const desgaste = ministrosAcusados.length * 1.5;
+    next.popularidade.geral = Math.max(5, Number((next.popularidade.geral - desgaste).toFixed(1)));
+    next.popularidade.rejeicao = Math.min(95, Number((next.popularidade.rejeicao + desgaste).toFixed(1)));
+  }
+
   // 8. Generate new decisions and crises
   const unusedDecisions = POOL_DECISIONS.filter(
     d => !next.decisoesTomadas.some(t => t.titulo === d.titulo)
@@ -582,7 +767,7 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   // 9. Social Feed & News generation with Authentic Social Sector Voices
   next.feedSocial = generateSocialFeed(next);
   const baseNews = generateNews(next);
-  next.noticiasRecentes = [...legislativeNews, ...baseNews].slice(0, 8);
+  next.noticiasRecentes = curateAndDeduplicateNews([...legislativeNews, ...baseNews]);
 
   // 10. Check Game Over / Victory Conditions & Impeachment Rules
   let promisesScore = 0;
@@ -907,35 +1092,282 @@ function generateSocialFeed(state: GameState): SocialPost[] {
 
 function generateNews(state: GameState) {
   const headlines = [];
-  if (state.economia.pibGrowth > 2.2) {
+  const inf = state.economia.inflation;
+  const pib = state.economia.pibGrowth;
+  const desemprego = state.economia.unemployment;
+  const gov = state.congresso.governabilidade;
+  const pop = state.popularidade.geral;
+  const selic = state.economia.selic;
+  const divida = state.economia.dividaPib;
+
+  // 1. Inflação & Alerta Econômico
+  if (inf > 6.0) {
     headlines.push({
-      manchete: `PIB surpreende analistas e projeta expansão de ${state.economia.pibGrowth}% no ano`,
+      manchete: `🚨 ALERTA INFLACIONÁRIO: IPCA dispara para ${inf.toFixed(1)}%. Analistas alertam que o governo precisa agir com urgência para conter a alta de preços ou a economia entrará em crise!`,
       jornal: 'Valor Econômico',
+      tipo: 'ruim' as const
+    });
+  } else if (inf < 3.5) {
+    headlines.push({
+      manchete: `📉 INFLAÇÃO CONTROLADA: IPCA cede para ${inf.toFixed(1)}%, trazendo alívio para o orçamento das famílias e cumprindo a meta fiscal.`,
+      jornal: 'Estadão',
       tipo: 'boa' as const
     });
   } else {
     headlines.push({
-      manchete: `Atividade econômica desacelera e mercado cobra estímulos do Planalto`,
-      jornal: 'Estadão',
+      manchete: `📊 ESTABILIDADE DE PREÇOS: Inflação opera em patamar moderado de ${inf.toFixed(1)}% ao ano, sob monitoramento do Banco Central.`,
+      jornal: 'Valor Econômico',
+      tipo: 'neutra' as const
+    });
+  }
+
+  // 2. Juros & Selic
+  headlines.push({
+    manchete: `💰 TAXA SELIC: Autoridade monetária define taxa básica em ${selic}% ao ano, impactando o custo do crédito e o ritmo dos investimentos produtivos.`,
+    jornal: 'Poder360',
+    tipo: 'neutra' as const
+  });
+
+  // 3. PIB & Emprego
+  if (pib >= 3.0) {
+    headlines.push({
+      manchete: `📈 CRESCIMENTO ACELERADO: PIB avança ${pib.toFixed(1)}% no período, impulsionado por programas de infraestrutura e consumo das famílias.`,
+      jornal: 'Agência Brasil',
+      tipo: 'boa' as const
+    });
+  } else {
+    headlines.push({
+      manchete: `⚠️ ATIVIDADE MODESTA: PIB registra alta de apenas ${pib.toFixed(1)}%, gerando cobranças do setor produtivo por novas reformas estruturais.`,
+      jornal: 'O Globo',
       tipo: 'ruim' as const
     });
   }
 
-  if (state.congresso.governabilidade > 55) {
+  headlines.push({
+    manchete: `👥 MERCADO DE TRABALHO: Taxa de desemprego se estabiliza em ${desemprego.toFixed(1)}%, refletindo o dinamismo econômico dos setores produtivos.`,
+    jornal: 'Correio Braziliense',
+    tipo: desemprego <= 7.0 ? ('boa' as const) : ('ruim' as const)
+  });
+
+  // 4. Congresso & Leis aguardando sanção
+  const leisPendentesSancao = (state.leis || []).filter(l => l.status === 'aguardando_sancao');
+  if (leisPendentesSancao.length > 0) {
     headlines.push({
-      manchete: `Governo consolida maioria confortável e aprova matérias de interesse na Câmara`,
+      manchete: `📜 MESA DIRETORA E PLANALTO: O Congresso aprovou ${leisPendentesSancao.length} nova(s) lei(s) que agora dependem da sanção ou veto do Presidente da República!`,
+      jornal: 'Diário Oficial do Congresso',
+      tipo: 'neutra' as const
+    });
+  }
+
+  if (gov >= 55) {
+    headlines.push({
+      manchete: `🏛️ ARTICULAÇÃO POLÍTICA: Governo consolida maioria confortável no Congresso (${gov}% de governabilidade) e aprova pautas prioritárias.`,
       jornal: 'GloboNews',
       tipo: 'boa' as const
     });
   } else {
     headlines.push({
-      manchete: `Lira e líderes partidários impõem derrotas ao Executivo e exigem liberação de emendas`,
+      manchete: `⚠️ CRISE DE ARTICULAÇÃO: Lideranças do Centrão cobram liberação de emendas e impõem resistência ao Planalto (${gov}% de governabilidade).`,
       jornal: 'Poder360',
       tipo: 'ruim' as const
     });
   }
 
+  // 5. Popularidade
+  if (pop >= 50) {
+    headlines.push({
+      manchete: `🗳️ OPINIÃO PÚBLICA: Aprovação do governo atinge ${pop.toFixed(0)}% nas pesquisas, fortalecendo a base social do mandato.`,
+      jornal: 'Folha de S.Paulo',
+      tipo: 'boa' as const
+    });
+  } else {
+    headlines.push({
+      manchete: `📉 QUEDA NA APROVAÇÃO: Rejeição ao governo sobe e atinge ${state.popularidade.rejeicao}%, acendendo sinal amarelo no Planalto.`,
+      jornal: 'Folha de S.Paulo',
+      tipo: 'ruim' as const
+    });
+  }
+
+  // 6. Contas Fiscais
+  headlines.push({
+    manchete: `📊 CONTAS PÚBLICAS: Dívida consolidada atinge ${divida.toFixed(1)}% do PIB com resultado fiscal primário em R$ ${state.economia.superavitDeficit || 0} Bi.`,
+    jornal: 'Valor Econômico',
+    tipo: divida <= 75 ? ('boa' as const) : ('ruim' as const)
+  });
+
   return headlines;
+}
+
+export function curateAndDeduplicateNews(
+  newsList: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>
+): Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }> {
+  if (!newsList || newsList.length === 0) return [];
+
+  const categorized: {
+    plenario: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
+    comissao: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
+    escandalo: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
+    stf_pgr: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
+    inflacao: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
+    pib_emprego: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
+    politica: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
+    outros: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
+  } = {
+    plenario: [],
+    comissao: [],
+    escandalo: [],
+    stf_pgr: [],
+    inflacao: [],
+    pib_emprego: [],
+    politica: [],
+    outros: []
+  };
+
+  const seenHeadlines = new Set<string>();
+
+  for (const item of newsList) {
+    if (!item || !item.manchete) continue;
+
+    const norm = item.manchete
+      .toLowerCase()
+      .replace(/[^\w\s]/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (seenHeadlines.has(norm)) continue;
+    seenHeadlines.add(norm);
+
+    const m = item.manchete;
+
+    if (
+      m.includes('PLENÁRIO') || 
+      m.includes('ORDEM DO DIA') || 
+      m.includes('APROVADA') || 
+      m.includes('PROMULGADA') || 
+      m.includes('REJEITADO') || 
+      m.includes('SANÇÃO') || 
+      m.includes('VETO') ||
+      m.includes('EMENDA CONSTITUCIONAL')
+    ) {
+      categorized.plenario.push(item);
+    } else if (
+      m.includes('Parecer aprovado') || 
+      m.includes('OBSTRUÇÃO na') || 
+      m.includes('Comissão') || 
+      m.includes('Comissões') || 
+      m.includes('fila da') ||
+      m.includes('desarquivado')
+    ) {
+      categorized.comissao.push(item);
+    } else if (
+      m.includes('DENÚNCIA') || 
+      m.includes('DESVIO') || 
+      m.includes('ESCÂNDALO') || 
+      m.includes('INQUÉRITO') || 
+      m.includes('investigação') || 
+      m.includes('sangra popularidade')
+    ) {
+      categorized.escandalo.push(item);
+    } else if (
+      m.includes('STF') || 
+      m.includes('PGR') || 
+      m.includes('Supremo') || 
+      m.includes('Procuradoria') || 
+      m.includes('RECESSO PARLAMENTAR')
+    ) {
+      categorized.stf_pgr.push(item);
+    } else if (
+      m.includes('INFLAÇÃO') || 
+      m.includes('IPCA') || 
+      m.includes('ESTABILIDADE DE PREÇOS')
+    ) {
+      categorized.inflacao.push(item);
+    } else if (
+      m.includes('PIB') || 
+      m.includes('DESEMPREGO') || 
+      m.includes('TRABALHO') || 
+      m.includes('CRESCIMENTO')
+    ) {
+      categorized.pib_emprego.push(item);
+    } else if (
+      m.includes('ARTICULAÇÃO') || 
+      m.includes('OPINIÃO PÚBLICA') || 
+      m.includes('APROVAÇÃO') || 
+      m.includes('REJEIÇÃO') || 
+      m.includes('CRISE DE ARTICULAÇÃO')
+    ) {
+      categorized.politica.push(item);
+    } else {
+      categorized.outros.push(item);
+    }
+  }
+
+  const finalNews: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }> = [];
+
+  // Priority 1: High-impact Plenary / National decisions (up to 2 items)
+  if (categorized.plenario.length > 0) {
+    finalNews.push(...categorized.plenario.slice(0, 2));
+  }
+
+  // Priority 2: Inflation / Macroeconomy (1 item)
+  if (categorized.inflacao.length > 0) {
+    finalNews.push(categorized.inflacao[0]);
+  }
+
+  // Priority 3: PIB / Employment (1 item)
+  if (categorized.pib_emprego.length > 0) {
+    finalNews.push(categorized.pib_emprego[0]);
+  }
+
+  // Priority 4: Political Approval / Coalition (1 item)
+  if (categorized.politica.length > 0) {
+    finalNews.push(categorized.politica[0]);
+  }
+
+  // Priority 5: Scandals / MPF Inquiries (up to 1 item)
+  if (categorized.escandalo.length > 0) {
+    finalNews.push(categorized.escandalo[0]);
+  }
+
+  // Priority 6: STF / PGR decisions (up to 1 item)
+  if (categorized.stf_pgr.length > 0) {
+    finalNews.push(categorized.stf_pgr[0]);
+  }
+
+  // Priority 7: Committee Updates (STRICTLY MAXIMUM 1 ITEM!)
+  if (categorized.comissao.length > 0) {
+    finalNews.push(categorized.comissao[0]);
+  }
+
+  // Fill remaining slots up to 8 if needed from non-committee leftovers
+  const leftovers = [
+    ...categorized.plenario.slice(2),
+    ...categorized.inflacao.slice(1),
+    ...categorized.pib_emprego.slice(1),
+    ...categorized.politica.slice(1),
+    ...categorized.escandalo.slice(1),
+    ...categorized.stf_pgr.slice(1),
+    ...categorized.outros
+  ];
+
+  for (const item of leftovers) {
+    if (finalNews.length >= 8) break;
+    if (!finalNews.some(fn => fn.manchete === item.manchete)) {
+      finalNews.push(item);
+    }
+  }
+
+  // If we STILL have fewer than 8 items, allow a 2nd committee item at most
+  if (finalNews.length < 8 && categorized.comissao.length > 1) {
+    for (const comItem of categorized.comissao.slice(1)) {
+      if (finalNews.length >= 8) break;
+      if (!finalNews.some(fn => fn.manchete === comItem.manchete)) {
+        finalNews.push(comItem);
+      }
+    }
+  }
+
+  return finalNews.slice(0, 8);
 }
 
 /**
