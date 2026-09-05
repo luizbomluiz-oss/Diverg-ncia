@@ -2,13 +2,14 @@ import { GameState, SocialPost, MonthlyDecision, PoliticalParty, LawProject } fr
 import { POOL_DECISIONS } from '../data/events';
 import { INITIAL_PARTIES } from '../data/parties';
 import { calculateLawVoteEstimate, calculateVetoOverrideEstimate, advanceLegislativeMonth } from './legislative';
-import { processMonthlySTFJudgements, checkSTFRetirements } from './stfLogic';
+import { processMonthlySTFJudgements, checkSTFRetirements, checkAndTriggerPartyJudicialization } from './stfLogic';
 import { consumePresidentialAction, rollActions } from './actionLogic';
 import { simulateMonthlyEconomySegments } from './economySimulation';
 import { initAnnualBudgetPlan } from './annualBudgetLogic';
 import { MINISTER_PROJECTS } from '../data/ministers';
 import { getMinisterEffect } from './ministerEffects';
 import { simularDesviosMensais, processarInqueritosMensais, redefinirLiderancasPartidariasAnual } from './desvioCorrupcaoLogic';
+import { evaluatePromise } from './promisesLogic';
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -151,48 +152,148 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   if (next.promessas && next.promessas.length > 0) {
     next.promessas.forEach((p: any) => {
       if (p.id === 'pib') {
-        // "Milagre Econômico": +0.05% monthly GDP growth, but -1.0 wealth class support monthly due to high expectations
-        next.economia.pibGrowth = Number((next.economia.pibGrowth + 0.05).toFixed(2));
-        next.popularidade.classes.classe_ab = Math.max(5, next.popularidade.classes.classe_ab - 1.0);
+        // "Milagre Econômico": +0.06% monthly GDP growth, but -0.5 class A/B support monthly due to high expectations
+        next.economia.pibGrowth = Number((next.economia.pibGrowth + 0.06).toFixed(2));
+        next.popularidade.classes.classe_ab = Math.max(5, next.popularidade.classes.classe_ab - 0.5);
       }
       else if (p.id === 'desemprego') {
-        // "Pleno Emprego": -0.05% monthly unemployment, but +0.04% monthly inflation (tight labor market)
-        next.economia.unemployment = Math.max(2.0, Number((next.economia.unemployment - 0.05).toFixed(2)));
-        next.economia.inflation = Math.min(18.0, Number((next.economia.inflation + 0.04).toFixed(2)));
+        // "Pleno Emprego": -0.06% monthly unemployment, but +0.03% monthly inflation
+        next.economia.unemployment = Math.max(2.0, Number((next.economia.unemployment - 0.06).toFixed(2)));
+        next.economia.inflation = Math.min(18.0, Number((next.economia.inflation + 0.03).toFixed(2)));
       }
       else if (p.id === 'inflacao') {
-        // "Controle de Preços": -0.06% monthly inflation pressure, but -1.2 relationship with congress (reining in spending / pork barrel)
+        // "Controle de Preços": -0.06% monthly inflation pressure, but -1.0 congressional loyalty
         next.economia.inflation = Math.max(1.0, Number((next.economia.inflation - 0.06).toFixed(2)));
-        next.partidos.forEach((party: any) => {
-          party.lealdade = Math.max(5, party.lealdade - 1.2);
+        (next.partidos || []).forEach((party: any) => {
+          party.lealdade = Math.max(5, party.lealdade - 1.0);
         });
       }
       else if (p.id === 'superavit') {
-        // "Responsabilidade Fiscal": +1.5 Mercado satisfaction, but -1.0 popularity among Classes D and E (austerity Cuts pressure)
-        next.popularidade.grupos.mercado = Math.min(100, next.popularidade.grupos.mercado + 1.5);
+        // "Responsabilidade Fiscal": +1.2 Mercado satisfaction, but -1.0 class D/E support
+        next.popularidade.grupos.mercado = Math.min(100, next.popularidade.grupos.mercado + 1.2);
         next.popularidade.classes.classe_de = Math.max(5, next.popularidade.classes.classe_de - 1.0);
       }
+      else if (p.id === 'dolar') {
+        // "Estabilidade Cambial": gradual cooling of USD, +0.5 business, -0.5 agro
+        next.economia.dolar = Math.max(3.8, Number((next.economia.dolar - 0.02).toFixed(2)));
+        next.popularidade.grupos.empresarios = Math.min(100, next.popularidade.grupos.empresarios + 0.5);
+        next.popularidade.grupos.agro = Math.max(5, next.popularidade.grupos.agro - 0.5);
+      }
       else if (p.id === 'popularidade') {
-        // "Presidente do Povo": +1.0 popularity among Classes C/D/E, but -1.5 congressional loyalty (due to direct appeal, bypassing congress)
+        // "Presidente do Povo": +0.5 class C, +0.8 class D/E, but -1.2 congressional loyalty
         next.popularidade.classes.classe_c = Math.min(100, next.popularidade.classes.classe_c + 0.5);
-        next.popularidade.classes.classe_de = Math.min(100, next.popularidade.classes.classe_de + 1.0);
-        next.partidos.forEach((party: any) => {
-          party.lealdade = Math.max(5, party.lealdade - 1.5);
+        next.popularidade.classes.classe_de = Math.min(100, next.popularidade.classes.classe_de + 0.8);
+        (next.partidos || []).forEach((party: any) => {
+          party.lealdade = Math.max(5, party.lealdade - 1.2);
         });
       }
       else if (p.id === 'orcamento_livre') {
-        // "Foco no Social": +1.5 class D/E support, but -1.0 Mercado and -1.0 Class A/B support (high social budget tension)
-        next.popularidade.classes.classe_de = Math.min(100, next.popularidade.classes.classe_de + 1.5);
-        next.popularidade.grupos.mercado = Math.max(5, next.popularidade.grupos.mercado - 1.0);
-        next.popularidade.classes.classe_ab = Math.max(5, next.popularidade.classes.classe_ab - 1.0);
+        // "Foco no Social": +1.2 class D/E support, but -0.8 Mercado
+        next.popularidade.classes.classe_de = Math.min(100, next.popularidade.classes.classe_de + 1.2);
+        next.popularidade.grupos.mercado = Math.max(5, next.popularidade.grupos.mercado - 0.8);
+      }
+      else if (p.id === 'salario_minimo') {
+        // "Aumento Real do Salário Mínimo": +1.0 blue-collar, +0.8 class D/E, +0.03% inflation
+        next.popularidade.grupos.operarios = Math.min(100, next.popularidade.grupos.operarios + 1.0);
+        next.popularidade.classes.classe_de = Math.min(100, next.popularidade.classes.classe_de + 0.8);
+        next.economia.inflation = Math.min(18.0, Number((next.economia.inflation + 0.03).toFixed(2)));
+      }
+      else if (p.id === 'educacao') {
+        // "Pacto pela Educação": +1.5 professors support, +0.4 class C/DE
+        next.popularidade.grupos.professores = Math.min(100, next.popularidade.grupos.professores + 1.5);
+        next.popularidade.classes.classe_c = Math.min(100, next.popularidade.classes.classe_c + 0.4);
+      }
+      else if (p.id === 'saude') {
+        // "Saúde Universal": +0.8 class C, +0.6 healthcare workers, slight budgetary allocation
+        next.popularidade.classes.classe_c = Math.min(100, next.popularidade.classes.classe_c + 0.8);
+        next.popularidade.grupos.servidores = Math.min(100, next.popularidade.grupos.servidores + 0.6);
+        if (next.economia.orcamentoLivre > 5) {
+          next.economia.orcamentoLivre = Number((next.economia.orcamentoLivre - 0.2).toFixed(1));
+        }
       }
       else if (p.id === 'governabilidade') {
-        // "Paz Institucional": +1.5 relationship with congress, but -1.2 general popularity (accused of coddling the Centrão)
-        next.partidos.forEach((party: any) => {
+        // "Paz Institucional": +1.5 relationship with congress, -0.8 class C
+        (next.partidos || []).forEach((party: any) => {
           party.lealdade = Math.min(100, party.lealdade + 1.5);
         });
-        next.popularidade.classes.classe_c = Math.max(5, next.popularidade.classes.classe_c - 1.2);
-        next.popularidade.classes.classe_de = Math.max(5, next.popularidade.classes.classe_de - 1.2);
+        next.popularidade.classes.classe_c = Math.max(5, next.popularidade.classes.classe_c - 0.8);
+      }
+      else if (p.id === 'anticorrupcao') {
+        // "Tolerância Zero": +0.8 class A/B, +0.8 lawyers, -1.0 Centrão loyalty
+        next.popularidade.classes.classe_ab = Math.min(100, next.popularidade.classes.classe_ab + 0.8);
+        next.popularidade.grupos.advogados = Math.min(100, next.popularidade.grupos.advogados + 0.8);
+        (next.partidos || []).forEach((party: any) => {
+          if (party.posicaoAtual === 'centrao') {
+            party.lealdade = Math.max(5, party.lealdade - 1.0);
+          }
+        });
+      }
+      else if (p.id === 'stf_harmonia') {
+        // "Harmonia Jurídica": +1.2 STF climate, -0.5 evangelicals
+        if (next.stf) {
+          next.stf.climaHarmonia = Math.min(100, next.stf.climaHarmonia + 1.2);
+        }
+        next.popularidade.grupos.evangelicos = Math.max(5, next.popularidade.grupos.evangelicos - 0.5);
+      }
+      else if (p.id === 'seguranca') {
+        // "Segurança Total": +1.5 military/police, +0.5 class C, -1.0 unions
+        next.popularidade.grupos.militares_seguranca = Math.min(100, next.popularidade.grupos.militares_seguranca + 1.5);
+        next.popularidade.classes.classe_c = Math.min(100, next.popularidade.classes.classe_c + 0.5);
+        next.popularidade.grupos.sindicatos = Math.max(5, next.popularidade.grupos.sindicatos - 1.0);
+      }
+      else if (p.id === 'agro') {
+        // "Potência Agroexportadora": +1.5 agro, +0.1 USD reserves, -0.8 professors
+        next.popularidade.grupos.agro = Math.min(100, next.popularidade.grupos.agro + 1.5);
+        next.economia.reservaInternacional = Number(((next.economia.reservaInternacional || 350) + 0.1).toFixed(1));
+        next.popularidade.grupos.professores = Math.max(5, next.popularidade.grupos.professores - 0.8);
+      }
+      else if (p.id === 'ecologia') {
+        // "Transição Verde": +1.5 professors, +0.1 USD green reserves, -1.0 agro
+        next.popularidade.grupos.professores = Math.min(100, next.popularidade.grupos.professores + 1.5);
+        next.economia.reservaInternacional = Number(((next.economia.reservaInternacional || 350) + 0.1).toFixed(1));
+        next.popularidade.grupos.agro = Math.max(5, next.popularidade.grupos.agro - 1.0);
+      }
+      else if (p.id === 'infraestrutura') {
+        if (!next.indicadoresSociais) next.indicadoresSociais = { idh: 0.765, saudePublica: 58, educacaoIdeb: 60, criminalidade: 64, meioAmbiente: 52, infraestrutura: 48, pobrezaExtrema: 5.6 };
+        next.indicadoresSociais.infraestrutura = Math.min(100, Number((next.indicadoresSociais.infraestrutura + 0.4).toFixed(1)));
+        next.economia.pibGrowth = Number((next.economia.pibGrowth + 0.03).toFixed(2));
+        if (next.economia.orcamentoLivre > 5) {
+          next.economia.orcamentoLivre = Number((next.economia.orcamentoLivre - 0.3).toFixed(1));
+        }
+      }
+      else if (p.id === 'reforma_tributaria') {
+        next.popularidade.grupos.mercado = Math.min(100, next.popularidade.grupos.mercado + 0.5);
+      }
+      else if (p.id === 'habitacao_saneamento') {
+        if (!next.indicadoresSociais) next.indicadoresSociais = { idh: 0.765, saudePublica: 58, educacaoIdeb: 60, criminalidade: 64, meioAmbiente: 52, infraestrutura: 48, pobrezaExtrema: 5.6 };
+        next.indicadoresSociais.pobrezaExtrema = Math.max(1.0, Number((next.indicadoresSociais.pobrezaExtrema - 0.03).toFixed(2)));
+        next.popularidade.classes.classe_de = Math.min(100, next.popularidade.classes.classe_de + 0.8);
+        next.popularidade.grupos.operarios = Math.min(100, next.popularidade.grupos.operarios + 0.5);
+      }
+      else if (p.id === 'ciencia_tecnologia') {
+        if (!next.indicadoresSociais) next.indicadoresSociais = { idh: 0.765, saudePublica: 58, educacaoIdeb: 60, criminalidade: 64, meioAmbiente: 52, infraestrutura: 48, pobrezaExtrema: 5.6 };
+        next.indicadoresSociais.educacaoIdeb = Math.min(100, Number((next.indicadoresSociais.educacaoIdeb + 0.3).toFixed(1)));
+        next.popularidade.grupos.professores = Math.min(100, next.popularidade.grupos.professores + 1.2);
+      }
+      else if (p.id === 'reforma_politica') {
+        next.popularidade.geral = Math.min(100, next.popularidade.geral + 0.8);
+        (next.partidos || []).forEach((party: any) => {
+          if (party.posicaoAtual === 'centrao') {
+            party.lealdade = Math.max(5, party.lealdade - 0.5);
+          }
+        });
+      }
+      else if (p.id === 'defesa_nacional') {
+        next.popularidade.grupos.militares_seguranca = Math.min(100, next.popularidade.grupos.militares_seguranca + 1.8);
+        next.popularidade.grupos.professores = Math.max(5, next.popularidade.grupos.professores - 0.6);
+      }
+      else if (p.id === 'politica_externa_multilateral') {
+        next.economia.reservaInternacional = Number(((next.economia.reservaInternacional || 350) + 0.2).toFixed(1));
+      }
+      else if (p.id === 'povos_indigenas') {
+        if (!next.indicadoresSociais) next.indicadoresSociais = { idh: 0.765, saudePublica: 58, educacaoIdeb: 60, criminalidade: 64, meioAmbiente: 52, infraestrutura: 48, pobrezaExtrema: 5.6 };
+        next.indicadoresSociais.meioAmbiente = Math.min(100, Number((next.indicadoresSociais.meioAmbiente + 0.4).toFixed(1)));
+        next.popularidade.grupos.agro = Math.max(5, next.popularidade.grupos.agro - 1.2);
       }
     });
   }
@@ -564,13 +665,110 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   if (next.investimentoInfra > 20) deltaMilitares += 1;
   next.popularidade.grupos.militares_seguranca = Math.max(5, Math.min(95, Math.round(next.popularidade.grupos.militares_seguranca + deltaMilitares)));
 
+  // 5.1 Traços do Mandato Presidencial: Efeitos Contínuos de Profissão e Ideologia
+  const presProfissao = next.presidente.profissao || 'politico';
+  const presIdeologia = next.presidente.ideologia || 'centro';
+
+  // Efeitos contínuos da profissão presidencial
+  if (presProfissao === 'economista') {
+    if (next.economia.inflation > 4.5) {
+      next.economia.inflation = Math.max(2.5, Number((next.economia.inflation - 0.04).toFixed(2)));
+    }
+    next.economia.confiancaEmpresarial = Math.min(100, next.economia.confiancaEmpresarial + 0.4);
+    next.popularidade.grupos.mercado = Math.min(95, next.popularidade.grupos.mercado + 0.4);
+  } else if (presProfissao === 'empresario') {
+    next.economia.confiancaEmpresarial = Math.min(100, next.economia.confiancaEmpresarial + 0.5);
+    next.popularidade.grupos.empresarios = Math.min(95, next.popularidade.grupos.empresarios + 0.5);
+  } else if (presProfissao === 'trabalhador') {
+    next.popularidade.grupos.operarios = Math.min(95, next.popularidade.grupos.operarios + 0.6);
+    next.popularidade.grupos.sindicatos = Math.min(95, next.popularidade.grupos.sindicatos + 0.6);
+  } else if (presProfissao === 'professor') {
+    next.popularidade.grupos.professores = Math.min(95, next.popularidade.grupos.professores + 0.7);
+    next.popularidade.grupos.servidores = Math.min(95, next.popularidade.grupos.servidores + 0.3);
+  } else if (presProfissao === 'advogado') {
+    if (next.stf.climaHarmonia < 65) next.stf.climaHarmonia = Math.min(100, next.stf.climaHarmonia + 0.6);
+    next.popularidade.grupos.advogados = Math.min(95, next.popularidade.grupos.advogados + 0.5);
+  } else if (presProfissao === 'militar') {
+    next.popularidade.grupos.militares_seguranca = Math.min(95, next.popularidade.grupos.militares_seguranca + 0.7);
+  } else if (presProfissao === 'delegado_policial') {
+    next.popularidade.grupos.militares_seguranca = Math.min(95, next.popularidade.grupos.militares_seguranca + 0.7);
+    if (next.congresso.climaCPI > 50) next.congresso.climaCPI = Math.max(0, next.congresso.climaCPI - 0.6);
+  } else if (presProfissao === 'juiz_magistrado') {
+    if (next.stf.climaHarmonia < 75) next.stf.climaHarmonia = Math.min(100, next.stf.climaHarmonia + 0.8);
+    if (next.congresso.climaCPI > 40) next.congresso.climaCPI = Math.max(0, next.congresso.climaCPI - 0.8);
+    next.popularidade.grupos.advogados = Math.min(95, next.popularidade.grupos.advogados + 0.4);
+  } else if (presProfissao === 'produtor_rural') {
+    next.popularidade.grupos.agro = Math.min(95, next.popularidade.grupos.agro + 0.8);
+    next.economia.reservaInternacional = Number(((next.economia.reservaInternacional || 350) + 0.1).toFixed(1));
+  } else if (presProfissao === 'medico') {
+    next.popularidade.classes.classe_de = Math.min(95, next.popularidade.classes.classe_de + 0.4);
+    next.popularidade.grupos.servidores = Math.min(95, next.popularidade.grupos.servidores + 0.4);
+  } else if (presProfissao === 'religioso') {
+    next.popularidade.grupos.evangelicos = Math.min(95, next.popularidade.grupos.evangelicos + 0.8);
+  } else if (presProfissao === 'comunicador') {
+    next.popularidade.classes.classe_c = Math.min(95, next.popularidade.classes.classe_c + 0.4);
+  } else if (presProfissao === 'diplomata') {
+    if (next.stf.climaHarmonia < 70) next.stf.climaHarmonia = Math.min(100, next.stf.climaHarmonia + 0.4);
+    next.economia.confiancaEmpresarial = Math.min(100, next.economia.confiancaEmpresarial + 0.3);
+  } else if (presProfissao === 'engenheiro') {
+    next.economia.pibGrowth = Number((next.economia.pibGrowth + 0.02).toFixed(2));
+    next.popularidade.grupos.empresarios = Math.min(95, next.popularidade.grupos.empresarios + 0.3);
+  } else if (presProfissao === 'politico') {
+    next.congresso.relacaoPresidenteCamara = Math.min(100, next.congresso.relacaoPresidenteCamara + 0.3);
+    next.congresso.relacaoPresidenteSenado = Math.min(100, next.congresso.relacaoPresidenteSenado + 0.3);
+  }
+
+  // Efeitos contínuos da orientação política presidencial
+  if (presIdeologia === 'extrema_esquerda') {
+    next.popularidade.grupos.sindicatos = Math.min(95, next.popularidade.grupos.sindicatos + 0.5);
+    next.popularidade.grupos.operarios = Math.min(95, next.popularidade.grupos.operarios + 0.4);
+    if (next.economia.superavitDeficit < -20) {
+      next.popularidade.grupos.mercado = Math.max(5, next.popularidade.grupos.mercado - 0.5);
+    }
+  } else if (presIdeologia === 'esquerda') {
+    next.popularidade.classes.classe_de = Math.min(95, next.popularidade.classes.classe_de + 0.3);
+    next.popularidade.grupos.sindicatos = Math.min(95, next.popularidade.grupos.sindicatos + 0.3);
+  } else if (presIdeologia === 'social_democrata') {
+    next.popularidade.classes.classe_c = Math.min(95, next.popularidade.classes.classe_c + 0.2);
+  } else if (presIdeologia === 'centro') {
+    (next.partidos || []).forEach(p => {
+      if (p.posicaoAtual === 'centrao') {
+        p.lealdade = Math.min(100, p.lealdade + 0.2);
+      }
+    });
+  } else if (presIdeologia === 'liberal') {
+    next.popularidade.grupos.mercado = Math.min(95, next.popularidade.grupos.mercado + 0.5);
+    next.popularidade.grupos.empresarios = Math.min(95, next.popularidade.grupos.empresarios + 0.4);
+  } else if (presIdeologia === 'conservador') {
+    next.popularidade.grupos.evangelicos = Math.min(95, next.popularidade.grupos.evangelicos + 0.5);
+    next.popularidade.grupos.agro = Math.min(95, next.popularidade.grupos.agro + 0.4);
+  } else if (presIdeologia === 'extrema_direita') {
+    next.popularidade.grupos.militares_seguranca = Math.min(95, next.popularidade.grupos.militares_seguranca + 0.6);
+    next.popularidade.grupos.evangelicos = Math.min(95, next.popularidade.grupos.evangelicos + 0.5);
+    if (next.stf.climaHarmonia > 40) {
+      next.stf.climaHarmonia = Math.max(20, next.stf.climaHarmonia - 0.3);
+    }
+  } else if (presIdeologia === 'ecologista') {
+    next.popularidade.grupos.professores = Math.min(95, next.popularidade.grupos.professores + 0.5);
+    next.economia.reservaInternacional = Number(((next.economia.reservaInternacional || 350) + 0.05).toFixed(1));
+  } else if (presIdeologia === 'libertario') {
+    next.popularidade.grupos.mercado = Math.min(95, next.popularidade.grupos.mercado + 0.6);
+    next.economia.confiancaEmpresarial = Math.min(100, next.economia.confiancaEmpresarial + 0.3);
+  }
+
   // 6. Overall Popularity as Demographic Weighted Average
   // Brazil demographics roughly: 10% A/B (Rico), 40% C (Classe Média), 50% D/E (Pobre)
-  const weightedPop = Math.round(
+  let weightedPop = Math.round(
     (next.popularidade.classes.classe_ab * 0.10) +
     (next.popularidade.classes.classe_c * 0.40) +
     (next.popularidade.classes.classe_de * 0.50)
   );
+
+  // Amortecedor de carisma popular para comunicador
+  if (presProfissao === 'comunicador' && weightedPop < prevState.popularidade.geral) {
+    weightedPop = Math.round(prevState.popularidade.geral - ((prevState.popularidade.geral - weightedPop) * 0.75));
+  }
+
   next.popularidade.geral = Math.max(5, Math.min(95, weightedPop));
   next.popularidade.rejeicao = Math.max(5, Math.min(95, 100 - next.popularidade.geral - 8));
 
@@ -617,6 +815,22 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
               jornal: 'Diário Oficial do Congresso',
               tipo: 'boa'
             });
+
+            // Avalia se oposição ou base aciona o STF contra a Emenda Constitucional
+            const judCheck = checkAndTriggerPartyJudicialization(next, law, 'promulgacao_pec');
+            if (judCheck.judicialized) {
+              const judLaw = judCheck.state.leis.find(l => l.id === law.id);
+              if (judLaw) {
+                law.status = judLaw.status;
+                law.judicializada = judLaw.judicializada;
+                law.d20Rolado = judLaw.d20Rolado;
+                law.mesesRestantesSTF = judLaw.mesesRestantesSTF;
+                law.tipoJudicializacao = judLaw.tipoJudicializacao;
+                law.liminarConcedida = judLaw.liminarConcedida;
+                law.autorJudicializacao = judLaw.autorJudicializacao;
+                law.comissaoAtual = judLaw.comissaoAtual;
+              }
+            }
           }
         } else {
           law.status = 'aguardando_sancao';
@@ -650,6 +864,24 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   const stfAdvancement = processMonthlySTFJudgements(next);
   next.leis = stfAdvancement.updatedLaws;
   legislativeNews.push(...stfAdvancement.newsItems);
+
+  // Reverte efeitos de leis que foram anuladas/declaradas inconstitucionais pelo STF
+  stfAdvancement.annulledLaws?.forEach(annulled => {
+    applyLawEffects(next, annulled, -1.0);
+    if (annulled.autorJudicializacao?.lado === 'oposicao') {
+      next.popularidade.geral = Math.max(5, next.popularidade.geral - 3);
+      next.congresso.governabilidade = Math.max(5, (next.congresso.governabilidade || 50) - 3);
+    } else if (annulled.autorJudicializacao?.lado === 'base') {
+      next.popularidade.geral = Math.min(95, next.popularidade.geral + 3);
+      next.congresso.governabilidade = Math.min(100, (next.congresso.governabilidade || 50) + 3);
+    }
+  });
+
+  stfAdvancement.validatedLaws?.forEach(validated => {
+    if (validated.autorJudicializacao?.lado === 'oposicao') {
+      next.popularidade.geral = Math.min(95, next.popularidade.geral + 2);
+    }
+  });
 
   // 7.5 Process STF Ageing and Compulsory Retirements (Art. 40, § 1º, II CRFB/88)
   const isYearTurn = next.ano > oldAno;
@@ -776,16 +1008,9 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
 
   if (next.mes >= 48 && next.promessas) {
     next.promessas.forEach(p => {
-      let progress = 0;
-      if (p.tipo === 'pib') progress = next.economia.pibGrowth / p.alvo;
-      else if (p.tipo === 'desemprego') progress = (20 - next.economia.unemployment) / (20 - p.alvo);
-      else if (p.tipo === 'inflacao') progress = (15 - next.economia.inflation) / (15 - p.alvo);
-      else if (p.tipo === 'superavit') progress = next.economia.superavitDeficit / p.alvo;
-      else if (p.tipo === 'popularidade') progress = next.popularidade.geral / p.alvo;
-      else if (p.tipo === 'orcamento_livre') progress = next.economia.orcamentoLivre / p.alvo;
-      else if (p.tipo === 'governabilidade') progress = next.congresso.governabilidade / p.alvo;
+      const evaluation = evaluatePromise(p, next);
 
-      if (progress >= 1) {
+      if (evaluation.isMet) {
         fulfilledCount++;
         promisesScore += 300;
         p.cumprida = true;
@@ -1475,6 +1700,12 @@ export function sancionarLei(prevState: GameState, lawId: string): GameState {
     tipo: 'boa'
   });
 
+  // Verifica se partidos da oposição (ou racha na base) judicializam a lei contra seus princípios
+  const judCheck = checkAndTriggerPartyJudicialization(next, law, 'sancao');
+  if (judCheck.judicialized) {
+    return judCheck.state;
+  }
+
   return next;
 }
 
@@ -1596,6 +1827,21 @@ export function deliberarVetoPresidencialNoCongresso(
       jornal: 'Congresso em Foco',
       tipo: 'ruim'
     });
+
+    // Partidos da Base Aliada leais ao Presidente acionam o STF contra a derrubada de veto
+    const judCheck = checkAndTriggerPartyJudicialization(next, law, 'derrubada_veto');
+    if (judCheck.judicialized) {
+      mensagem += ` Em reação, a bancada aliada (${judCheck.partySigla}) protocolou uma ADI no Supremo Tribunal Federal para tentar reverter a promulgação forçada!`;
+      return {
+        state: judCheck.state,
+        vetoDerrubado: true,
+        votosDerrubada: estimate.votosDerrubada,
+        votosManutencao: estimate.votosManutencao,
+        votosAbsten: estimate.votosAbsten,
+        quorumNecessario,
+        mensagem
+      };
+    }
   } else {
     // Veto foi mantido! O veto prevalece e a lei é arquivada definitivamente
     law.status = 'arquivada';
@@ -1651,6 +1897,11 @@ export function vetarParcialmenteLei(prevState: GameState, lawId: string, motivo
     jornal: 'Folha de S.Paulo',
     tipo: 'boa'
   });
+
+  const judCheck = checkAndTriggerPartyJudicialization(next, law, 'sancao');
+  if (judCheck.judicialized) {
+    return judCheck.state;
+  }
 
   return next;
 }
@@ -1716,6 +1967,21 @@ export function votarLeiPlenario(prevState: GameState, lawId: string): {
           jornal: 'Agência Senado',
           tipo: 'boa'
         });
+
+        const judCheck = checkAndTriggerPartyJudicialization(next, law, 'promulgacao_pec');
+        if (judCheck.judicialized) {
+          mensagem += ` A oposição inconformada (${judCheck.partySigla}) ajuizou uma ADI perante o STF para tentar anular a Emenda Constitucional!`;
+          return {
+            state: judCheck.state,
+            aprovada,
+            totalSim: estimate.totalSim,
+            totalNao: estimate.totalNao,
+            totalAbsten: estimate.totalAbsten,
+            quorumNecessario,
+            isPEC,
+            mensagem
+          };
+        }
       }
     } else {
       law.status = 'aguardando_sancao';

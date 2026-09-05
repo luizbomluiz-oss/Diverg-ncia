@@ -1,10 +1,322 @@
-import { GameState, LawProject, STFJustice, Jurist, STFNominationProcess } from '../types';
+import { GameState, LawProject, STFJustice, Jurist, STFNominationProcess, PoliticalParty } from '../types';
 import { consumePresidentialAction } from './actionLogic';
 import { generateSabatinaQuestionsForJurist } from '../data/sabatinaPerguntas';
 import { JURISTAS_DATABASE } from '../data/juristasDatabase';
 
 export function rollD20(): number {
   return Math.floor(Math.random() * 20) + 1;
+}
+
+export interface PrincipleConflictResult {
+  conflicts: boolean;
+  conflictScore: number;
+  motivo: string;
+  tipoAcao: 'ADI' | 'ADPF';
+}
+
+/**
+ * Avalia se um projeto de lei vai frontalmente contra os princípios ideológicos ou bases de um partido político.
+ */
+export function evaluatePartyPrincipleConflict(
+  party: PoliticalParty,
+  law: LawProject,
+  isVetoOverride: boolean = false
+): PrincipleConflictResult {
+  // Se for derrubada de veto pelo Congresso, partidos fiéis à Presidência veem usurpação de competência privativa
+  if (isVetoOverride) {
+    const fiscalRisk = Math.abs(law.impactoFiscal || 0);
+    return {
+      conflicts: true,
+      conflictScore: 45 + fiscalRisk * 1.5,
+      motivo: 'Vício formal de iniciativa privativa do Presidente da República (Art. 61, §1º da CF) e risco ao equilíbrio fiscal da União decorrente da derrubada de veto.',
+      tipoAcao: 'ADI'
+    };
+  }
+
+  let conflictScore = 0;
+  const reasons: string[] = [];
+
+  const isLeft = party.espectro === 'esquerda' || party.espectro === 'extrema_esquerda' || party.espectro === 'centro_esquerda';
+  const isRight = party.espectro === 'direita' || party.espectro === 'extrema_direita' || party.espectro === 'centro_direita' || (party.espectro as string) === 'liberal';
+  const isCenter = party.espectro === 'centro' || party.posicaoAtual === 'centrao';
+
+  if (isLeft) {
+    // Esquerda: atritos com cortes sociais, perdas a sindicatos/servidores, degradação ambiental e privatizações
+    if (law.impactoClasses?.classe_de && law.impactoClasses.classe_de < 0) {
+      conflictScore += Math.abs(law.impactoClasses.classe_de) * 2.5;
+      reasons.push('Afronta aos direitos sociais pétreos e vulnerabilização da população de baixa renda (Art. 6º da CF)');
+    }
+    if (law.impactoGrupos?.sindicatos && law.impactoGrupos.sindicatos < -2) {
+      conflictScore += Math.abs(law.impactoGrupos.sindicatos) * 2.5;
+      reasons.push('Desmonte de garantias trabalhistas e da autonomia da representação sindical (Art. 8º da CF)');
+    }
+    if (law.impactoGrupos?.servidores && law.impactoGrupos.servidores < -3) {
+      conflictScore += Math.abs(law.impactoGrupos.servidores) * 2.0;
+      reasons.push('Ataque a direitos e prerrogativas do funcionalismo público');
+    }
+    if (law.impactoGrupos?.operarios && law.impactoGrupos.operarios < -3) {
+      conflictScore += Math.abs(law.impactoGrupos.operarios) * 2.0;
+      reasons.push('Precarização das relações de trabalho e redução do poder de compra operário');
+    }
+    if (law.impactoMeioAmbiente && law.impactoMeioAmbiente < -2) {
+      conflictScore += Math.abs(law.impactoMeioAmbiente) * 2.8;
+      reasons.push('Retrocesso socioambiental e descumprimento do dever estatal de preservação ecológica (Art. 225 da CF)');
+    }
+    if ((law.impactoEducacao && law.impactoEducacao < -4) || (law.impactoSaude && law.impactoSaude < -4)) {
+      conflictScore += 24;
+      reasons.push('Afronta aos pisos constitucionais vinculados da saúde e da educação');
+    }
+    if (law.impactoIDH && law.impactoIDH < 0) {
+      conflictScore += 18;
+      reasons.push('Aprofundamento das desigualdades sociais e ofensa à dignidade da pessoa humana');
+    }
+  } else if (isRight) {
+    // Direita: atritos com aumento de impostos, rombo orçamentário, intervenção no agro, desarmamento ou pautas progressistas
+    if ((law.impactoMercado && law.impactoMercado < -3) || (law.impactoClasses?.classe_ab && law.impactoClasses.classe_ab < -4)) {
+      conflictScore += 25;
+      reasons.push('Confisco tributário, aumento abusivo de tributos e violação da livre iniciativa (Arts. 150 e 170 da CF)');
+    }
+    if (law.impactoFiscal && law.impactoFiscal < -10) {
+      conflictScore += Math.abs(law.impactoFiscal) * 1.6;
+      reasons.push('Violação flagrante da responsabilidade fiscal e criação de despesas orçamentárias desmedidas');
+    }
+    if (law.impactoAgro && law.impactoAgro < -3) {
+      conflictScore += 30;
+      reasons.push('Insegurança jurídica no campo e afronta às garantias constitucionais da propriedade privada (Art. 5º, XXII da CF)');
+    }
+    if (law.impactoEvangelicos && law.impactoEvangelicos < -4) {
+      conflictScore += 25;
+      reasons.push('Violação da liberdade religiosa e imposição de pautas morais contrárias aos valores da família');
+    }
+    if (law.impactoGrupos?.militares_seguranca && law.impactoGrupos.militares_seguranca < -4) {
+      conflictScore += 22;
+      reasons.push('Desmonte de garantias das forças de segurança pública e enfraquecimento da ordem penal');
+    }
+    if (law.impactoGrupos?.empresarios && law.impactoGrupos.empresarios < -4) {
+      conflictScore += 20;
+      reasons.push('Excessiva burocracia e intervenção estatal indevida na atividade econômica');
+    }
+  } else if (isCenter) {
+    // Centro / Centrão
+    if (law.impactoFiscal && law.impactoFiscal < -18) {
+      conflictScore += 28;
+      reasons.push('Risco fiscal sistêmico e irresponsabilidade com as contas públicas da União');
+    }
+    if (law.impactoClasses?.classe_c && law.impactoClasses.classe_c < -6) {
+      conflictScore += 20;
+      reasons.push('Sobrecarga desproporcional à classe média brasileira');
+    }
+  }
+
+  // Verifica lesão direta a bases corporativas e setoriais nas quais o partido possui afinidade (>= 65%)
+  if (party.alinhamentoSetores && law.impactoGrupos) {
+    Object.entries(law.impactoGrupos).forEach(([grp, val]) => {
+      const g = grp as keyof typeof party.alinhamentoSetores;
+      if (party.alinhamentoSetores[g] && party.alinhamentoSetores[g] >= 65 && typeof val === 'number' && val <= -3) {
+        conflictScore += Math.abs(val) * 2 + 15;
+        const grpFormat = grp.replace('_', ' ');
+        if (!reasons.some(r => r.toLowerCase().includes(grpFormat))) {
+          reasons.push(`Lesão injustificada aos interesses e prerrogativas do segmento de ${grpFormat}`);
+        }
+      }
+    });
+  }
+
+  const conflicts = conflictScore >= 16;
+  const motivo = reasons[0] || 'Inconstitucionalidade material e ofensa aos princípios republicanos da Carta de 1988.';
+  const tipoAcao = (law.tipo === 'PEC' || conflictScore > 35) ? 'ADI' : 'ADPF';
+
+  return {
+    conflicts,
+    conflictScore,
+    motivo,
+    tipoAcao
+  };
+}
+
+/**
+ * Avalia se partidos de oposição ou partidos da base acionam o STF para tentar reverter uma lei
+ * a depender do relacionamento (lealdade) com o Presidente da República e dos princípios do partido.
+ */
+export function checkAndTriggerPartyJudicialization(
+  state: GameState,
+  law: LawProject,
+  context: 'sancao' | 'promulgacao_pec' | 'derrubada_veto'
+): { state: GameState; judicialized: boolean; partySigla?: string; message?: string } {
+  if (law.judicializada || law.status === 'judicializada_stf' || law.status === 'arquivada') {
+    return { state, judicialized: false };
+  }
+
+  const next = JSON.parse(JSON.stringify(state)) as GameState;
+  const targetLaw = (next.leis || []).find(l => l.id === law.id);
+  if (!targetLaw) return { state, judicialized: false };
+
+  const parties = next.partidos || [];
+  let candidateParty: PoliticalParty | null = null;
+  let candidateConflict: PrincipleConflictResult | null = null;
+  let candidateSide: 'oposicao' | 'base' = 'oposicao';
+
+  // CENÁRIO 1: Derrubada de Veto Presidencial pelo Congresso
+  // Partidos da BASE leais ao Presidente acionam o STF para salvar a autoridade do Planalto
+  if (context === 'derrubada_veto' || targetLaw.vetoDerrubado) {
+    const baseParties = parties.filter(p => p.posicaoAtual === 'base');
+    baseParties.sort((a, b) => b.lealdade - a.lealdade);
+
+    for (const p of baseParties) {
+      // Chance proporcional à lealdade partidária (sem valores inflados fixos de 70%-90%)
+      const chance = Math.max(0.10, Math.min(0.55, (p.lealdade * 0.60) / 100));
+
+      if (Math.random() < chance) {
+        candidateParty = p;
+        candidateSide = 'base';
+        candidateConflict = {
+          conflicts: true,
+          conflictScore: 40 + Math.round(p.lealdade * 0.3),
+          motivo: 'Vício formal de iniciativa privativa do Presidente da República (Art. 61, §1º da CF) e violação da responsabilidade fiscal decorrente da derrubada de veto.',
+          tipoAcao: 'ADI'
+        };
+        break;
+      }
+    }
+  }
+
+  // CENÁRIO 2: Lei sancionada ou promulgada (PEC)
+  if (!candidateParty) {
+    // 2A: Partidos de OPOSIÇÃO verificam se a lei aprovada vai contra seus princípios
+    const oposicaoParties = parties.filter(p => p.posicaoAtual === 'oposicao');
+    const evaluatedOposicao = oposicaoParties
+      .map(p => ({
+        party: p,
+        eval: evaluatePartyPrincipleConflict(p, targetLaw, false)
+      }))
+      .filter(item => item.eval.conflicts);
+
+    evaluatedOposicao.sort((a, b) => b.eval.conflictScore - a.eval.conflictScore);
+
+    for (const item of evaluatedOposicao) {
+      const p = item.party;
+      // Probabilidade modulada dinamicamente: distância da lealdade + gravidade do conflito ideológico
+      const oppositionScore = 100 - p.lealdade;
+      const conflictWeight = Math.min(50, item.eval.conflictScore);
+      const chance = Math.max(0.08, Math.min(0.58, ((oppositionScore * 0.35) + (conflictWeight * 0.50)) / 100));
+
+      if (Math.random() < chance) {
+        candidateParty = p;
+        candidateSide = 'oposicao';
+        candidateConflict = item.eval;
+        break;
+      }
+    }
+
+    // 2B: Se a oposição não judicializou, avalia RACHA NA BASE (partidos aliados contrariados pela lei sancionada)
+    if (!candidateParty) {
+      const baseParties = parties.filter(p => p.posicaoAtual === 'base');
+      const evaluatedBase = baseParties
+        .map(p => ({
+          party: p,
+          eval: evaluatePartyPrincipleConflict(p, targetLaw, false)
+        }))
+        .filter(item => item.eval.conflicts && item.eval.conflictScore >= 20);
+
+      evaluatedBase.sort((a, b) => b.eval.conflictScore - a.eval.conflictScore);
+
+      for (const item of evaluatedBase) {
+        const p = item.party;
+        // Racha na base ocorre apenas quando a lealdade está criticamente desgastada (< 42%) e a lei fere suas bandeiras
+        if (p.lealdade < 42) {
+          const chance = Math.max(0.05, Math.min(0.35, (((42 - p.lealdade) * 0.55) + (item.eval.conflictScore * 0.35)) / 100));
+          if (Math.random() < chance) {
+            candidateParty = p;
+            candidateSide = 'base';
+            candidateConflict = item.eval;
+            break;
+          }
+        }
+      }
+    }
+
+    // 2C: Centrão / Não-alinhados também podem judicializar se o relacionamento for baixo e a pauta ferir princípios
+    if (!candidateParty) {
+      const centraoParties = parties.filter(p => p.posicaoAtual === 'centrao');
+      const evaluatedCentrao = centraoParties
+        .map(p => ({
+          party: p,
+          eval: evaluatePartyPrincipleConflict(p, targetLaw, false)
+        }))
+        .filter(item => item.eval.conflicts && item.eval.conflictScore >= 25);
+
+      evaluatedCentrao.sort((a, b) => b.eval.conflictScore - a.eval.conflictScore);
+
+      for (const item of evaluatedCentrao) {
+        const p = item.party;
+        if (p.lealdade < 38) {
+          const chance = Math.max(0.05, Math.min(0.30, ((38 - p.lealdade) * 0.6) / 100));
+          if (Math.random() < chance) {
+            candidateParty = p;
+            candidateSide = 'oposicao';
+            candidateConflict = item.eval;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // Se algum partido decidiu judicializar no STF:
+  if (candidateParty && candidateConflict) {
+    const d20 = Math.floor(Math.random() * 8) + 2; // Prazo de 2 a 10 meses
+    const liminarConcedida = Math.random() < 0.40; // 40% de chance de medida cautelar/liminar
+
+    targetLaw.status = 'judicializada_stf';
+    targetLaw.judicializada = true;
+    targetLaw.d20Rolado = d20;
+    targetLaw.mesesRestantesSTF = d20;
+    targetLaw.tipoJudicializacao = 'inconstitucionalidade_direta';
+    targetLaw.liminarConcedida = liminarConcedida;
+    targetLaw.autorJudicializacao = {
+      partidoId: candidateParty.id,
+      partidoSigla: candidateParty.sigla,
+      tipoAcao: candidateConflict.tipoAcao,
+      lado: candidateSide,
+      motivo: candidateConflict.motivo,
+      relacaoComPresidente: candidateParty.lealdade
+    };
+
+    targetLaw.comissaoAtual = `⚖️ STF - ${candidateConflict.tipoAcao} ajuizada pelo ${candidateParty.sigla} (${candidateSide === 'oposicao' ? 'Oposição' : 'Base Aliada'})`;
+
+    // Impacto institucional: clima de judicialização desgasta harmonia do STF
+    next.stf.climaHarmonia = Math.max(10, next.stf.climaHarmonia - 5);
+
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+
+    let manchete = '';
+    if (candidateSide === 'oposicao') {
+      manchete = `⚖️ ${candidateConflict.tipoAcao} NO STF: Bancada do ${candidateParty.sigla} (Oposição) ajuíza ação no Supremo para anular a Lei "${targetLaw.titulo}"! Motivo: ${candidateConflict.motivo}. Relação com Planalto: ${candidateParty.lealdade}% (Oposição). Prazo estimado: ${d20} meses.`;
+    } else if (context === 'derrubada_veto' || targetLaw.vetoDerrubado) {
+      manchete = `⚖️ BASE GOVERNISTA ACIONA O STF: Bancada do ${candidateParty.sigla} (Base Aliada) protocola ${candidateConflict.tipoAcao} no Supremo para anular a promulgação de "${targetLaw.titulo}" imposta pelo Congresso!`;
+    } else {
+      manchete = `⚖️ RACHA NA BASE NO STF: Inconformado com a aprovação de "${targetLaw.titulo}", o partido aliado ${candidateParty.sigla} (Lealdade: ${candidateParty.lealdade}%) recorre ao Supremo contra a norma! Motivo: ${candidateConflict.motivo}`;
+    }
+
+    if (liminarConcedida) {
+      manchete += ` [⚠️ LIMINAR: Relator suspende temporariamente os efeitos da norma!]`;
+    }
+
+    next.noticiasRecentes.unshift({
+      manchete,
+      jornal: 'Consultor Jurídico (ConJur)',
+      tipo: candidateSide === 'oposicao' ? 'ruim' : 'neutra'
+    });
+
+    return {
+      state: next,
+      judicialized: true,
+      partySigla: candidateParty.sigla,
+      message: manchete
+    };
+  }
+
+  return { state, judicialized: false };
 }
 
 export function judicializeLawInSTF(
@@ -115,56 +427,319 @@ export function holdPresidentialAudience(
   };
 }
 
+/**
+ * Calcula a propensão e o voto individual de um Ministro do STF no Plenário,
+ * integrando os 3 Pilares Constitucionais:
+ * 1. Aprovação do Governo (Popularidade Geral e Governabilidade no Congresso)
+ * 2. Relação Governo-Ministro (Alinhamento individual, audiências no Planalto, quem indicou e harmonia institucional)
+ * 3. Ideologia e Perfil do Ministro vs. Conteúdo da Norma Julgada
+ */
+export function calculateSTFJusticeVote(
+  just: STFJustice,
+  law: LawProject,
+  state: GameState,
+  isAcaoContraGoverno: boolean,
+  autor?: LawProject['autorJudicializacao']
+): {
+  voto: 'sim' | 'nao';
+  justificativa: string;
+  scoreAprovacao: number;
+  scoreRelacao: number;
+  scoreIdeologico: number;
+  chanceSimPct: number;
+} {
+  // =========================================================================
+  // PILAR 1: APROVAÇÃO DO GOVERNO (Legitimidade Popular e Apoio Político)
+  // =========================================================================
+  const popularidade = state.popularidade?.geral ?? 50;
+  const governabilidade = state.congresso?.governabilidade ?? 50;
+
+  // Governos com alta aprovação (ex: 65%+) geram deferência institucional do Judiciário;
+  // Governos impopulares (< 35%) sofrem maior controle de constitucionalidade e limites do STF.
+  const pesoPopularidade = (popularidade - 50) * 0.35; // [-17.5 a +17.5]
+  const pesoGovernabilidade = (governabilidade - 50) * 0.15; // [-7.5 a +7.5]
+  const scoreAprovacao = Number((pesoPopularidade + pesoGovernabilidade).toFixed(1));
+
+  // =========================================================================
+  // PILAR 2: RELAÇÃO GOVERNO-MINISTROS (Alinhamento, Diálogo e Harmonia)
+  // =========================================================================
+  const alinhamento = just.alinhamento ?? 50;
+  const climaHarmonia = state.stf?.climaHarmonia ?? 50;
+
+  const pesoAlinhamento = (alinhamento - 50) * 0.45; // [-22.5 a +22.5]
+  const pesoHarmonia = (climaHarmonia - 50) * 0.15; // [-7.5 a +7.5]
+
+  // Bônus por audiências institucionais mantidas pelo Presidente com o Ministro (+3 por audiência, até +12)
+  const audienciasBonus = Math.min(12, (just.audienciasRealizadas || 0) * 3);
+
+  // Bônus se indicado pelo atual Governo (+10)
+  const isIndicadoPeloGoverno = (
+    just.indicadoPor?.toLowerCase().includes('atual') ||
+    (state.presidente?.nome && just.indicadoPor?.toLowerCase().includes(state.presidente.nome.toLowerCase())) ||
+    (state.presidente?.sobrenome && just.indicadoPor?.toLowerCase().includes(state.presidente.sobrenome.toLowerCase()))
+  );
+  const indicadoBonus = isIndicadoPeloGoverno ? 10 : 0;
+
+  const scoreRelacao = Number((pesoAlinhamento + pesoHarmonia + audienciasBonus + indicadoBonus).toFixed(1));
+
+  // =========================================================================
+  // PILAR 3: IDEOLOGIA E PERFIL DO MINISTRO vs. CONTEÚDO DA LEI
+  // Avalia se o ministro considera a lei constitucionalmente virtuosa (+score)
+  // ou inconstitucional/ofensiva aos seus princípios (-score).
+  // =========================================================================
+  let scoreIdeologico = 0;
+  const motivosIdeologicos: string[] = [];
+
+  const perfil = just.perfil;
+
+  if (perfil === 'progressista') {
+    // Progressista: Defesa de direitos sociais (Classes D/E), meio ambiente, educação, saúde e sindicatos
+    if (law.impactoClasses?.classe_de && law.impactoClasses.classe_de < 0) {
+      scoreIdeologico -= 22;
+      motivosIdeologicos.push('vedação ao retrocesso social de camadas vulneráveis (Art. 6º)');
+    } else if (law.impactoClasses?.classe_de && law.impactoClasses.classe_de > 0) {
+      scoreIdeologico += 18;
+      motivosIdeologicos.push('ampliação da justiça distributiva e dignidade humana');
+    }
+
+    if (law.impactoMeioAmbiente && law.impactoMeioAmbiente < 0) {
+      scoreIdeologico -= 24;
+      motivosIdeologicos.push('violação do dever estatal de preservação ecológica (Art. 225)');
+    } else if (law.impactoMeioAmbiente && law.impactoMeioAmbiente > 0) {
+      scoreIdeologico += 16;
+    }
+
+    if (law.impactoGrupos?.sindicatos && law.impactoGrupos.sindicatos < -2) {
+      scoreIdeologico -= 18;
+      motivosIdeologicos.push('ofensa à autonomia da representação dos trabalhadores (Art. 8º)');
+    }
+
+    if ((law.impactoSaude && law.impactoSaude < -3) || (law.impactoEducacao && law.impactoEducacao < -3)) {
+      scoreIdeologico -= 20;
+      motivosIdeologicos.push('risco ao piso constitucional da saúde e educação');
+    }
+  } else if (perfil === 'conservador') {
+    // Conservador: Defesa da livre iniciativa, equilíbrio orçamentário, agro, valores da família e ordem penal
+    if ((law.impactoMercado && law.impactoMercado < -3) || (law.impactoClasses?.classe_ab && law.impactoClasses.classe_ab < -5)) {
+      scoreIdeologico -= 24;
+      motivosIdeologicos.push('intervenção excessiva e confisco tributário à livre iniciativa (Arts. 150 e 170)');
+    } else if (law.impactoMercado && law.impactoMercado > 2) {
+      scoreIdeologico += 18;
+      motivosIdeologicos.push('respeito à segurança jurídica e à liberdade econômica');
+    }
+
+    if (law.impactoEvangelicos && law.impactoEvangelicos < -3) {
+      scoreIdeologico -= 25;
+      motivosIdeologicos.push('ofensa à liberdade de consciência e valores morais tradicionais');
+    } else if (law.impactoEvangelicos && law.impactoEvangelicos > 0) {
+      scoreIdeologico += 18;
+    }
+
+    if (law.impactoAgro && law.impactoAgro < -3) {
+      scoreIdeologico -= 22;
+      motivosIdeologicos.push('ameaça à segurança do direito de propriedade no campo (Art. 5º, XXII)');
+    }
+
+    if (law.impactoFiscal && law.impactoFiscal < -12) {
+      scoreIdeologico -= 18;
+      motivosIdeologicos.push('afronta à responsabilidade orçamentária');
+    }
+
+    if (law.impactoCriminalidade && law.impactoCriminalidade < 0) {
+      scoreIdeologico += 15;
+      motivosIdeologicos.push('reforço da segurança pública e combate ao crime');
+    }
+  } else if (perfil === 'garantista') {
+    // Garantista: Devido processo legal, presunção de inocência e proporcionalidade penal
+    if (law.impactoCriminalidade && law.impactoCriminalidade < -10) {
+      // Leis penais excessivamente duras/punitivistas
+      scoreIdeologico -= 20;
+      motivosIdeologicos.push('desproporcionalidade punitiva e risco a direitos e garantias individuais (Art. 5º)');
+    } else {
+      scoreIdeologico += 12;
+      motivosIdeologicos.push('observância às garantias do devido processo constitucional');
+    }
+
+    if (law.tipoVeto === 'total') {
+      scoreIdeologico += 10;
+    }
+  } else if (perfil === 'punibilista') {
+    // Punibilista: Rigor penal e fortalecimento das forças de segurança
+    if (law.impactoCriminalidade && law.impactoCriminalidade < 0) {
+      scoreIdeologico += 25;
+      motivosIdeologicos.push('imperativo de pacificação social e tolerância zero ao crime');
+    } else if (law.impactoCriminalidade && law.impactoCriminalidade > 5) {
+      scoreIdeologico -= 20;
+      motivosIdeologicos.push('fragilização indevida do sistema repressivo penal');
+    }
+
+    if (law.impactoGrupos?.militares_seguranca && law.impactoGrupos.militares_seguranca > 0) {
+      scoreIdeologico += 16;
+    }
+  } else if (perfil === 'tecnico') {
+    // Técnico / Legalista: Rigor formal, competência de iniciativa e responsabilidade fiscal
+    if (law.impactoFiscal && law.impactoFiscal < -15) {
+      scoreIdeologico -= 25;
+      motivosIdeologicos.push('violação do equilíbrio fiscal e da Lei de Responsabilidade Fiscal');
+    } else if (law.impactoFiscal && law.impactoFiscal >= 0) {
+      scoreIdeologico += 18;
+      motivosIdeologicos.push('adequação orçamentária e higidez fiscal');
+    }
+
+    if (law.tipo === 'PEC' && law.votosPrimeiroTurno && law.votosPrimeiroTurno.sim < 308) {
+      scoreIdeologico -= 30;
+      motivosIdeologicos.push('vício formal no quórum qualificado exigido pelo Art. 60, §2º');
+    } else {
+      scoreIdeologico += 10;
+      motivosIdeologicos.push('rigor da técnica legislativa e legalidade formal');
+    }
+  } else if (perfil === 'corporativista') {
+    // Corporativista: Proteção a carreiras do serviço público e autonomia do Poder Judiciário
+    if (law.impactoGrupos?.servidores && law.impactoGrupos.servidores < -3) {
+      scoreIdeologico -= 26;
+      motivosIdeologicos.push('lesão a prerrogativas e estabilidade do funcionalismo público');
+    } else if (law.impactoGrupos?.servidores && law.impactoGrupos.servidores > 0) {
+      scoreIdeologico += 20;
+      motivosIdeologicos.push('valorização das carreiras de Estado');
+    }
+  } else if (perfil === 'governista') {
+    // Governista: Presunção de constitucionalidade de atos do Executivo
+    scoreIdeologico += 22;
+    motivosIdeologicos.push('deferência e presunção de legitimidade dos atos do Poder Executivo');
+  } else if (perfil === 'ativista') {
+    // Ativista: Aplicação direta da Carta Magna na defesa de grupos sub-representados
+    if ((law.impactoClasses?.classe_de && law.impactoClasses.classe_de > 0) || (law.impactoMeioAmbiente && law.impactoMeioAmbiente > 0)) {
+      scoreIdeologico += 22;
+      motivosIdeologicos.push('efetivação transformadora dos preceitos fundamentais da República');
+    } else if (law.impactoClasses?.classe_de && law.impactoClasses.classe_de < 0) {
+      scoreIdeologico -= 22;
+      motivosIdeologicos.push('vedação à regressão social e violação de cláusulas pétreas');
+    }
+  }
+
+  scoreIdeologico = Number(scoreIdeologico.toFixed(1));
+
+  // =========================================================================
+  // INTEGRAÇÃO DOS 3 PILARES NO ESCORE GLOBAL PRO-GOVERNO
+  // =========================================================================
+  // - scoreTotalProGoverno positivo: o Ministro quer preservar a posição do Governo
+  // - scoreTotalProGoverno negativo: o Ministro quer julgar contra o Governo
+  const scoreTotalProGoverno = (scoreAprovacao * 0.25) + (scoreRelacao * 0.45) + (scoreIdeologico * 0.30);
+
+  let chanceSimPct = 50;
+
+  if (isAcaoContraGoverno) {
+    // Ação da oposição/dissidência para ANULAR a lei do Governo.
+    // SIM = Procedente = Anula a Lei (Governo Perde)
+    // NÃO = Improcedente = Mantém a Lei (Governo Ganha)
+    // Quanto maior o apoio ao Governo, menor a chance de votar SIM.
+    chanceSimPct = Math.round(50 - (scoreTotalProGoverno * 0.65));
+  } else {
+    // Ação da Base Aliada para SALVAR o veto do Governo derrubado pelo Congresso.
+    // SIM = Procedente = Anula ato do Congresso e Restaura o Veto (Governo Ganha)
+    // NÃO = Improcedente = Mantém ato do Congresso (Governo Perde)
+    // Quanto maior o apoio ao Governo, maior a chance de votar SIM.
+    chanceSimPct = Math.round(50 + (scoreTotalProGoverno * 0.65));
+  }
+
+  // Limite constitucional orgânico (evita probabilidades estáticas de 70-75%)
+  chanceSimPct = Math.max(10, Math.min(90, chanceSimPct));
+
+  const isSim = (Math.random() * 100) < chanceSimPct;
+  const voto: 'sim' | 'nao' = isSim ? 'sim' : 'nao';
+
+  // =========================================================================
+  // CONSTRUÇÃO DA JUSTIFICATIVA CONSTITUCIONAL DETALHADA
+  // =========================================================================
+  const motivoPrincipal = motivosIdeologicos[0] || (
+    perfil === 'progressista' ? 'pela ótica dos direitos fundamentais e sociais' :
+    perfil === 'conservador' ? 'em observância à segurança jurídica e ordem econômica' :
+    perfil === 'garantista' ? 'sob o primado do devido processo legal constitucional' :
+    perfil === 'punibilista' ? 'em defesa da ordem pública e da repressão penal' :
+    perfil === 'tecnico' ? 'sob estrito escrutínio da conformidade orçamentária e formal' :
+    perfil === 'corporativista' ? 'em atenção à higidez institucional' :
+    perfil === 'governista' ? 'em deferência à soberania das escolhas do Poder Executivo' :
+    'com base na interpretação teleológica da Constituição'
+  );
+
+  let justificativa = '';
+  if (isAcaoContraGoverno) {
+    if (isSim) {
+      justificativa = `Voto PELA PROCEDÊNCIA. ${motivoPrincipal.charAt(0).toUpperCase() + motivoPrincipal.slice(1)}, reconheço o vício de inconstitucionalidade arguido na ${autor?.tipoAcao || 'ação'} do ${autor?.partidoSigla || 'autor'} e voto pela nulidade da norma.`;
+    } else {
+      justificativa = `Voto PELA IMPROCEDÊNCIA. ${motivoPrincipal.charAt(0).toUpperCase() + motivoPrincipal.slice(1)} e com respeito à prerrogativa do Executivo (Aprovação: ${popularidade}%, Alinhamento: ${alinhamento}%), afasto a arguição de inconstitucionalidade e mantenho a plena eficácia da lei.`;
+    }
+  } else {
+    if (isSim) {
+      justificativa = `Voto PELA PROCEDÊNCIA. Acolho o recurso da Base Governista (${autor?.partidoSigla || 'Base'}) para resguardar a iniciativa privativa do Presidente da República e a higidez fiscal do Estado.`;
+    } else {
+      justificativa = `Voto PELA IMPROCEDÊNCIA. Prevalece a soberania da deliberação legislativa do Congresso Nacional, sem violação evidente a cláusula pétrea.`;
+    }
+  }
+
+  return {
+    voto,
+    justificativa,
+    scoreAprovacao,
+    scoreRelacao,
+    scoreIdeologico,
+    chanceSimPct
+  };
+}
+
 export function processMonthlySTFJudgements(state: GameState): {
   updatedLaws: LawProject[];
   newsItems: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
+  annulledLaws: LawProject[];
+  validatedLaws: LawProject[];
 } {
   const laws = JSON.parse(JSON.stringify(state.leis || [])) as LawProject[];
   const newsItems: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }> = [];
+  const annulledLaws: LawProject[] = [];
+  const validatedLaws: LawProject[] = [];
 
   laws.forEach(law => {
     if (law.status === 'judicializada_stf' && law.mesesRestantesSTF !== undefined) {
       law.mesesRestantesSTF -= 1;
 
       if (law.mesesRestantesSTF <= 0) {
-        const detalhesVotos: Array<{ ministroId: number; ministroNome: string; voto: 'sim' | 'nao'; justificativa: string }> = [];
+        const detalhesVotos: Array<{
+          ministroId: number;
+          ministroNome: string;
+          voto: 'sim' | 'nao';
+          justificativa: string;
+          scoreAprovacao?: number;
+          scoreRelacao?: number;
+          scoreIdeologico?: number;
+          chanceSimPct?: number;
+        }> = [];
         let simCount = 0;
 
+        const autor = law.autorJudicializacao;
+        // Se a ação foi movida pela oposição ou por dissidência da base contra lei sancionada pelo Governo:
+        // SIM = Procedente = ANULA A LEI DO GOVERNO (Derrota do Planalto)
+        // NÃO = Improcedente = MANTÉM A LEI DO GOVERNO (Vitória do Planalto)
+        // Se a ação foi movida pela Base Aliada para reverter derrubada de veto pelo Congresso:
+        // SIM = Procedente = ANULA A LEI DO CONGRESSO (Salva o veto do Governo)
+        // NÃO = Improcedente = MANTÉM A LEI DO CONGRESSO
+        const isAcaoContraGoverno = !autor || autor.lado === 'oposicao' || (!law.vetoDerrubado && autor.lado === 'base');
+
         state.stf.ministros.forEach(just => {
-          let alignScore = just.alinhamento;
+          const voteResult = calculateSTFJusticeVote(just, law, state, isAcaoContraGoverno, autor);
 
-          if (just.perfil === 'progressista') {
-            if ((law.impactoIDH && law.impactoIDH > 0) || (law.impactoClasses?.classe_de && law.impactoClasses.classe_de > 0)) {
-              alignScore += 15;
-            }
-          } else if (just.perfil === 'conservador') {
-            if (law.impactoEvangelicos && law.impactoEvangelicos < 0) {
-              alignScore -= 20;
-            }
-          } else if (just.perfil === 'garantista') {
-            if (law.tipoVeto === 'total' || law.tipoVeto === 'parcial') {
-              alignScore += 10;
-            }
-          } else if (just.perfil === 'corporativista') {
-            if (law.impactoFiscal && law.impactoFiscal < 0) {
-              alignScore -= 15;
-            }
+          if (voteResult.voto === 'sim') {
+            simCount++;
           }
-
-          const chance = Math.max(10, Math.min(90, alignScore)) / 100;
-          const isSim = Math.random() < chance;
-
-          if (isSim) simCount++;
-
-          const justificativa = isSim
-            ? `Votei PELA procedência. O ato atende estritamente aos preceitos da Carta Magna.`
-            : `Votei CONTRA. Identifico vício formal e afronta às garantias constitucionais.`;
 
           detalhesVotos.push({
             ministroId: just.id,
             ministroNome: just.nome,
-            voto: isSim ? 'sim' : 'nao',
-            justificativa
+            voto: voteResult.voto,
+            justificativa: voteResult.justificativa,
+            scoreAprovacao: voteResult.scoreAprovacao,
+            scoreRelacao: voteResult.scoreRelacao,
+            scoreIdeologico: voteResult.scoreIdeologico,
+            chanceSimPct: voteResult.chanceSimPct
           });
         });
 
@@ -178,31 +753,72 @@ export function processMonthlySTFJudgements(state: GameState): {
           detalhesVotos,
           resultado: procedente ? 'procedente' : 'improcedente',
           mesJulgamento: state.mes,
-          anoJulgamento: state.ano
+          anoJulgamento: state.ano,
+          autorSigla: autor?.partidoSigla || 'Governo',
+          efeitoPratico: isAcaoContraGoverno
+            ? (procedente ? 'Lei Declarada Inconstitucional (Efeitos Anulados)' : 'Constitucionalidade Confirmada (Lei Mantida)')
+            : (procedente ? 'Derrubada de Veto Anulada (Veto Restaurado)' : 'Lei do Congresso Mantida Válida')
         };
 
-        if (procedente) {
-          law.status = 'vetada';
-          law.comissaoAtual = '⚖️ Decisão do STF: Ação Procedente (Veto/Tese do Planalto Mantido)';
-          newsItems.push({
-            manchete: `⚖️ STF DECIDE POR ${simCount} A ${naoCount}: Suprema Corte acolhe recurso do Governo na pauta "${law.titulo}"! Decisão do Planalto é declarada CONSTITUCIONAL!`,
-            jornal: 'Consultor Jurídico (ConJur)',
-            tipo: 'boa'
-          });
+        if (isAcaoContraGoverno) {
+          if (procedente) {
+            // Oposição / racha venceu: a lei sancionada pelo Governo foi ANULADA pelo STF!
+            law.status = 'vetada';
+            law.anuladaPeloSTF = true;
+            law.comissaoAtual = `⚖️ STF: Declarada INCONSTITUCIONAL (Ação do ${autor?.partidoSigla || 'Oposição'} Procedente)`;
+            annulledLaws.push(law);
+
+            newsItems.push({
+              manchete: `⚖️ STF ANULA LEI DO GOVERNO: Por ${simCount} a ${naoCount}, o Plenário acolhe a ${autor?.tipoAcao || 'ADI'} do ${autor?.partidoSigla || 'Oposição'} e declara INCONSTITUCIONAL a "${law.titulo}"! Decisão fundamentada no controle de constitucionalidade e limites institucionais.`,
+              jornal: 'Consultor Jurídico (ConJur)',
+              tipo: 'ruim'
+            });
+          } else {
+            // Governo venceu: STF rejeitou a ação da oposição e manteve a lei válida!
+            law.status = 'aprovada';
+            law.anuladaPeloSTF = false;
+            law.comissaoAtual = `⚖️ STF: Constitucionalidade Confirmada pelo Plenário (${naoCount} x ${simCount})`;
+            validatedLaws.push(law);
+
+            newsItems.push({
+              manchete: `⚖️ VITÓRIA DO GOVERNO NO STF: Por ${naoCount} a ${simCount}, a Suprema Corte rejeita a ação do partido ${autor?.partidoSigla || 'Oposição'} e confirma a plena constitucionalidade da Lei "${law.titulo}"!`,
+              jornal: 'Valor Econômico',
+              tipo: 'boa'
+            });
+          }
         } else {
-          law.status = 'aprovada';
-          law.comissaoAtual = '⚖️ Decisão do STF: Ação Improcedente (Prevalece Entendimento do Congresso)';
-          newsItems.push({
-            manchete: `⚖️ STF DECIDE POR ${naoCount} A ${simCount}: Suprema Corte rejeita ação do Governo na lei "${law.titulo}". Decisão do Congresso é mantida!`,
-            jornal: 'Estadão Política',
-            tipo: 'ruim'
-          });
+          // Ação da Base Aliada em defesa do Planalto contra derrubada de veto
+          if (procedente) {
+            // Base Aliada venceu: STF anulou a promulgação forçada pelo Congresso!
+            law.status = 'vetada';
+            law.anuladaPeloSTF = true;
+            law.comissaoAtual = `⚖️ STF: Promulgação Anulada (Recurso da Base Procedente)`;
+            annulledLaws.push(law);
+
+            newsItems.push({
+              manchete: `⚖️ VITÓRIA DO PLANALTO NO STF: Por ${simCount} a ${naoCount}, o Supremo acolhe pedido da Base Governista (${autor?.partidoSigla}) e anula a derrubada de veto na "${law.titulo}"!`,
+              jornal: 'Agência Brasil',
+              tipo: 'boa'
+            });
+          } else {
+            // Congresso venceu: STF manteve a lei do Congresso
+            law.status = 'aprovada';
+            law.anuladaPeloSTF = false;
+            law.comissaoAtual = `⚖️ STF: Ação Improcedente (Prevalece Decisão do Congresso)`;
+            validatedLaws.push(law);
+
+            newsItems.push({
+              manchete: `⚖️ STF MANTÉM LEI DO CONGRESSO: Por ${naoCount} a ${simCount}, o Plenário rejeita ação da Base Aliada (${autor?.partidoSigla}) e mantém em vigor a norma "${law.titulo}".`,
+              jornal: 'Estadão Política',
+              tipo: 'ruim'
+            });
+          }
         }
       }
     }
   });
 
-  return { updatedLaws: laws, newsItems };
+  return { updatedLaws: laws, newsItems, annulledLaws, validatedLaws };
 }
 
 /**

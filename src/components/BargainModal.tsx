@@ -355,7 +355,7 @@ export const BargainModal: React.FC<BargainModalProps> = ({
                       onChange={(e) => setSelectedLawId(e.target.value)}
                       className="bg-slate-900 text-slate-100 text-xs px-3 py-1.5 rounded-lg border border-slate-700 cursor-pointer max-w-md focus:border-indigo-500 outline-none"
                     >
-                      {state.leis.map(lei => (
+                      {(state.leis || []).map(lei => (
                         <option key={lei.id} value={lei.id}>
                           [{lei.tipo}] {lei.titulo} ({lei.status})
                         </option>

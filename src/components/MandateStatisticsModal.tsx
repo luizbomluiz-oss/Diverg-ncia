@@ -26,14 +26,20 @@ interface MandateStatisticsModalProps {
 function formatIdeologia(ideologia?: string): string {
   if (!ideologia) return 'Centro';
   const map: Record<string, string> = {
+    extrema_esquerda: 'Extrema-Esquerda',
+    esquerda: 'Esquerda Trabalhista',
     social_democrata: 'Social-Democrata',
-    liberal: 'Liberal',
-    conservador: 'Conservador',
+    centro: 'Centro Pragmático',
+    direita: 'Direita Conservadora',
+    liberal: 'Liberal Econômico',
+    conservador: 'Conservador Patriota',
+    extrema_direita: 'Extrema-Direita',
+    ecologista: 'Ecologista / Verde',
+    libertario: 'Libertário',
     socialista: 'Socialista',
     centrista: 'Centrista',
     nacionalista: 'Nacionalista',
-    comunista: 'Comunista',
-    libertario: 'Libertário'
+    comunista: 'Comunista'
   };
   return map[ideologia] || ideologia.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
@@ -899,8 +905,11 @@ export const MandateStatisticsModal: React.FC<MandateStatisticsModalProps> = ({
                       }`}
                     >
                       <div>
-                        <strong className="block text-slate-100">{p.titulo}</strong>
-                        <span className="text-[10px] opacity-80">Meta: {p.alvo}</span>
+                        <strong className="block text-slate-100 flex items-center gap-1.5">
+                          {p.icone && <span>{p.icone}</span>}
+                          {p.titulo}
+                        </strong>
+                        <span className="text-[10px] opacity-80">Meta: {p.alvoFormatado || p.alvo}</span>
                       </div>
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                         p.cumprida ? 'bg-emerald-800 text-emerald-100' : 'bg-rose-800 text-rose-100'

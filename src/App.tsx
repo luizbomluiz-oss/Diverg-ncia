@@ -25,6 +25,7 @@ import {
   checkImpeachmentAutoRecovery,
   executeMinisterProject
 } from './utils/simulation';
+import { IDEOLOGY_PROFILES, PROFESSION_PROFILES } from './data/politicalProfiles';
 import { applyGovernmentActionOnSegment } from './utils/economySimulation';
 import { pautarLeiNoPlenario } from './utils/legislative';
 import { consumePresidentialAction } from './utils/actionLogic';
@@ -47,7 +48,7 @@ import { SancaoVetoModal } from './components/SancaoVetoModal';
 import { VetoDeliberationModal } from './components/VetoDeliberationModal';
 import { D20RollModal } from './components/D20RollModal';
 import { AnnualBudgetModal } from './components/AnnualBudgetModal';
-import { judicializeLawInSTF } from './utils/stfLogic';
+import { judicializeLawInSTF, checkAndTriggerPartyJudicialization } from './utils/stfLogic';
 import { deliberarVetoPresidencialNoCongresso } from './utils/simulation';
 import { GameOverModal } from './components/GameOverModal';
 import { ReelectionModal } from './components/ReelectionModal';
@@ -777,6 +778,13 @@ export default function App() {
           law.status = 'aprovada';
           applyLawEffects(next, law, 1.0);
           showToast(`🏛️ PEC promulgada pelas Mesas Diretoras (Art. 60, §3º da CF/88)!`);
+
+          // Verifica se partidos da oposição ou da base judicializam a Emenda Constitucional
+          const judCheck = checkAndTriggerPartyJudicialization(next, law, 'promulgacao_pec');
+          if (judCheck.judicialized) {
+            showToast(`⚖️ ${judCheck.partySigla} judicializou a Emenda no STF para tentar revertê-la!`);
+            return judCheck.state;
+          }
         } else {
           law.status = 'aguardando_sancao';
           showToast(`📜 Autógrafo de Lei aprovado! Encaminhado ao Planalto para Sanção ou Veto.`);
@@ -801,7 +809,12 @@ export default function App() {
         return prev;
       }
       const next = sancionarLei(consumed.state, lawId);
-      showToast(`✒️ Lei sancionada e publicada no Diário Oficial da União!`);
+      const targetLaw = next.leis.find(l => l.id === lawId);
+      if (targetLaw?.status === 'judicializada_stf' && targetLaw.autorJudicializacao) {
+        showToast(`⚖️ Ação no STF: O partido ${targetLaw.autorJudicializacao.partidoSigla} judicializou a norma aprovada no Supremo!`);
+      } else {
+        showToast(`✒️ Lei sancionada e publicada no Diário Oficial da União!`);
+      }
       return next;
     });
     setActiveSancaoLaw(null);
@@ -831,7 +844,12 @@ export default function App() {
         return prev;
       }
       const next = vetarParcialmenteLei(consumed.state, lawId, motivo);
-      showToast(`✂️ Lei sancionada com Veto Parcial publicada no DOU.`);
+      const targetLaw = next.leis.find(l => l.id === lawId);
+      if (targetLaw?.status === 'judicializada_stf' && targetLaw.autorJudicializacao) {
+        showToast(`⚖️ Ação no STF: O partido ${targetLaw.autorJudicializacao.partidoSigla} judicializou os dispositivos sancionados!`);
+      } else {
+        showToast(`✂️ Lei sancionada com Veto Parcial publicada no DOU.`);
+      }
       return next;
     });
     setActiveSancaoLaw(null);
@@ -920,14 +938,103 @@ export default function App() {
 
       if (customData.partido || customData.ideologia) {
         const pPartyStr = (customData.partido || '').toLowerCase();
+        const ideol = customData.ideologia as Ideology;
+
         if (fresh.partidos) {
           fresh.partidos.forEach(p => {
-            const isPlayerParty = p.sigla.toLowerCase().includes(pPartyStr) || p.id === pPartyStr;
+            const isPlayerParty = p.sigla.toLowerCase().includes(pPartyStr) || 
+                                  p.id.toLowerCase() === pPartyStr ||
+                                  pPartyStr.includes(p.sigla.toLowerCase());
             if (isPlayerParty) {
               p.posicaoAtual = 'base';
               p.lealdade = 95;
+              return;
+            }
+
+            // Mapeamento dinâmico de espectro e lealdade partidária no Congresso
+            if (ideol === 'extrema_esquerda') {
+              if (['psol_rede', 'pt'].includes(p.id)) {
+                p.posicaoAtual = 'base';
+                p.lealdade = p.id === 'psol_rede' ? 95 : 85;
+              } else if (['psb', 'pdt'].includes(p.id)) {
+                p.posicaoAtual = 'base';
+                p.lealdade = 70;
+              } else if (['psd', 'mdb', 'pode', 'psdb_cid'].includes(p.id)) {
+                p.posicaoAtual = 'centrao';
+                p.lealdade = 40;
+              } else {
+                p.posicaoAtual = 'oposicao';
+                p.lealdade = 10;
+              }
+            } else if (ideol === 'esquerda' || ideol === 'social_democrata') {
+              if (['pt', 'psol_rede', 'psb', 'pdt'].includes(p.id)) {
+                p.posicaoAtual = 'base';
+                p.lealdade = p.id === 'pt' ? 95 : (p.id === 'psb' ? 85 : 80);
+              } else if (['psd', 'mdb', 'uniao', 'pp', 'republicanos', 'pode', 'psdb_cid', 'outros'].includes(p.id)) {
+                p.posicaoAtual = 'centrao';
+                p.lealdade = ['psd', 'mdb'].includes(p.id) ? 65 : 50;
+              } else {
+                p.posicaoAtual = 'oposicao';
+                p.lealdade = 15;
+              }
+            } else if (ideol === 'ecologista') {
+              if (['psol_rede', 'psb', 'pdt', 'psdb_cid'].includes(p.id)) {
+                p.posicaoAtual = 'base';
+                p.lealdade = 85;
+              } else if (['pt', 'psd', 'mdb', 'pode', 'outros'].includes(p.id)) {
+                p.posicaoAtual = 'centrao';
+                p.lealdade = 55;
+              } else {
+                p.posicaoAtual = 'oposicao';
+                p.lealdade = 15;
+              }
+            } else if (ideol === 'centro') {
+              if (['psd', 'mdb', 'pode', 'psdb_cid', 'uniao'].includes(p.id)) {
+                p.posicaoAtual = 'base';
+                p.lealdade = 85;
+              } else if (['pp', 'republicanos', 'psb', 'pdt', 'outros'].includes(p.id)) {
+                p.posicaoAtual = 'centrao';
+                p.lealdade = 60;
+              } else {
+                p.posicaoAtual = 'oposicao';
+                p.lealdade = 25;
+              }
+            } else if (ideol === 'liberal' || ideol === 'libertario') {
+              if (['novo', 'uniao', 'psdb_cid', 'pp'].includes(p.id)) {
+                p.posicaoAtual = 'base';
+                p.lealdade = ideol === 'libertario' ? (p.id === 'novo' ? 95 : 75) : 85;
+              } else if (['pl', 'republicanos', 'psd', 'mdb', 'pode', 'outros'].includes(p.id)) {
+                p.posicaoAtual = 'centrao';
+                p.lealdade = 55;
+              } else {
+                p.posicaoAtual = 'oposicao';
+                p.lealdade = 15;
+              }
+            } else if (ideol === 'conservador' || ideol === 'direita') {
+              if (['pl', 'republicanos', 'pp', 'uniao'].includes(p.id)) {
+                p.posicaoAtual = 'base';
+                p.lealdade = p.id === 'pl' ? 95 : 85;
+              } else if (['novo', 'psd', 'mdb', 'pode', 'psdb_cid', 'outros'].includes(p.id)) {
+                p.posicaoAtual = 'centrao';
+                p.lealdade = 55;
+              } else {
+                p.posicaoAtual = 'oposicao';
+                p.lealdade = 10;
+              }
+            } else if (ideol === 'extrema_direita') {
+              if (['pl', 'republicanos'].includes(p.id)) {
+                p.posicaoAtual = 'base';
+                p.lealdade = 95;
+              } else if (['pp', 'uniao', 'novo', 'pode', 'outros'].includes(p.id)) {
+                p.posicaoAtual = 'centrao';
+                p.lealdade = 55;
+              } else {
+                p.posicaoAtual = 'oposicao';
+                p.lealdade = 5;
+              }
             }
           });
+
           const baseCalc = fresh.partidos.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.deputados, 0);
           const centraoCalc = fresh.partidos.filter(p => p.posicaoAtual === 'centrao').reduce((acc, p) => acc + p.deputados, 0);
           const oposicaoCalc = fresh.partidos.filter(p => p.posicaoAtual === 'oposicao').reduce((acc, p) => acc + p.deputados, 0);
@@ -947,35 +1054,74 @@ export default function App() {
         fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 5);
       }
 
-      // Modifiers for profession
-      if (customData.profissao) {
-        if (customData.profissao === 'empresário') {
-          fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 20);
-          fresh.popularidade.grupos.empresarios = Math.min(100, fresh.popularidade.grupos.empresarios + 25);
-          fresh.popularidade.classes.classe_ab = Math.min(100, fresh.popularidade.classes.classe_ab + 15);
-          fresh.popularidade.classes.classe_de = Math.max(0, fresh.popularidade.classes.classe_de - 10);
-        } else if (customData.profissao === 'militar') {
-          fresh.popularidade.grupos.militares_seguranca = Math.min(100, fresh.popularidade.grupos.militares_seguranca + 30);
-          fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 5);
-        } else if (customData.profissao === 'trabalhador') {
-          fresh.popularidade.grupos.operarios = Math.min(100, fresh.popularidade.grupos.operarios + 30);
-          fresh.popularidade.grupos.sindicatos = Math.min(100, fresh.popularidade.grupos.sindicatos + 30);
-          fresh.popularidade.classes.classe_de = Math.min(100, fresh.popularidade.classes.classe_de + 15);
-          fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 8);
-          fresh.popularidade.grupos.mercado = Math.max(0, fresh.popularidade.grupos.mercado - 15);
-          fresh.popularidade.grupos.empresarios = Math.max(0, fresh.popularidade.grupos.empresarios - 15);
-        } else if (customData.profissao === 'professor') {
-          fresh.popularidade.grupos.professores = Math.min(100, fresh.popularidade.grupos.professores + 30);
-          fresh.popularidade.grupos.servidores = Math.min(100, fresh.popularidade.grupos.servidores + 15);
-          fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 10);
-        } else if (customData.profissao === 'advogado') {
-          fresh.popularidade.grupos.advogados = Math.min(100, fresh.popularidade.grupos.advogados + 30);
-          fresh.popularidade.classes.classe_ab = Math.min(100, fresh.popularidade.classes.classe_ab + 10);
-          fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 8);
-        } else if (customData.profissao === 'religioso') {
-          fresh.popularidade.grupos.evangelicos = Math.min(100, fresh.popularidade.grupos.evangelicos + 30);
+      // Dynamic Modifiers for Profession (Buffs & Debuffs)
+      if (customData.profissao && PROFESSION_PROFILES[customData.profissao]) {
+        const profImpact = PROFESSION_PROFILES[customData.profissao].impactoInicial;
+        if (profImpact.classes) {
+          Object.entries(profImpact.classes).forEach(([cls, delta]) => {
+            const key = cls as SocialClass;
+            fresh.popularidade.classes[key] = Math.max(5, Math.min(95, fresh.popularidade.classes[key] + (delta || 0)));
+          });
+        }
+        if (profImpact.grupos) {
+          Object.entries(profImpact.grupos).forEach(([grp, delta]) => {
+            const key = grp as SpecialGroup;
+            fresh.popularidade.grupos[key] = Math.max(5, Math.min(95, (fresh.popularidade.grupos[key] || 50) + (delta || 0)));
+          });
+        }
+        if (profImpact.governabilidade) {
+          fresh.congresso.relacaoPresidenteCamara = Math.max(10, Math.min(95, fresh.congresso.relacaoPresidenteCamara + profImpact.governabilidade));
+          fresh.congresso.relacaoPresidenteSenado = Math.max(10, Math.min(95, fresh.congresso.relacaoPresidenteSenado + profImpact.governabilidade));
+        }
+        if (profImpact.stfHarmonia) {
+          fresh.stf.climaHarmonia = Math.max(15, Math.min(95, fresh.stf.climaHarmonia + profImpact.stfHarmonia));
+        }
+        if (profImpact.mercadoConfianca) {
+          fresh.economia.confiancaEmpresarial = Math.max(15, Math.min(95, fresh.economia.confiancaEmpresarial + profImpact.mercadoConfianca));
+        }
+        if (profImpact.orcamento) {
+          fresh.economia.orcamentoLivre = Math.max(5, fresh.economia.orcamentoLivre + profImpact.orcamento);
         }
       }
+
+      // Dynamic Modifiers for Ideology (Buffs & Debuffs)
+      if (customData.ideologia && IDEOLOGY_PROFILES[customData.ideologia as Ideology]) {
+        const ideoImpact = IDEOLOGY_PROFILES[customData.ideologia as Ideology].impactoInicial;
+        if (ideoImpact.classes) {
+          Object.entries(ideoImpact.classes).forEach(([cls, delta]) => {
+            const key = cls as SocialClass;
+            fresh.popularidade.classes[key] = Math.max(5, Math.min(95, fresh.popularidade.classes[key] + (delta || 0)));
+          });
+        }
+        if (ideoImpact.grupos) {
+          Object.entries(ideoImpact.grupos).forEach(([grp, delta]) => {
+            const key = grp as SpecialGroup;
+            fresh.popularidade.grupos[key] = Math.max(5, Math.min(95, (fresh.popularidade.grupos[key] || 50) + (delta || 0)));
+          });
+        }
+        if (ideoImpact.governabilidade) {
+          fresh.congresso.relacaoPresidenteCamara = Math.max(10, Math.min(95, fresh.congresso.relacaoPresidenteCamara + ideoImpact.governabilidade));
+          fresh.congresso.relacaoPresidenteSenado = Math.max(10, Math.min(95, fresh.congresso.relacaoPresidenteSenado + ideoImpact.governabilidade));
+        }
+        if (ideoImpact.stfHarmonia) {
+          fresh.stf.climaHarmonia = Math.max(15, Math.min(95, fresh.stf.climaHarmonia + ideoImpact.stfHarmonia));
+        }
+        if (ideoImpact.mercadoConfianca) {
+          fresh.economia.confiancaEmpresarial = Math.max(15, Math.min(95, fresh.economia.confiancaEmpresarial + ideoImpact.mercadoConfianca));
+        }
+        if (ideoImpact.orcamento) {
+          fresh.economia.orcamentoLivre = Math.max(5, fresh.economia.orcamentoLivre + ideoImpact.orcamento);
+        }
+      }
+
+      // Recalcular aprovação inicial demográfica baseada nas novas pontuações de classe
+      const weightedInit = Math.round(
+        (fresh.popularidade.classes.classe_ab * 0.10) +
+        (fresh.popularidade.classes.classe_c * 0.40) +
+        (fresh.popularidade.classes.classe_de * 0.50)
+      );
+      fresh.popularidade.geral = Math.max(5, Math.min(95, weightedInit));
+      fresh.popularidade.rejeicao = Math.max(5, Math.min(95, 100 - fresh.popularidade.geral - 8));
 
       // Modifiers for skin color
       if (customData.corPele) {
@@ -989,30 +1135,124 @@ export default function App() {
           .map(id => AVAILABLE_PROMISES.find(p => p.id === id))
           .filter(Boolean) as any;
           
-        // Apply initial modifiers based on promises
+        // Apply initial modifiers based on all 16 campaign promises
         customData.promessas.forEach(id => {
-          if (id === 'superavit') {
-            fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 15);
-            fresh.popularidade.classes.classe_de = Math.max(0, fresh.popularidade.classes.classe_de - 5);
-          }
-          if (id === 'desemprego') {
-            fresh.popularidade.classes.classe_de = Math.min(100, fresh.popularidade.classes.classe_de + 10);
-            fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 5);
-          }
-          if (id === 'governabilidade') {
-            fresh.congresso.relacaoPresidenteCamara = Math.min(100, fresh.congresso.relacaoPresidenteCamara + 15);
-            fresh.popularidade.geral = Math.max(0, fresh.popularidade.geral - 5);
-          }
           if (id === 'pib') {
-            fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 5);
-            fresh.popularidade.geral = Math.min(100, fresh.popularidade.geral + 5);
-          }
-          if (id === 'orcamento_livre') {
-            fresh.congresso.relacaoPresidenteCamara = Math.min(100, fresh.congresso.relacaoPresidenteCamara + 10);
-            fresh.popularidade.grupos.mercado = Math.max(0, fresh.popularidade.grupos.mercado - 10);
-          }
-          if (id === 'popularidade') {
-            fresh.popularidade.geral = Math.min(100, fresh.popularidade.geral + 10);
+            fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 20);
+            fresh.popularidade.grupos.empresarios = Math.min(100, fresh.popularidade.grupos.empresarios + 20);
+            fresh.popularidade.classes.classe_de = Math.max(5, fresh.popularidade.classes.classe_de - 10);
+          } else if (id === 'desemprego') {
+            fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 15);
+            fresh.popularidade.grupos.operarios = Math.min(100, fresh.popularidade.grupos.operarios + 15);
+            fresh.popularidade.grupos.sindicatos = Math.min(100, fresh.popularidade.grupos.sindicatos + 10);
+          } else if (id === 'inflacao') {
+            fresh.popularidade.classes.classe_de = Math.min(100, fresh.popularidade.classes.classe_de + 10);
+            fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 10);
+          } else if (id === 'superavit') {
+            fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 25);
+            fresh.economia.confiancaEmpresarial = Math.min(100, fresh.economia.confiancaEmpresarial + 15);
+            fresh.popularidade.classes.classe_de = Math.max(5, fresh.popularidade.classes.classe_de - 15);
+            fresh.popularidade.grupos.servidores = Math.max(5, fresh.popularidade.grupos.servidores - 20);
+          } else if (id === 'dolar') {
+            fresh.popularidade.grupos.empresarios = Math.min(100, fresh.popularidade.grupos.empresarios + 15);
+            fresh.popularidade.classes.classe_ab = Math.min(100, fresh.popularidade.classes.classe_ab + 15);
+            fresh.popularidade.grupos.agro = Math.max(5, fresh.popularidade.grupos.agro - 10);
+          } else if (id === 'orcamento_livre') {
+            fresh.popularidade.classes.classe_de = Math.min(100, fresh.popularidade.classes.classe_de + 20);
+            fresh.popularidade.grupos.sindicatos = Math.min(100, fresh.popularidade.grupos.sindicatos + 15);
+            fresh.popularidade.grupos.mercado = Math.max(5, fresh.popularidade.grupos.mercado - 15);
+          } else if (id === 'salario_minimo') {
+            fresh.popularidade.grupos.operarios = Math.min(100, fresh.popularidade.grupos.operarios + 25);
+            fresh.popularidade.classes.classe_de = Math.min(100, fresh.popularidade.classes.classe_de + 20);
+            fresh.popularidade.grupos.empresarios = Math.max(5, fresh.popularidade.grupos.empresarios - 15);
+          } else if (id === 'educacao') {
+            fresh.popularidade.grupos.professores = Math.min(100, fresh.popularidade.grupos.professores + 30);
+            fresh.popularidade.grupos.servidores = Math.min(100, fresh.popularidade.grupos.servidores + 10);
+            fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 10);
+          } else if (id === 'saude') {
+            fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 15);
+            fresh.popularidade.grupos.servidores = Math.min(100, fresh.popularidade.grupos.servidores + 15);
+            fresh.popularidade.classes.classe_de = Math.min(100, fresh.popularidade.classes.classe_de + 10);
+          } else if (id === 'popularidade') {
+            fresh.popularidade.geral = Math.min(100, fresh.popularidade.geral + 15);
+            fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 10);
+            fresh.congresso.relacaoPresidenteCamara = Math.max(10, fresh.congresso.relacaoPresidenteCamara - 10);
+            fresh.congresso.relacaoPresidenteSenado = Math.max(10, fresh.congresso.relacaoPresidenteSenado - 10);
+          } else if (id === 'governabilidade') {
+            fresh.congresso.relacaoPresidenteCamara = Math.min(100, fresh.congresso.relacaoPresidenteCamara + 20);
+            fresh.congresso.relacaoPresidenteSenado = Math.min(100, fresh.congresso.relacaoPresidenteSenado + 20);
+            fresh.popularidade.geral = Math.max(5, fresh.popularidade.geral - 10);
+          } else if (id === 'anticorrupcao') {
+            fresh.popularidade.classes.classe_ab = Math.min(100, fresh.popularidade.classes.classe_ab + 20);
+            fresh.popularidade.grupos.advogados = Math.min(100, fresh.popularidade.grupos.advogados + 20);
+            if (fresh.pgr) fresh.pgr.alinhamentoGoverno = Math.min(100, (fresh.pgr.alinhamentoGoverno || 60) + 15);
+            (fresh.partidos || []).forEach(p => {
+              if (p.posicaoAtual === 'centrao') p.lealdade = Math.max(10, p.lealdade - 20);
+            });
+          } else if (id === 'stf_harmonia') {
+            fresh.stf.climaHarmonia = Math.min(100, fresh.stf.climaHarmonia + 25);
+            fresh.popularidade.grupos.advogados = Math.min(100, fresh.popularidade.grupos.advogados + 15);
+            fresh.popularidade.grupos.evangelicos = Math.max(5, fresh.popularidade.grupos.evangelicos - 10);
+          } else if (id === 'seguranca') {
+            fresh.popularidade.grupos.militares_seguranca = Math.min(100, fresh.popularidade.grupos.militares_seguranca + 35);
+            fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 10);
+            fresh.popularidade.grupos.sindicatos = Math.max(5, fresh.popularidade.grupos.sindicatos - 20);
+            fresh.popularidade.grupos.professores = Math.max(5, fresh.popularidade.grupos.professores - 15);
+          } else if (id === 'agro') {
+            fresh.popularidade.grupos.agro = Math.min(100, fresh.popularidade.grupos.agro + 35);
+            fresh.popularidade.grupos.professores = Math.max(5, fresh.popularidade.grupos.professores - 20);
+            fresh.economia.reservaInternacional = Number(((fresh.economia.reservaInternacional || 350) + 1.0).toFixed(1));
+          } else if (id === 'ecologia') {
+            fresh.popularidade.grupos.professores = Math.min(100, fresh.popularidade.grupos.professores + 30);
+            fresh.popularidade.grupos.agro = Math.max(5, fresh.popularidade.grupos.agro - 25);
+            fresh.economia.reservaInternacional = Number(((fresh.economia.reservaInternacional || 350) + 0.5).toFixed(1));
+          } else if (id === 'infraestrutura') {
+            fresh.popularidade.grupos.empresarios = Math.min(100, fresh.popularidade.grupos.empresarios + 20);
+            fresh.popularidade.grupos.operarios = Math.min(100, fresh.popularidade.grupos.operarios + 20);
+            fresh.economia.confiancaEmpresarial = Math.min(100, fresh.economia.confiancaEmpresarial + 15);
+            if (!fresh.indicadoresSociais) fresh.indicadoresSociais = { idh: 0.765, saudePublica: 58, educacaoIdeb: 60, criminalidade: 64, meioAmbiente: 52, infraestrutura: 48, pobrezaExtrema: 5.6 };
+            fresh.indicadoresSociais.infraestrutura = Math.min(100, fresh.indicadoresSociais.infraestrutura + 6);
+          } else if (id === 'reforma_tributaria') {
+            fresh.popularidade.grupos.mercado = Math.min(100, fresh.popularidade.grupos.mercado + 25);
+            fresh.popularidade.classes.classe_c = Math.min(100, fresh.popularidade.classes.classe_c + 15);
+            fresh.popularidade.classes.classe_ab = Math.max(5, fresh.popularidade.classes.classe_ab - 15);
+            fresh.congresso.relacaoPresidenteCamara = Math.max(10, fresh.congresso.relacaoPresidenteCamara - 10);
+            fresh.congresso.relacaoPresidenteSenado = Math.max(10, fresh.congresso.relacaoPresidenteSenado - 10);
+          } else if (id === 'habitacao_saneamento') {
+            fresh.popularidade.classes.classe_de = Math.min(100, fresh.popularidade.classes.classe_de + 25);
+            fresh.popularidade.grupos.operarios = Math.min(100, fresh.popularidade.grupos.operarios + 20);
+            fresh.popularidade.grupos.mercado = Math.max(5, fresh.popularidade.grupos.mercado - 10);
+            if (!fresh.indicadoresSociais) fresh.indicadoresSociais = { idh: 0.765, saudePublica: 58, educacaoIdeb: 60, criminalidade: 64, meioAmbiente: 52, infraestrutura: 48, pobrezaExtrema: 5.6 };
+            fresh.indicadoresSociais.pobrezaExtrema = Math.max(1.0, fresh.indicadoresSociais.pobrezaExtrema - 0.4);
+            fresh.indicadoresSociais.saudePublica = Math.min(100, fresh.indicadoresSociais.saudePublica + 4);
+          } else if (id === 'ciencia_tecnologia') {
+            fresh.popularidade.grupos.professores = Math.min(100, fresh.popularidade.grupos.professores + 35);
+            fresh.popularidade.grupos.empresarios = Math.min(100, fresh.popularidade.grupos.empresarios + 15);
+            fresh.popularidade.grupos.militares_seguranca = Math.max(5, fresh.popularidade.grupos.militares_seguranca - 10);
+            if (!fresh.indicadoresSociais) fresh.indicadoresSociais = { idh: 0.765, saudePublica: 58, educacaoIdeb: 60, criminalidade: 64, meioAmbiente: 52, infraestrutura: 48, pobrezaExtrema: 5.6 };
+            fresh.indicadoresSociais.educacaoIdeb = Math.min(100, fresh.indicadoresSociais.educacaoIdeb + 4);
+          } else if (id === 'reforma_politica') {
+            fresh.popularidade.geral = Math.min(100, fresh.popularidade.geral + 25);
+            fresh.popularidade.classes.classe_ab = Math.min(100, fresh.popularidade.classes.classe_ab + 20);
+            (fresh.partidos || []).forEach(p => {
+              if (p.posicaoAtual === 'centrao' || p.posicaoAtual === 'oposicao') {
+                p.lealdade = Math.max(5, p.lealdade - 20);
+              }
+            });
+          } else if (id === 'defesa_nacional') {
+            fresh.popularidade.grupos.militares_seguranca = Math.min(100, fresh.popularidade.grupos.militares_seguranca + 40);
+            fresh.popularidade.grupos.professores = Math.max(5, fresh.popularidade.grupos.professores - 20);
+            fresh.popularidade.classes.classe_de = Math.max(5, fresh.popularidade.classes.classe_de - 15);
+          } else if (id === 'politica_externa_multilateral') {
+            fresh.economia.reservaInternacional = Number(((fresh.economia.reservaInternacional || 350) + 2.0).toFixed(1));
+            fresh.popularidade.grupos.empresarios = Math.min(100, fresh.popularidade.grupos.empresarios + 10);
+            fresh.popularidade.grupos.mercado = Math.max(5, fresh.popularidade.grupos.mercado - 10);
+            fresh.popularidade.classes.classe_ab = Math.max(5, fresh.popularidade.classes.classe_ab - 10);
+          } else if (id === 'povos_indigenas') {
+            fresh.popularidade.grupos.professores = Math.min(100, fresh.popularidade.grupos.professores + 35);
+            fresh.popularidade.grupos.agro = Math.max(5, fresh.popularidade.grupos.agro - 30);
+            if (!fresh.indicadoresSociais) fresh.indicadoresSociais = { idh: 0.765, saudePublica: 58, educacaoIdeb: 60, criminalidade: 64, meioAmbiente: 52, infraestrutura: 48, pobrezaExtrema: 5.6 };
+            fresh.indicadoresSociais.meioAmbiente = Math.min(100, fresh.indicadoresSociais.meioAmbiente + 6);
           }
         });
       }

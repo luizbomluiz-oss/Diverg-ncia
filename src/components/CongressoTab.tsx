@@ -1,5 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { GameState, PoliticalParty, SpecialGroup, BargainAgreement, LawProject, Deputado } from '../types';
+import { GameState, PoliticalParty, SpecialGroup, BargainAgreement, LawProject, Deputado, Suplente } from '../types';
+import { BANCO_SUPLENTES_DATABASE } from '../data/bancoSuplentes';
+import { SuplentesDatabaseModal } from './SuplentesDatabaseModal';
 import { sound } from '../utils/audio';
 import { calculateLawVoteEstimate } from '../utils/legislative';
 import { distribuirFundoParaDeputado } from '../utils/desvioCorrupcaoLogic';
@@ -41,6 +43,8 @@ import {
   Archive,
   Wallet,
   Lock,
+  Gavel,
+  History,
   X
 } from 'lucide-react';
 
@@ -91,11 +95,23 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
   const [selectedComissaoSigla, setSelectedComissaoSigla] = useState<string | null>(null);
   const [isMesaModalOpen, setIsMesaModalOpen] = useState<boolean>(false);
   const [isDeputadosGalleryOpen, setIsDeputadosGalleryOpen] = useState<boolean>(false);
+  const [isSuplentesModalOpen, setIsSuplentesModalOpen] = useState<boolean>(false);
+  const [galleryTab, setGalleryTab] = useState<'ativos' | 'suplentes' | 'cassados'>('ativos');
   const [depSearchTerm, setDepSearchTerm] = useState<string>('');
   const [depPartyFilter, setDepPartyFilter] = useState<string>('todos');
   const [depStateFilter, setDepStateFilter] = useState<string>('todos');
   const [depTraitFilter, setDepTraitFilter] = useState<string>('todos');
+  const [depStatusFilter, setDepStatusFilter] = useState<'todos' | 'suplentes' | 'acusados' | 'comprados' | 'investigados'>('todos');
   const [depSortBy, setDepSortBy] = useState<'competencia' | 'cadeiras' | 'nome' | 'idade'>('competencia');
+
+  // Suplentes Database search states
+  const [suplenteSearchTerm, setSuplenteSearchTerm] = useState<string>('');
+  const [suplentePartyFilter, setSuplentePartyFilter] = useState<string>('todos');
+  const [suplenteStateFilter, setSuplenteStateFilter] = useState<string>('todos');
+  const [suplenteStatusFilter, setSuplenteStatusFilter] = useState<'todos' | 'disponivel' | 'empossado' | 'ex_titulares'>('todos');
+  const [suplenteOrdemFilter, setSuplenteOrdemFilter] = useState<string>('todos');
+  const [suplenteSortBy, setSuplenteSortBy] = useState<'ordem' | 'competencia' | 'votos' | 'experiencia' | 'nome'>('ordem');
+  const [selectedSuplenteDetail, setSelectedSuplenteDetail] = useState<Suplente | null>(null);
 
   const parties = state.partidos || [];
   const agreements = state.acordosBarganha || [];
@@ -145,6 +161,123 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
   });
 
   const activeParty = parties.find(p => p.id === activePartyId) || parties[0];
+
+  // Políticos cassados e suplentes ativos
+  const suplentesAtivosCount = (state.deputados || []).filter(d => d.isSuplenteEmExercicio).length;
+  
+  const cassadosTotais = useMemo(() => {
+    const list = [...(state.politicosCassados || [])];
+    
+    // Se a lista estiver vazia mas tiver inquéritos condenados ou suplentes com nome de titular, preenche retroativamente
+    const inqueritosCondenados = [
+      ...(state.inqueritosMPF || []),
+      ...(state.historicoInqueritosMPF || [])
+    ].filter(i => i.status === 'julgado_condenado');
+
+    inqueritosCondenados.forEach(inq => {
+      // Ministro cassado
+      if (!list.some(c => c.nome === inq.ministroNome)) {
+        list.push({
+          id: `rec_min_${inq.id}`,
+          nome: inq.ministroNome || 'Ex-Ministro',
+          cargo: 'Ministro de Estado',
+          partidoSigla: inq.partidoSigla || 'GOV',
+          foto: '👔',
+          mesCassacao: inq.mesInicio || state.mes,
+          anoCassacao: state.ano,
+          motivo: `Condenado pelo Plenário do STF por esquema de desvio de verbas e corrupção na pasta ${inq.ministerioNome}.`,
+          suplenteOuSubstitutoNome: 'Pasta Vaga (Aguardando Nomeação)',
+          valorDesvioMi: inq.valorTotalDesviadoMi
+        });
+      }
+
+      // Deputados associados
+      if (inq.nomesDeputadosBeneficiados && inq.nomesDeputadosBeneficiados.length > 0) {
+        inq.nomesDeputadosBeneficiados.forEach((nomeDep, idx) => {
+          if (!list.some(c => c.nome === nomeDep)) {
+            list.push({
+              id: `rec_dep_${inq.id}_${idx}`,
+              nome: nomeDep,
+              cargo: 'Deputado Federal',
+              partidoSigla: inq.partidoSigla,
+              foto: '🏛️',
+              mesCassacao: inq.mesInicio || state.mes,
+              anoCassacao: state.ano,
+              motivo: `Cassado pelo STF por recebimento de propinas e caixa paralelo do ${inq.ministerioNome}.`,
+              suplenteOuSubstitutoNome: 'Suplente Diplomado do Partido',
+              valorDesvioMi: inq.valorTotalDesviadoMi
+            });
+          }
+        });
+      }
+    });
+
+    // Também verifica suplentes na câmara que possuem substituiuDeputadoNome
+    (state.deputados || []).filter(d => d.isSuplenteEmExercicio && d.substituiuDeputadoNome).forEach(sup => {
+      if (!list.some(c => c.nome === sup.substituiuDeputadoNome)) {
+        list.push({
+          id: `rec_sup_${sup.id}`,
+          nome: sup.substituiuDeputadoNome!,
+          cargo: 'Deputado Federal',
+          partidoSigla: sup.partidoId.toUpperCase(),
+          foto: '🏛️',
+          mesCassacao: state.mes,
+          anoCassacao: state.ano,
+          motivo: `Cassado pelo Plenário do STF por envolvimento em inquérito de corrupção.`,
+          suplenteOuSubstitutoNome: `${sup.nome}`,
+          valorDesvioMi: 15
+        });
+      }
+    });
+
+    return list;
+  }, [state.politicosCassados, state.inqueritosMPF, state.historicoInqueritosMPF, state.deputados, state.mes, state.ano]);
+
+  // Banco oficial de suplentes do TSE / Câmara
+  const bancoSuplentesList = useMemo(() => {
+    if (state.bancoSuplentes && state.bancoSuplentes.length > 0) return state.bancoSuplentes;
+    return BANCO_SUPLENTES_DATABASE;
+  }, [state.bancoSuplentes]);
+
+  // Suplentes filtrados e ordenados para busca
+  const filteredSuplentesList = useMemo(() => {
+    return bancoSuplentesList
+      .filter(s => {
+        const matchesSearch = 
+          s.nome.toLowerCase().includes(suplenteSearchTerm.toLowerCase()) ||
+          s.estado.toLowerCase().includes(suplenteSearchTerm.toLowerCase()) ||
+          (s.biografia && s.biografia.toLowerCase().includes(suplenteSearchTerm.toLowerCase())) ||
+          (s.historicoPosse && s.historicoPosse.deputadoCassadoNome.toLowerCase().includes(suplenteSearchTerm.toLowerCase()));
+
+        const matchesParty = suplentePartyFilter === 'todos' || s.partidoId === suplentePartyFilter;
+        const matchesEstado = suplenteStateFilter === 'todos' || s.estado === suplenteStateFilter;
+        const isExTitular = s.id.startsWith('sup_exdep') || (s.biografia && s.biografia.includes('Ex-deputado'));
+        const matchesStatus = 
+          suplenteStatusFilter === 'todos' || 
+          (suplenteStatusFilter === 'ex_titulares' ? isExTitular : s.status === suplenteStatusFilter);
+        const matchesOrdem = suplenteOrdemFilter === 'todos' || 
+          (suplenteOrdemFilter === '1' && s.ordem === 1) ||
+          (suplenteOrdemFilter === '2' && s.ordem === 2) ||
+          (suplenteOrdemFilter === '3plus' && s.ordem >= 3);
+
+        return matchesSearch && matchesParty && matchesEstado && matchesStatus && matchesOrdem;
+      })
+      .sort((a, b) => {
+        if (suplenteSortBy === 'ordem') {
+          if (a.partidoId !== b.partidoId) return a.partidoId.localeCompare(b.partidoId);
+          return a.ordem - b.ordem;
+        }
+        if (suplenteSortBy === 'competencia') return b.competencia - a.competencia;
+        if (suplenteSortBy === 'votos') return (b.votosEleicao || 0) - (a.votosEleicao || 0);
+        if (suplenteSortBy === 'experiencia') return b.experiencia - a.experiencia;
+        return a.nome.localeCompare(b.nome);
+      });
+  }, [bancoSuplentesList, suplenteSearchTerm, suplentePartyFilter, suplenteStateFilter, suplenteStatusFilter, suplenteOrdemFilter, suplenteSortBy]);
+
+  // Lista única de estados dos suplentes
+  const suplentesEstados = useMemo(() => {
+    return Array.from(new Set(bancoSuplentesList.map(s => s.estado).filter(Boolean))).sort();
+  }, [bancoSuplentesList]);
 
   // Commissions filter
   const filteredComissoes = COMISSOES_PERMANENTES.filter(c => {
@@ -392,18 +525,43 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
         <div className="lg:col-span-5 bg-slate-900 rounded-xl p-5 border border-slate-800 flex flex-col justify-between">
           <div className="space-y-3">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <h3 className="font-bold text-slate-100 text-sm font-cinzel">Bancadas Partidárias</h3>
                 <button
                   onClick={() => {
+                    setGalleryTab('ativos');
                     setDepPartyFilter('todos');
                     setIsDeputadosGalleryOpen(true);
                   }}
-                  className="px-2 py-0.5 rounded bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 border border-indigo-700 text-[10px] font-bold flex items-center gap-1 transition-all"
+                  className="px-2 py-0.5 rounded bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 border border-indigo-700 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
                 >
                   <Users size={11} />
                   <span>Galeria (513)</span>
                 </button>
+                <button
+                  onClick={() => {
+                    setGalleryTab('suplentes');
+                    setIsDeputadosGalleryOpen(true);
+                  }}
+                  className="px-2 py-0.5 rounded bg-cyan-950/80 hover:bg-cyan-900 text-cyan-300 border border-cyan-700 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+                  title="Abrir Banco de Dados Oficial de Suplentes Diplomados (TSE/Câmara)"
+                >
+                  <Vote size={11} />
+                  <span>Suplentes ({bancoSuplentesList.length})</span>
+                </button>
+                {((state.politicosCassados && state.politicosCassados.length > 0) || (state.deputados || []).some(d => d.isSuplenteEmExercicio)) && (
+                  <button
+                    onClick={() => {
+                      setGalleryTab('cassados');
+                      setIsDeputadosGalleryOpen(true);
+                    }}
+                    className="px-2 py-0.5 rounded bg-red-950/80 hover:bg-red-900 text-red-300 border border-red-700 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer animate-pulse"
+                    title="Ver políticos cassados pelo STF e suplentes"
+                  >
+                    <Gavel size={11} />
+                    <span>Cassados ({state.politicosCassados?.length || (state.deputados || []).filter(d => d.isSuplenteEmExercicio).length})</span>
+                  </button>
+                )}
               </div>
               <div className="flex gap-1 text-[11px]">
                 {(['todos', 'base', 'centrao', 'oposicao'] as const).map(f => (
@@ -1244,93 +1402,549 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
       {isDeputadosGalleryOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-            {/* Modal Header */}
-            <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-950">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 flex items-center justify-center text-xl shrink-0">
-                  <Users size={20} />
+            {/* Modal Header with Tabs */}
+            <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-950 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 ${
+                    galleryTab === 'ativos'
+                      ? 'bg-amber-500/20 border border-amber-500/40 text-amber-300'
+                      : galleryTab === 'suplentes'
+                      ? 'bg-cyan-500/20 border border-cyan-500/40 text-cyan-300'
+                      : 'bg-red-500/20 border border-red-500/40 text-red-300'
+                  }`}>
+                    {galleryTab === 'ativos' ? <Users size={20} /> : galleryTab === 'suplentes' ? <Vote size={20} /> : <Gavel size={20} className="text-red-400" />}
+                  </div>
+                  <div>
+                    <h2 className="text-base sm:text-lg font-bold font-cinzel text-slate-100 flex items-center gap-2">
+                      <span>
+                        {galleryTab === 'ativos' 
+                          ? 'Galeria dos Deputados Federais' 
+                          : galleryTab === 'suplentes'
+                          ? 'Banco de Dados Oficial de Suplentes (TSE)'
+                          : 'Políticos Cassados & Suplentes'}
+                      </span>
+                      <span className={`text-xs font-mono px-2 py-0.5 rounded border ${
+                        galleryTab === 'ativos'
+                          ? 'bg-slate-800 text-amber-400 border-slate-700'
+                          : galleryTab === 'suplentes'
+                          ? 'bg-cyan-950 text-cyan-300 border-cyan-800'
+                          : 'bg-red-950 text-red-300 border-red-800'
+                      }`}>
+                        {galleryTab === 'ativos' 
+                          ? '513 Parlamentares' 
+                          : galleryTab === 'suplentes'
+                          ? `${bancoSuplentesList.length} Suplentes Cadastrados`
+                          : 'Registro Histórico STF'}
+                      </span>
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      {galleryTab === 'ativos' 
+                        ? 'Retratos oficiais, filiação partidária, estados de origem, competência técnica e traços políticos.'
+                        : galleryTab === 'suplentes'
+                        ? 'Linha sucessória diplomada pelo TSE por partido e estado. Busca automática em caso de cassação de mandato.'
+                        : 'Histórico oficial de parlamentares e ministros com mandatos cassados pelo STF e seus respectivos suplentes empossados.'}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-lg font-bold font-cinzel text-slate-100 flex items-center gap-2">
-                    <span>Galeria dos Deputados Federais</span>
-                    <span className="text-xs font-mono bg-slate-800 px-2 py-0.5 rounded text-amber-400 border border-slate-700">
-                      513 Parlamentares
+                <button
+                  onClick={() => setIsDeputadosGalleryOpen(false)}
+                  className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Navigation Tabs between Ativos, Suplentes and Cassados */}
+              <div className="flex items-center gap-2 border-t border-slate-800/80 pt-3 flex-wrap">
+                <button
+                  onClick={() => setGalleryTab('ativos')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                    galleryTab === 'ativos'
+                      ? 'bg-amber-500 text-slate-950 shadow-md'
+                      : 'bg-slate-900 text-slate-400 hover:text-slate-200 hover:bg-slate-850 border border-slate-800'
+                  }`}
+                >
+                  <Users size={14} />
+                  <span>Deputados Ativos (513)</span>
+                  {suplentesAtivosCount > 0 && (
+                    <span className="ml-1 px-1.5 py-0.2 rounded bg-cyan-900 text-cyan-200 text-[10px] font-mono border border-cyan-700">
+                      {suplentesAtivosCount} Suplente(s)
                     </span>
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    Retratos oficiais, filiação partidária, estados de origem, competência técnica e traços políticos.
-                  </p>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => setGalleryTab('suplentes')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                    galleryTab === 'suplentes'
+                      ? 'bg-cyan-600 text-white shadow-md'
+                      : 'bg-slate-900 text-slate-400 hover:text-slate-200 hover:bg-slate-850 border border-slate-800'
+                  }`}
+                >
+                  <Vote size={14} />
+                  <span>Banco de Suplentes (TSE)</span>
+                  <span className="ml-1 px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 text-[10px] font-mono border border-cyan-800">
+                    {bancoSuplentesList.length}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => setGalleryTab('cassados')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                    galleryTab === 'cassados'
+                      ? 'bg-red-600 text-white shadow-md'
+                      : 'bg-slate-900 text-slate-400 hover:text-slate-200 hover:bg-slate-850 border border-slate-800'
+                  }`}
+                >
+                  <Gavel size={14} />
+                  <span>Políticos Cassados</span>
+                  <span className={`ml-1 px-1.5 py-0.2 rounded text-[10px] font-mono border ${
+                    cassadosTotais.length > 0 
+                      ? 'bg-red-950 text-red-300 border-red-800 font-bold' 
+                      : 'bg-slate-800 text-slate-400 border-slate-700'
+                  }`}>
+                    {cassadosTotais.length}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {galleryTab === 'cassados' ? (
+              /* TAB DE POLÍTICOS CASSADOS */
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 max-h-[65vh] space-y-4">
+                <div className="bg-red-950/30 border border-red-800/40 rounded-xl p-4 text-xs text-red-200 flex items-start gap-3">
+                  <Gavel size={20} className="text-red-400 shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="block text-sm text-red-300 font-cinzel">Registro Oficial de Inelegibilidade e Perda de Mandato</strong>
+                    <p className="mt-1 text-slate-300 leading-relaxed">
+                      Parlamentares condenados pelo Plenário do Supremo Tribunal Federal (maioria de 6 votos) perdem imediatamente o mandato eletivo, tornam-se inelegíveis pela Lei da Ficha Limpa e são sumariamente substituídos pelo próximo suplente diplomado do partido.
+                    </p>
+                  </div>
+                </div>
+
+                {cassadosTotais.length === 0 ? (
+                  <div className="py-16 text-center text-slate-500 space-y-3">
+                    <ShieldCheck size={44} className="mx-auto text-emerald-500/40" />
+                    <p className="text-sm font-semibold text-slate-400">Nenhum parlamentar ou ministro foi cassado até o momento.</p>
+                    <p className="text-xs text-slate-500 max-w-md mx-auto">
+                      Caso inquéritos do MPF avancem ao STF e obtenham maioria de 6 votos pela condenação, os políticos condenados perderão seus cargos e constarão neste livro público de registros.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {cassadosTotais.map((c, idx) => (
+                      <div
+                        key={c.id || idx}
+                        className="bg-slate-950 border border-red-900/60 rounded-xl p-4 space-y-3 relative overflow-hidden shadow-lg"
+                      >
+                        {/* Faixa decorativa de cassação */}
+                        <div className="absolute -right-8 top-3 bg-red-700 text-white text-[9px] uppercase font-black px-8 py-0.5 rotate-45 shadow">
+                          CASSADO
+                        </div>
+
+                        <div className="flex items-start gap-3">
+                          <Avatar 
+                            src={c.foto} 
+                            name={c.nome} 
+                            fallbackIcon={c.cargo === 'Ministro de Estado' ? '👔' : '🏛️'} 
+                            className="w-12 h-12 rounded-xl grayscale contrast-125 border border-red-800/80 shrink-0" 
+                          />
+                          <div className="min-w-0 flex-1 pr-6">
+                            <div className="flex items-center gap-2">
+                              <h4 className="font-bold text-slate-100 text-sm truncate">{c.nome}</h4>
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-amber-400 border border-slate-800 font-bold">
+                                {c.partidoSigla}
+                              </span>
+                            </div>
+                            <span className="text-xs font-semibold text-red-400 block mt-0.5">
+                              {c.cargo}
+                            </span>
+                            <span className="text-[11px] text-slate-400 block font-mono">
+                              Cassação: Mês {c.mesCassacao} &bull; Ano {c.anoCassacao}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Motivo da Condenação */}
+                        <div className="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-xs space-y-1">
+                          <div className="text-[11px] font-bold text-slate-400 flex items-center gap-1">
+                            <AlertTriangle size={12} className="text-amber-400" />
+                            <span>Decisão Judicial do STF:</span>
+                          </div>
+                          <p className="text-slate-300 text-xs leading-relaxed">
+                            {c.motivo}
+                          </p>
+                        </div>
+
+                        {/* Suplente que assumiu */}
+                        <div className="bg-cyan-950/40 border border-cyan-800/50 rounded-lg p-2.5 text-xs flex items-center justify-between">
+                          <div>
+                            <span className="text-[10px] text-cyan-400 font-bold uppercase block">
+                              🔄 Vaga Ocupada Por:
+                            </span>
+                            <strong className="text-cyan-200 text-xs font-mono">
+                              {c.suplenteOuSubstitutoNome || 'Suplente Diplomado'}
+                            </strong>
+                          </div>
+                          {c.cargo === 'Deputado Federal' && (
+                            <button
+                              onClick={() => {
+                                setGalleryTab('ativos');
+                                setDepStatusFilter('suplentes');
+                                if (c.suplenteOuSubstitutoNome) {
+                                  setDepSearchTerm(c.suplenteOuSubstitutoNome.split(' ')[0]);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded bg-cyan-900/80 hover:bg-cyan-800 text-cyan-200 text-[10px] font-bold transition-colors cursor-pointer border border-cyan-700"
+                            >
+                              Ver Suplente &rarr;
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : galleryTab === 'suplentes' ? (
+              /* TAB DO BANCO DE SUPLENTES (TSE / CÂMARA) */
+              <div className="flex-1 flex flex-col overflow-hidden">
+                {/* Stats Summary Bar */}
+                <div className="px-4 py-2.5 bg-slate-950 border-b border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs shrink-0">
+                  <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-2">
+                    <span className="text-slate-400 text-[11px] block">Banco Total TSE</span>
+                    <strong className="text-cyan-400 font-mono text-sm">{bancoSuplentesList.length} Suplentes</strong>
+                  </div>
+                  <div className="bg-slate-900/80 border border-emerald-900/40 rounded-lg p-2">
+                    <span className="text-slate-400 text-[11px] block">Disponíveis na Linha</span>
+                    <strong className="text-emerald-400 font-mono text-sm">
+                      {bancoSuplentesList.filter(s => s.status === 'disponivel').length} Diplomados
+                    </strong>
+                  </div>
+                  <div className="bg-slate-900/80 border border-cyan-900/40 rounded-lg p-2">
+                    <span className="text-slate-400 text-[11px] block">Empossados na Câmara</span>
+                    <strong className="text-cyan-300 font-mono text-sm">
+                      {bancoSuplentesList.filter(s => s.status === 'empossado').length} em Exercício
+                    </strong>
+                  </div>
+                  <div className="bg-slate-900/80 border border-amber-900/40 rounded-lg p-2">
+                    <span className="text-slate-400 text-[11px] block">Ex-Titulares Rotacionados</span>
+                    <strong className="text-amber-300 font-mono text-sm">
+                      {bancoSuplentesList.filter(s => s.id.startsWith('sup_exdep') || (s.biografia && s.biografia.includes('Ex-deputado'))).length} no Banco
+                    </strong>
+                  </div>
+                </div>
+
+                {/* Filters & Search Toolbar */}
+                <div className="p-4 border-b border-slate-800 bg-slate-900/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 shrink-0">
+                  {/* Search text */}
+                  <div className="relative lg:col-span-2">
+                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Buscar por nome, UF, perfil..."
+                      value={suplenteSearchTerm}
+                      onChange={(e) => setSuplenteSearchTerm(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                    />
+                  </div>
+
+                  {/* Party Filter */}
+                  <div>
+                    <select
+                      value={suplentePartyFilter}
+                      onChange={(e) => setSuplentePartyFilter(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                    >
+                      <option value="todos">Todos os Partidos</option>
+                      {parties.map(p => (
+                        <option key={p.id} value={p.id}>{p.sigla}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* State Filter */}
+                  <div>
+                    <select
+                      value={suplenteStateFilter}
+                      onChange={(e) => setSuplenteStateFilter(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                    >
+                      <option value="todos">Todos os Estados</option>
+                      {suplentesEstados.map(uf => (
+                        <option key={uf} value={uf}>{uf}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Status Filter */}
+                  <div>
+                    <select
+                      value={suplenteStatusFilter}
+                      onChange={(e) => setSuplenteStatusFilter(e.target.value as any)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 font-semibold"
+                    >
+                      <option value="todos">Todos os Status</option>
+                      <option value="disponivel">🟢 Disponíveis na Fila</option>
+                      <option value="empossado">🔵 Em Exercício (Empossados)</option>
+                      <option value="ex_titulares">🏛️ Ex-Titulares (Rotacionados)</option>
+                    </select>
+                  </div>
+
+                  {/* Sort By */}
+                  <div>
+                    <select
+                      value={suplenteSortBy}
+                      onChange={(e) => setSuplenteSortBy(e.target.value as any)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                    >
+                      <option value="ordem">Ordem de Sucessão</option>
+                      <option value="competencia">Maior Competência</option>
+                      <option value="votos">Mais Votados (TSE)</option>
+                      <option value="experiencia">Mais Experientes</option>
+                      <option value="nome">Nome Alfabético</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Suplentes Grid */}
+                <div className="flex-1 overflow-y-auto p-4 sm:p-6 max-h-[60vh]">
+                  {filteredSuplentesList.length === 0 ? (
+                    <div className="py-16 text-center text-slate-500 space-y-2">
+                      <Search size={36} className="mx-auto text-slate-600" />
+                      <p className="text-sm font-semibold text-slate-400">Nenhum suplente encontrado com os filtros aplicados.</p>
+                      <p className="text-xs text-slate-500">Tente ajustar o partido, estado ou termo de busca.</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                      {filteredSuplentesList.map(sup => {
+                        const party = parties.find(p => p.id === sup.partidoId);
+                        const isEmpossado = sup.status === 'empossado';
+                        const isExTitular = sup.id.startsWith('sup_exdep') || (sup.biografia && sup.biografia.includes('Ex-deputado'));
+
+                        return (
+                          <div
+                            key={sup.id}
+                            className={`rounded-xl p-4 border flex flex-col justify-between gap-3 transition-all relative overflow-hidden ${
+                              isEmpossado
+                                ? 'bg-slate-900/90 border-cyan-800/60 shadow-lg shadow-cyan-950/20'
+                                : isExTitular
+                                  ? 'bg-slate-950/90 border-amber-800/50 shadow-md'
+                                  : 'bg-slate-950/80 border-slate-800 hover:border-slate-700'
+                            }`}
+                          >
+                            {/* Status Ribbon */}
+                            <div className={`absolute top-0 right-0 text-[9px] font-bold uppercase px-2.5 py-0.5 rounded-bl-lg tracking-wider ${
+                              isEmpossado 
+                                ? 'bg-cyan-600 text-white' 
+                                : isExTitular
+                                  ? 'bg-amber-950 text-amber-300 border-b border-l border-amber-800'
+                                  : 'bg-emerald-950 text-emerald-400 border-b border-l border-emerald-800'
+                            }`}>
+                              {isEmpossado ? 'EMPOSSADO NA CÂMARA' : isExTitular ? 'EX-TITULAR (RENOVAÇÃO)' : `${sup.ordem}º SUPLENTE DIPLOMADO`}
+                            </div>
+
+                            {/* Top Info */}
+                            <div className="flex items-start gap-3 mt-1">
+                              <Avatar
+                                src={sup.foto}
+                                name={sup.nome}
+                                fallbackIcon="👤"
+                                className="w-12 h-12 rounded-xl bg-slate-900 border border-slate-800 shrink-0"
+                              />
+                              <div className="space-y-1 pr-12 min-w-0">
+                                <h4 className="font-bold text-slate-100 text-sm truncate">{sup.nome}</h4>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span
+                                    className="text-[10px] font-bold px-1.5 py-0.2 rounded text-slate-950"
+                                    style={{ backgroundColor: party?.cor || '#64748b' }}
+                                  >
+                                    {party?.sigla || sup.partidoId.toUpperCase()}
+                                  </span>
+                                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                                    UF: {sup.estado}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Posse Info if Empossado */}
+                            {isEmpossado && sup.historicoPosse && (
+                              <div className="bg-cyan-950/50 border border-cyan-800/60 rounded-lg p-2.5 text-xs space-y-1">
+                                <div className="flex items-center justify-between text-[11px] font-bold text-cyan-300">
+                                  <span>Assumiu Vaga de Titular:</span>
+                                  <span className="font-mono text-[10px] text-cyan-400">
+                                    Mês {sup.historicoPosse.mesPosse}/{sup.historicoPosse.anoPosse}
+                                  </span>
+                                </div>
+                                <p className="text-cyan-100 font-mono text-xs">
+                                  {sup.historicoPosse.deputadoCassadoNome}
+                                </p>
+                                <p className="text-slate-400 text-[10px]">
+                                  {sup.historicoPosse.motivo}
+                                </p>
+                              </div>
+                            )}
+
+                            {/* Stats */}
+                            <div className="bg-slate-900/60 border border-slate-800/80 rounded-lg p-2.5 space-y-2 text-xs">
+                              <div className="flex justify-between items-center text-slate-300">
+                                <span className="text-slate-400">Votos no TSE:</span>
+                                <strong className="text-amber-400 font-mono font-bold">
+                                  {sup.votosEleicao?.toLocaleString('pt-BR') || '---'} votos
+                                </strong>
+                              </div>
+                              <div className="space-y-1">
+                                <div className="flex justify-between items-center text-slate-300">
+                                  <span className="text-slate-400">Competência Legislativa:</span>
+                                  <strong className="text-emerald-400 font-mono">{sup.competencia}/100</strong>
+                                </div>
+                                <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                                  <div
+                                    className="bg-emerald-500 h-full rounded-full transition-all"
+                                    style={{ width: `${sup.competencia}%` }}
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex justify-between items-center text-slate-300">
+                                <span className="text-slate-400">Experiência Política:</span>
+                                <strong className="text-slate-200">{sup.experiencia} anos</strong>
+                              </div>
+                            </div>
+
+                            {/* Traits */}
+                            {sup.traits && sup.traits.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {sup.traits.map((t, idx) => (
+                                  <span
+                                    key={idx}
+                                    className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800"
+                                  >
+                                    {t}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Action Button */}
+                            {isEmpossado && (
+                              <button
+                                onClick={() => {
+                                  setGalleryTab('ativos');
+                                  setDepSearchTerm(sup.nome.split(' ')[0]);
+                                }}
+                                className="w-full py-1.5 rounded bg-cyan-900/80 hover:bg-cyan-800 text-cyan-200 text-xs font-bold transition-all cursor-pointer border border-cyan-700 flex items-center justify-center gap-1"
+                              >
+                                <Eye size={12} />
+                                <span>Ver na Galeria de Deputados</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
-              <button
-                onClick={() => setIsDeputadosGalleryOpen(false)}
-                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 flex items-center justify-center transition-colors"
-              >
-                <X size={18} />
-              </button>
-            </div>
+            ) : (
+              /* TAB DE DEPUTADOS ATIVOS */
+              <>
+                {/* Filter & Search Bar */}
+                <div className="p-4 border-b border-slate-800 bg-slate-900/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                  {/* Search text */}
+                  <div className="relative lg:col-span-2">
+                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Buscar deputado por nome..."
+                      value={depSearchTerm}
+                      onChange={(e) => setDepSearchTerm(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
 
-            {/* Filter & Search Bar */}
-            <div className="p-4 border-b border-slate-800 bg-slate-900/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-              {/* Search text */}
-              <div className="relative lg:col-span-2">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Buscar deputado por nome..."
-                  value={depSearchTerm}
-                  onChange={(e) => setDepSearchTerm(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
-                />
-              </div>
+                  {/* Party Filter */}
+                  <div>
+                    <select
+                      value={depPartyFilter}
+                      onChange={(e) => setDepPartyFilter(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                    >
+                      <option value="todos">Todos os Partidos</option>
+                      {parties.map(p => (
+                        <option key={p.id} value={p.id}>{p.sigla} ({p.deputados})</option>
+                      ))}
+                    </select>
+                  </div>
 
-              {/* Party Filter */}
-              <div>
-                <select
-                  value={depPartyFilter}
-                  onChange={(e) => setDepPartyFilter(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
-                >
-                  <option value="todos">Todos os Partidos</option>
-                  {parties.map(p => (
-                    <option key={p.id} value={p.id}>{p.sigla} ({p.deputados})</option>
-                  ))}
-                </select>
-              </div>
+                  {/* Trait Filter */}
+                  <div>
+                    <select
+                      value={depTraitFilter}
+                      onChange={(e) => setDepTraitFilter(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                    >
+                      <option value="todos">Todos os Perfis</option>
+                      <option value="centrao">Centrão</option>
+                      <option value="tecnico">Técnico</option>
+                      <option value="conservador">Conservador</option>
+                      <option value="progressista">Progressista</option>
+                      <option value="ruralista">Bancada Ruralista</option>
+                      <option value="seguranca">Bancada da Bala</option>
+                      <option value="evangelico">Bancada Evangélica</option>
+                      <option value="sindicalista">Sindicalista</option>
+                    </select>
+                  </div>
 
-              {/* Trait Filter */}
-              <div>
-                <select
-                  value={depTraitFilter}
-                  onChange={(e) => setDepTraitFilter(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
-                >
-                  <option value="todos">Todos os Perfis</option>
-                  <option value="centrao">Centrão</option>
-                  <option value="tecnico">Técnico</option>
-                  <option value="conservador">Conservador</option>
-                  <option value="progressista">Progressista</option>
-                  <option value="ruralista">Bancada Ruralista</option>
-                  <option value="seguranca">Bancada da Bala</option>
-                  <option value="evangelico">Bancada Evangélica</option>
-                  <option value="sindicalista">Sindicalista</option>
-                </select>
-              </div>
+                  {/* Status Filter (Suplentes, Acusados, etc.) */}
+                  <div>
+                    <select
+                      value={depStatusFilter}
+                      onChange={(e) => setDepStatusFilter(e.target.value as any)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500 font-medium"
+                    >
+                      <option value="todos">Todos os Status</option>
+                      <option value="suplentes">🔄 Suplentes em Exercício</option>
+                      <option value="acusados">⚠️ Acusados de Roubo</option>
+                      <option value="comprados">🤝 Voto Fiel Comprado</option>
+                      <option value="investigados">🚨 Investigados MPF</option>
+                    </select>
+                  </div>
 
-              {/* Sort By */}
-              <div>
-                <select
-                  value={depSortBy}
-                  onChange={(e) => setDepSortBy(e.target.value as any)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
-                >
-                  <option value="competencia">Maior Competência</option>
-                  <option value="cadeiras">Mais Influentes (Votos)</option>
-                  <option value="nome">Nome (A-Z)</option>
-                  <option value="idade">Idade</option>
-                </select>
-              </div>
-            </div>
+                  {/* Sort By */}
+                  <div>
+                    <select
+                      value={depSortBy}
+                      onChange={(e) => setDepSortBy(e.target.value as any)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                    >
+                      <option value="competencia">Maior Competência</option>
+                      <option value="cadeiras">Mais Influentes (Votos)</option>
+                      <option value="nome">Nome (A-Z)</option>
+                      <option value="idade">Idade</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Sub-header de contagem */}
+                {(() => {
+                  const suplentesCount = (state.deputados || []).filter(d => d.isSuplenteEmExercicio).length;
+                  if (suplentesCount === 0) return null;
+                  return (
+                    <div className="mx-4 mt-2 px-3 py-1.5 rounded-lg bg-cyan-950/50 border border-cyan-800/60 text-cyan-300 text-xs flex items-center justify-between font-mono">
+                      <span>🔄 <strong>{suplentesCount} Suplente(s) em Exercício</strong> no Plenário da Câmara após cassações do STF</span>
+                      {depStatusFilter !== 'suplentes' && (
+                        <button
+                          onClick={() => setDepStatusFilter('suplentes')}
+                          className="underline font-bold hover:text-cyan-200 cursor-pointer"
+                        >
+                          Filtrar apenas Suplentes
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
 
             {/* Deputies Grid */}
             <div className="flex-1 overflow-y-auto p-4 max-h-[60vh]">
@@ -1339,7 +1953,14 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                   const matchSearch = !depSearchTerm || dep.nome.toLowerCase().includes(depSearchTerm.toLowerCase());
                   const matchParty = depPartyFilter === 'todos' || dep.partidoId === depPartyFilter;
                   const matchTrait = depTraitFilter === 'todos' || (dep.traits && dep.traits.includes(depTraitFilter as any));
-                  return matchSearch && matchParty && matchTrait;
+                  
+                  let matchStatus = true;
+                  if (depStatusFilter === 'suplentes') matchStatus = !!dep.isSuplenteEmExercicio;
+                  else if (depStatusFilter === 'acusados') matchStatus = !!dep.tagAcusadoRoubo;
+                  else if (depStatusFilter === 'comprados') matchStatus = !!dep.lealdadeComprada;
+                  else if (depStatusFilter === 'investigados') matchStatus = !!dep.sobInvestigacaoMPF;
+
+                  return matchSearch && matchParty && matchTrait && matchStatus;
                 }).sort((a, b) => {
                   if (depSortBy === 'competencia') return b.competencia - a.competencia;
                   if (depSortBy === 'cadeiras') return b.cadeirasControle - a.cadeirasControle;
@@ -1356,8 +1977,9 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                           setDepSearchTerm('');
                           setDepPartyFilter('todos');
                           setDepTraitFilter('todos');
+                          setDepStatusFilter('todos');
                         }}
-                        className="text-xs text-amber-400 hover:underline"
+                        className="text-xs text-amber-400 hover:underline cursor-pointer"
                       >
                         Limpar Filtros
                       </button>
@@ -1418,8 +2040,16 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                             </div>
                           </div>
 
-                          {/* Status de Corrupção / Fidelidade */}
+                          {/* Status de Corrupção / Fidelidade / Suplência */}
                           <div className="flex flex-wrap gap-1">
+                            {dep.isSuplenteEmExercicio && (
+                              <span
+                                className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-700"
+                                title={dep.substituiuDeputadoNome ? `Assumiu a vaga parlamentar após cassação de ${dep.substituiuDeputadoNome}` : 'Suplente em exercício'}
+                              >
+                                🔄 Suplente {dep.substituiuDeputadoNome ? `(Subst. ${dep.substituiuDeputadoNome.split(' ')[0]})` : ''}
+                              </span>
+                            )}
                             {dep.lealdadeComprada && (
                               <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
                                 🤝 Voto Fiel Comprado
@@ -1479,10 +2109,12 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                 );
               })()}
             </div>
+              </>
+            )}
 
             {/* Modal Footer */}
             <div className="p-3 border-t border-slate-800 bg-slate-950 flex items-center justify-between text-xs text-slate-400">
-              <span>Fonte: Dados e retratos oficiais da Câmara dos Deputados</span>
+              <span>Fonte: Dados e retratos oficiais da Câmara dos Deputados e Tribunal Superior Eleitoral</span>
               <button
                 onClick={() => setIsDeputadosGalleryOpen(false)}
                 className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer"
@@ -1492,6 +2124,16 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal Dedicado de Suplentes */}
+      {isSuplentesModalOpen && (
+        <SuplentesDatabaseModal
+          isOpen={isSuplentesModalOpen}
+          onClose={() => setIsSuplentesModalOpen(false)}
+          bancoSuplentes={bancoSuplentesList}
+          parties={parties}
+        />
       )}
     </div>
   );

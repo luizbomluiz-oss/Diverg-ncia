@@ -51,6 +51,7 @@ export const STFTab: React.FC<STFTabProps> = ({
   const [isNominationModalOpen, setIsNominationModalOpen] = useState(false);
   const [selectedJuristForNomination, setSelectedJuristForNomination] = useState<Jurist | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [expandedLawId, setExpandedLawId] = useState<string | null>(null);
 
   React.useEffect(() => {
     if (autoOpenNomination) {
@@ -212,40 +213,82 @@ export const STFTab: React.FC<STFTabProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {judicializedLaws.map(law => (
-              <div
-                key={law.id}
-                className="bg-slate-950 p-4 rounded-xl border border-indigo-500/40 space-y-3 relative overflow-hidden shadow"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="text-[10px] font-mono text-indigo-400 uppercase font-bold">
-                      Ação Direta de Inconstitucionalidade (ADI)
+            {judicializedLaws.map(law => {
+              const autor = law.autorJudicializacao;
+              const isOposicao = autor?.lado === 'oposicao';
+              const isBase = autor?.lado === 'base';
+
+              return (
+                <div
+                  key={law.id}
+                  className="bg-slate-950 p-4 rounded-xl border border-indigo-500/40 space-y-3 relative overflow-hidden shadow"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-mono text-indigo-400 uppercase font-bold">
+                          {autor?.tipoAcao || 'ADI'} &bull; Art. 102, I, 'a' CF/88
+                        </span>
+                        {autor ? (
+                          <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold font-mono ${
+                            isOposicao
+                              ? 'bg-rose-950 text-rose-300 border border-rose-800'
+                              : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                          }`}>
+                            Autor: {autor.partidoSigla} ({isOposicao ? 'Oposição' : 'Base Aliada'})
+                          </span>
+                        ) : (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded font-bold font-mono bg-blue-950 text-blue-300 border border-blue-800">
+                            Autor: Advocacia-Geral da União (AGU)
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-bold text-slate-100 text-sm mt-1">{law.titulo}</h3>
+                    </div>
+
+                    <div className="p-2 bg-indigo-950 border border-indigo-500/60 rounded-xl text-center shrink-0">
+                      <span className="text-[9px] text-indigo-300 block font-mono font-bold">DADO D20</span>
+                      <strong className="text-amber-400 font-mono text-base">{law.d20Rolado}</strong>
+                    </div>
+                  </div>
+
+                  {/* Alerta de Liminar Suspensa */}
+                  {law.liminarConcedida && (
+                    <div className="bg-amber-950/50 border border-amber-500/40 p-2 rounded text-[11px] text-amber-200 flex items-start gap-1.5">
+                      <Scale size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Medida Cautelar Deferida:</strong> Eficácia suspensa monocraticamente pelo Relator até a deliberação do Plenário de 11 Ministros.
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-800 text-xs">
+                    <div className="flex items-center gap-1.5 text-slate-300">
+                      <Clock size={14} className="text-indigo-400" />
+                      <span>Tempo Restante:</span>
+                    </div>
+                    <strong className="font-mono text-amber-300 font-bold">
+                      {law.mesesRestantesSTF} mês(es)
+                    </strong>
+                  </div>
+
+                  <p className="text-[11px] text-slate-300 bg-slate-900 p-2.5 rounded border border-slate-800">
+                    <strong className="text-slate-400 block text-[10px] uppercase font-mono mb-0.5">Tese Constitucional Alegada:</strong>
+                    {autor?.motivo || law.motivoVeto || 'Aguardando pauta do Relator para deliberação do Plenário de 11 Ministros.'}
+                  </p>
+
+                  <div className="text-[10px] font-mono text-slate-400 flex items-center justify-between">
+                    <span>
+                      {isOposicao
+                        ? '⚡ Risco: 6+ votos SIM anulam a lei e impõem revés ao Planalto.'
+                        : (isBase
+                          ? '🛡️ Defesa: 6+ votos SIM anulam imposição do Congresso.'
+                          : '⚖️ Julgamento de constitucionalidade da matéria.')}
                     </span>
-                    <h3 className="font-bold text-slate-100 text-sm mt-0.5">{law.titulo}</h3>
-                  </div>
-
-                  <div className="p-2 bg-indigo-950 border border-indigo-500/60 rounded-xl text-center shrink-0">
-                    <span className="text-[9px] text-indigo-300 block font-mono font-bold">DADO D20</span>
-                    <strong className="text-amber-400 font-mono text-base">{law.d20Rolado}</strong>
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
-                  <div className="flex items-center gap-1.5 text-slate-300">
-                    <Clock size={14} className="text-indigo-400" />
-                    <span>Tempo Restante:</span>
-                  </div>
-                  <strong className="font-mono text-amber-300 font-bold">
-                    {law.mesesRestantesSTF} mês(es)
-                  </strong>
-                </div>
-
-                <p className="text-[11px] text-slate-400 bg-slate-900 p-2 rounded border border-slate-800">
-                  {law.motivoVeto || 'Aguardando pauta do Relator para deliberação do Plenário de 11 Ministros.'}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -585,23 +628,107 @@ export const STFTab: React.FC<STFTabProps> = ({
           <div className="space-y-3">
             {judgedLaws.map(law => {
               const res = law.plenarioVotacaoSTF!;
+              const autor = law.autorJudicializacao;
+              const isOposicao = autor?.lado === 'oposicao';
+              const isBase = autor?.lado === 'base';
+
+              let badgeText = '';
+              let badgeStyle = '';
+
+              if (isOposicao) {
+                if (res.resultado === 'procedente') {
+                  badgeText = 'PROCEDENTE (Lei Anulada / Derrota do Planalto)';
+                  badgeStyle = 'bg-rose-950 text-rose-300 border border-rose-800';
+                } else {
+                  badgeText = 'IMPROCEDENTE (Lei Declarada Constitucional / Vitória do Planalto)';
+                  badgeStyle = 'bg-emerald-950 text-emerald-300 border border-emerald-800';
+                }
+              } else if (isBase) {
+                if (res.resultado === 'procedente') {
+                  badgeText = 'PROCEDENTE (Promulgação do Congresso Anulada / Vitória do Planalto)';
+                  badgeStyle = 'bg-emerald-950 text-emerald-300 border border-emerald-800';
+                } else {
+                  badgeText = 'IMPROCEDENTE (Lei do Congresso Mantida / Derrota do Planalto)';
+                  badgeStyle = 'bg-rose-950 text-rose-300 border border-rose-800';
+                }
+              } else {
+                if (res.resultado === 'procedente') {
+                  badgeText = 'PROCEDENTE (Vitória do Planalto)';
+                  badgeStyle = 'bg-emerald-950 text-emerald-300 border border-emerald-800';
+                } else {
+                  badgeText = 'IMPROCEDENTE (Mantido Congresso)';
+                  badgeStyle = 'bg-rose-950 text-rose-300 border border-rose-800';
+                }
+              }
+
+              const isExpanded = expandedLawId === law.id;
+
               return (
-                <div key={law.id} className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <strong className="text-slate-200 font-bold text-sm">{law.titulo}</strong>
-                    <span className={`px-2 py-0.5 rounded font-mono font-bold text-[11px] ${
-                      res.resultado === 'procedente'
-                        ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                        : 'bg-rose-950 text-rose-300 border border-rose-800'
-                    }`}>
-                      {res.resultado === 'procedente' ? 'PROCEDENTE (Vitória do Planalto)' : 'IMPROCEDENTE (Mantido Congresso)'}
+                <div key={law.id} className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3 text-xs transition-all">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
+                        <span className="text-[10px] font-mono text-indigo-400 font-bold uppercase">
+                          {autor?.tipoAcao || 'ADI'}
+                        </span>
+                        {autor && (
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300 font-semibold">
+                            Autor: {autor.partidoSigla} ({isOposicao ? 'Oposição' : 'Base'})
+                          </span>
+                        )}
+                      </div>
+                      <strong className="text-slate-200 font-bold text-sm">{law.titulo}</strong>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded font-mono font-bold text-[11px] ${badgeStyle}`}>
+                      {badgeText}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-3 text-slate-400 font-mono">
-                    <span>Placar Final: <strong className="text-slate-100">{res.placarSim} SIM</strong> x <strong className="text-slate-100">{res.placarNao} NÃO</strong></span>
-                    <span>&bull; Julgado no Mês {res.mesJulgamento}, Ano {res.anoJulgamento}</span>
+                  <div className="flex items-center justify-between gap-3 text-slate-400 font-mono flex-wrap border-t border-slate-900 pt-2">
+                    <span>Placar Final: <strong className="text-slate-100">{res.placarSim} SIM</strong> x <strong className="text-slate-100">{res.placarNao} NÃO</strong> &bull; Julgado no Mês {res.mesJulgamento}, Ano {res.anoJulgamento}</span>
+
+                    <button
+                      onClick={() => {
+                        sound.playClick();
+                        setExpandedLawId(isExpanded ? null : law.id);
+                      }}
+                      className="text-amber-400 hover:text-amber-300 font-bold font-sans text-xs underline cursor-pointer flex items-center gap-1"
+                    >
+                      <Vote size={13} />
+                      <span>{isExpanded ? 'Ocultar Votos dos 11 Ministros' : 'Ver Acórdão & Votos dos 11 Ministros'}</span>
+                    </button>
                   </div>
+
+                  {/* Detalhes dos 11 Votos do Plenário */}
+                  {isExpanded && res.detalhesVotos && (
+                    <div className="pt-2 border-t border-slate-800 space-y-2 bg-slate-900/60 p-3 rounded-lg mt-2">
+                      <div className="flex items-center justify-between border-b border-slate-800 pb-1.5 text-[11px] text-slate-400 font-bold">
+                        <span>Fundamentação Constitucional & Voto Individual (3 Pilares: Aprovação, Relação e Ideologia)</span>
+                        <span className="font-mono">{res.detalhesVotos.length} Ministros</span>
+                      </div>
+
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        {res.detalhesVotos.map((v, vIdx) => {
+                          const isSim = v.voto === 'sim';
+                          return (
+                            <div key={vIdx} className="bg-slate-950 p-2.5 rounded border border-slate-800 space-y-1">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-bold text-slate-200">{v.ministroNome}</span>
+                                <span className={`font-mono font-bold px-1.5 py-0.5 rounded text-[10px] ${
+                                  isSim ? 'bg-amber-950 text-amber-300 border border-amber-800' : 'bg-indigo-950 text-indigo-300 border border-indigo-800'
+                                }`}>
+                                  {isSim ? '🟢 Voto SIM (Procedência)' : '🔵 Voto NÃO (Improcedência)'}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-300 font-serif leading-relaxed">
+                                {v.justificativa}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

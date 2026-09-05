@@ -1,4 +1,14 @@
-export type Ideology = 'esquerda' | 'centro' | 'direita' | 'liberal' | 'conservador' | 'social_democrata';
+export type Ideology = 
+  | 'extrema_esquerda'
+  | 'esquerda' 
+  | 'social_democrata'
+  | 'centro' 
+  | 'direita'
+  | 'liberal' 
+  | 'conservador' 
+  | 'extrema_direita'
+  | 'ecologista'
+  | 'libertario';
 
 export type RegionId = 'norte' | 'nordeste' | 'centro_oeste' | 'sudeste' | 'sul';
 
@@ -345,6 +355,44 @@ export interface Deputado {
   tagAcusadoRoubo?: boolean; // Tag de Acusado de Roubo (alta taxa de traição)
   investigadoPorDesvio?: boolean; // Identificado pelo MPF em inquérito
   cassadoPeloSTF?: boolean;
+  isSuplenteEmExercicio?: boolean; // Assumiu a vaga parlamentar após cassação do titular
+  substituiuDeputadoNome?: string; // Nome do deputado titular cassado
+}
+
+export interface Suplente {
+  id: string;
+  nome: string;
+  partidoId: string;
+  estado: string;
+  ordem: number; // 1 = 1º Suplente, 2 = 2º Suplente, etc.
+  idade: number;
+  competencia: number;
+  experiencia: number;
+  custoApoio: number;
+  traits: Trait[];
+  foto: string;
+  votosEleicao?: number;
+  biografia?: string;
+  status: 'disponivel' | 'empossado' | 'renunciou';
+  historicoPosse?: {
+    mes: number;
+    ano: number;
+    deputadoCassadoNome: string;
+    motivoCassacao?: string;
+  };
+}
+
+export interface PoliticoCassado {
+  id: string;
+  nome: string;
+  cargo: 'Deputado Federal' | 'Ministro de Estado';
+  partidoSigla: string;
+  foto: string;
+  mesCassacao: number;
+  anoCassacao: number;
+  motivo: string;
+  suplenteOuSubstitutoNome?: string;
+  valorDesvioMi?: number;
 }
 
 export interface MinisterProject {
@@ -448,7 +496,7 @@ export interface Jurist {
   traits: string[];
   cargoAtual: string;
   biografia: string;
-  foto: string;
+  foto?: string;
 }
 
 
@@ -678,6 +726,16 @@ export interface LawProject {
   d20Rolado?: number; // 1 to 20
   mesesRestantesSTF?: number;
   tipoJudicializacao?: 'veto_presidencial' | 'inconstitucionalidade_direta' | 'derrubada_veto';
+  liminarConcedida?: boolean; // Medida Cautelar concedida pelo Relator no STF
+  anuladaPeloSTF?: boolean; // Se a lei foi declarada inconstitucional pelo Plenário do STF
+  autorJudicializacao?: {
+    partidoId: string;
+    partidoSigla: string;
+    tipoAcao: 'ADI' | 'ADPF';
+    lado: 'oposicao' | 'base' | 'centrao' | 'governo';
+    motivo: string;
+    relacaoComPresidente: number; // Lealdade/relacionamento no momento do ajuizamento
+  };
   plenarioVotacaoSTF?: {
     placarSim: number;
     placarNao: number;
@@ -685,6 +743,8 @@ export interface LawProject {
     resultado: 'procedente' | 'improcedente';
     mesJulgamento: number;
     anoJulgamento: number;
+    efeitoPratico?: string;
+    autorSigla?: string;
   };
 }
 
@@ -730,14 +790,46 @@ export interface MonthlyDecision {
 }
 
 
-export type PromiseType = 'pib' | 'desemprego' | 'inflacao' | 'superavit' | 'popularidade' | 'governabilidade' | 'orcamento_livre';
+export type PromiseType = 
+  | 'pib' 
+  | 'desemprego' 
+  | 'inflacao' 
+  | 'superavit' 
+  | 'popularidade' 
+  | 'governabilidade' 
+  | 'orcamento_livre' 
+  | 'dolar' 
+  | 'educacao' 
+  | 'salario_minimo' 
+  | 'saude' 
+  | 'anticorrupcao' 
+  | 'stf_harmonia' 
+  | 'seguranca' 
+  | 'agro' 
+  | 'ecologia'
+  | 'infraestrutura'
+  | 'reforma_tributaria'
+  | 'habitacao_saneamento'
+  | 'ciencia_tecnologia'
+  | 'reforma_politica'
+  | 'defesa_nacional'
+  | 'politica_externa_multilateral'
+  | 'povos_indigenas';
 
 export interface CampaignPromise {
   id: string;
-  titulo: string;
-  descricao: string;
   tipo: PromiseType;
+  titulo: string;
+  subtitulo?: string;
+  descricao: string;
+  icone: string;
+  categoria: 'Economia' | 'Social' | 'Institucional' | 'Segurança & Setorial';
   alvo: number;
+  alvoFormatado: string;
+  buffs: string[];
+  debuffs: string[];
+  efeitoImediatoDescricao: string;
+  efeitoMensalDescricao: string;
   cumprida?: boolean;
 }
 
@@ -978,10 +1070,12 @@ export interface GameState {
     processoIndicacao?: STFNominationProcess;
   };
   bancoJuristas?: Jurist[];
+  bancoSuplentes?: Suplente[];
   pgr: PGRProfile;
   inqueritosMPF?: InqueritoMPF[];
   historicoInqueritosMPF?: InqueritoMPF[];
   inqueritoJulgamentoAtivo?: InqueritoMPF;
+  politicosCassados?: PoliticoCassado[];
   leis: LawProject[];
   decisoesPendentes: MonthlyDecision[];
   decisoesTomadas: Array<{
@@ -1023,11 +1117,541 @@ export interface GameState {
 
 
 export const AVAILABLE_PROMISES: CampaignPromise[] = [
-  { id: 'pib', tipo: 'pib', alvo: 3.5, titulo: 'Milagre Econômico', descricao: 'Promete entregar crescimento do PIB acima de 3.5% ao ano médio.' },
-  { id: 'desemprego', tipo: 'desemprego', alvo: 6.0, titulo: 'Pleno Emprego', descricao: 'Promete reduzir a taxa de desemprego para abaixo de 6.0%.' },
-  { id: 'inflacao', tipo: 'inflacao', alvo: 3.5, titulo: 'Controle de Preços', descricao: 'Promete manter a inflação controlada abaixo de 3.5%.' },
-  { id: 'superavit', tipo: 'superavit', alvo: 10, titulo: 'Responsabilidade Fiscal', descricao: 'Promete superávit primário (cortes de gastos) acima de R$ 10 Bi.' },
-  { id: 'popularidade', tipo: 'popularidade', alvo: 60, titulo: 'Presidente do Povo', descricao: 'Promete manter aprovação popular sempre acima de 60%.' },
-  { id: 'orcamento_livre', tipo: 'orcamento_livre', alvo: 60, titulo: 'Foco no Social', descricao: 'Promete garantir Orçamento Livre acima de R$ 60 Bi para programas.' },
-  { id: 'governabilidade', tipo: 'governabilidade', alvo: 75, titulo: 'Paz Institucional', descricao: 'Promete manter forte relação com Congresso (acima de 75%).' }
+  // --- ECONOMIA & PRODUÇÃO ---
+  {
+    id: 'pib',
+    tipo: 'pib',
+    alvo: 3.5,
+    alvoFormatado: 'PIB > 3.5% ao ano',
+    titulo: 'Milagre Econômico',
+    subtitulo: 'Crescimento Acelerado & Reindustrialização',
+    categoria: 'Economia',
+    icone: '📈',
+    descricao: 'Prioriza o destravamento de investimentos, crédito produtivo e reformas estruturais para acelerar o crescimento do PIB acima de 3.5% ao ano.',
+    buffs: [
+      '📈 +20 de largada com Mercado Financeiro e Empresários.',
+      '⚡ Aceleração contínua de +0.06% no PIB a cada mês.',
+      '🏭 Maior atração de capitais privados e projetos de infraestrutura.'
+    ],
+    debuffs: [
+      '👥 -10 na Classe D/E no início por receio de foco em grandes grupos econômicos.',
+      '📉 Cobrança implacável da Classe A/B caso o ritmo de crescimento recue.'
+    ],
+    efeitoImediatoDescricao: '+20 Mercado, +20 Empresários, -10 Classe D/E',
+    efeitoMensalDescricao: '+0.06% de crescimento no PIB todo mês.'
+  },
+  {
+    id: 'desemprego',
+    tipo: 'desemprego',
+    alvo: 6.0,
+    alvoFormatado: 'Desemprego < 6.0%',
+    titulo: 'Pleno Emprego Nacional',
+    subtitulo: 'Frentes de Trabalho & Contratações',
+    categoria: 'Economia',
+    icone: '👷',
+    descricao: 'Compromisso formal de reduzir a taxa de desemprego para patamares históricos abaixo de 6%, dinamizando a contratação de mão de obra formal.',
+    buffs: [
+      '👷 +15 de aprovação imediata na Classe C e entre Operários.',
+      '📉 Queda mensal adicional de -0.06% na taxa de desemprego.',
+      '🛒 Fortalecimento do mercado consumidor doméstico.'
+    ],
+    debuffs: [
+      '🏷️ +0.03% na inflação mensal devido ao aquecimento do mercado de trabalho.',
+      '💼 Empresários cobram redução de encargos e flexibilização de regras.'
+    ],
+    efeitoImediatoDescricao: '+15 Classe C, +15 Operários, +10 Sindicatos',
+    efeitoMensalDescricao: '-0.06% no desemprego mensal, com leve pressão de +0.03% na inflação.'
+  },
+  {
+    id: 'inflacao',
+    tipo: 'inflacao',
+    alvo: 3.5,
+    alvoFormatado: 'IPCA < 3.5% ao ano',
+    titulo: 'Controle Rígido da Inflação',
+    subtitulo: 'Cesta Básica Acessível & Juros Racionais',
+    categoria: 'Economia',
+    icone: '🏷️',
+    descricao: 'Disciplina monetária e combate implacável à carestia para garantir que a inflação oficial (IPCA) feche o mandato abaixo do teto de 3.5%.',
+    buffs: [
+      '🛒 Preservação do poder de compra real dos trabalhadores (+10 Classe D/E).',
+      '📉 Redução de -0.06% na taxa de inflação a cada mês.',
+      '🏦 Previsibilidade econômica e estabilidade de preços nos supermercados.'
+    ],
+    debuffs: [
+      '🏛️ -1.0 na fidelidade partidária mensal por frear gastos e emendas eleitoreiras.',
+      '⚡ Resistência de ministérios que demandam expansão descontrolada de despesas.'
+    ],
+    efeitoImediatoDescricao: '+10 Classe D/E, +10 Mercado Financeiro',
+    efeitoMensalDescricao: '-0.06% na inflação mensal, com atrito moderado no Congresso por controle de gastos.'
+  },
+  {
+    id: 'superavit',
+    tipo: 'superavit',
+    alvo: 10,
+    alvoFormatado: 'Superávit > R$ 10 Bi',
+    titulo: 'Responsabilidade Fiscal & Déficit Zero',
+    subtitulo: 'Corte de Privilégios & Sanidade das Contas',
+    categoria: 'Economia',
+    icone: '⚖️',
+    descricao: 'Compromisso com o equilíbrio orçamentário e a entrega de superávit primário superior a R$ 10 Bi, contendo a dívida pública bruta.',
+    buffs: [
+      '🏦 +25 imediato no Mercado Financeiro e +15 na Confiança Empresarial.',
+      '📉 Alívio estrutural nas taxas de juros futuros do país.',
+      '🌟 Reconhecimento internacional e atração de agências de rating.'
+    ],
+    debuffs: [
+      '👥 -15 de aprovação inicial na Classe D/E e -1.0 mensal por restrição de gastos.',
+      '🚩 -20 com Servidores Públicos e Sindicatos que temem contingenciamentos.'
+    ],
+    efeitoImediatoDescricao: '+25 Mercado, +15 Confiança, -15 Classe D/E, -20 Servidores',
+    efeitoMensalDescricao: '+1.2 na satisfação do mercado, com tensão contínua na base vulnerável.'
+  },
+  {
+    id: 'dolar',
+    tipo: 'dolar',
+    alvo: 5.0,
+    alvoFormatado: 'Dólar < R$ 5,00',
+    titulo: 'Estabilidade Cambial & Câmbio Forte',
+    subtitulo: 'Aporte de Reservas & Soberania Monetária',
+    categoria: 'Economia',
+    icone: '💵',
+    descricao: 'Atuação coordenada de política cambial e credibilidade institucional para manter a moeda norte-americana abaixo de R$ 5,00.',
+    buffs: [
+      '🏭 +15 imediato com a Indústria e Empresários por baratear insumos importados.',
+      '📉 Contenção natural do dólar (-R$ 0.02/mês sob condições estáveis).',
+      '✈️ +15 na Classe A/B pela facilidade de viagens e consumo importado.'
+    ],
+    debuffs: [
+      '🌾 -10 com o Agronegócio exportador (setor prefere moeda desvalorizada para faturar mais).',
+      '🏦 Exige manutenção de taxas de juros atraentes para conter fuga de capitais.'
+    ],
+    efeitoImediatoDescricao: '+15 Empresários, +15 Classe A/B, -10 Agro',
+    efeitoMensalDescricao: 'Tendência de arrefecimento cambial mensal e proteção contra choques externos.'
+  },
+
+  // --- SOCIAL & DEMOGRAFIA ---
+  {
+    id: 'orcamento_livre',
+    tipo: 'orcamento_livre',
+    alvo: 60,
+    alvoFormatado: 'Orçamento Livre > R$ 60 Bi',
+    titulo: 'Foco no Social & Erradicação da Pobreza',
+    subtitulo: 'Transferência de Renda & Amparo às Famílias',
+    categoria: 'Social',
+    icone: '🤝',
+    descricao: 'Blindagem de recursos sociais e manutenção de espaço orçamentário superior a R$ 60 Bi para programas de combate à miséria.',
+    buffs: [
+      '❤️ +20 de largada na Classe D/E e +15 com Movimentos Sociais e Sindicatos.',
+      '📈 Elevação mensal de +1.2 no apoio das famílias de baixa renda.',
+      '🌟 Aceleração da ascensão social e redução do número de vulneráveis.'
+    ],
+    debuffs: [
+      '🏦 -15 com o Mercado Financeiro por desconfiança na sustentabilidade fiscal.',
+      '👥 -10 na Classe A/B que reclama do volume de transferências assistenciais.'
+    ],
+    efeitoImediatoDescricao: '+20 Classe D/E, +15 Sindicatos, -15 Mercado',
+    efeitoMensalDescricao: '+1.2 na Classe D/E mensal, com vigilância severa da Faria Lima.'
+  },
+  {
+    id: 'salario_minimo',
+    tipo: 'salario_minimo',
+    alvo: 1650,
+    alvoFormatado: 'Salário Mínimo > R$ 1.650',
+    titulo: 'Aumento Real do Salário Mínimo',
+    subtitulo: 'Valorização do Trabalho & Renda das Famílias',
+    categoria: 'Social',
+    icone: '💰',
+    descricao: 'Política permanente de ganhos reais acima da inflação para o piso salarial nacional, garantindo piso digno aos trabalhadores e aposentados.',
+    buffs: [
+      '✊ +25 com Operários e +20 na Classe D/E no lançamento do mandato.',
+      '🛒 Estímulo direto às vendas do comércio e supermercados em todo o Brasil.',
+      '📈 Aumento do poder de compra médio das classes trabalhadoras.'
+    ],
+    debuffs: [
+      '💼 -15 com Empresários por aumento do custo da folha de pagamento.',
+      '🏷️ Leve pressão de +0.03% na inflação mensal por aumento da demanda.'
+    ],
+    efeitoImediatoDescricao: '+25 Operários, +20 Classe D/E, -15 Empresários',
+    efeitoMensalDescricao: '+1.0 de popularidade entre trabalhadores e aposentados todo mês.'
+  },
+  {
+    id: 'educacao',
+    tipo: 'educacao',
+    alvo: 65,
+    alvoFormatado: 'Aprovação Docente > 65%',
+    titulo: 'Pacto pela Educação Pública & Ciência',
+    subtitulo: 'Piso do Magistério & Universidades Fortes',
+    categoria: 'Social',
+    icone: '🎓',
+    descricao: 'Valorização estruturante da carreira dos professores, cumprimento integral do piso salarial e financiamento contínuo da pesquisa e inovação.',
+    buffs: [
+      '🎓 +30 imediato com a categoria dos Professores e universidades.',
+      '🌟 Aceleração contínua do IDH e avanço das matrículas escolares.',
+      '📜 Maior facilidade para aprovar reformas curriculares e bolsas científicas.'
+    ],
+    debuffs: [
+      '🏛️ Pressão de prefeitos e governadores por compensações financeiras da União.',
+      '💵 Compromisso rígido de verbas do MEC que não podem ser remanejadas.'
+    ],
+    efeitoImediatoDescricao: '+30 Professores, +10 Servidores, +10 Classe C',
+    efeitoMensalDescricao: '+1.5 contínuo com a categoria docente e avanço no indicador educacional.'
+  },
+  {
+    id: 'saude',
+    tipo: 'saude',
+    alvo: 60,
+    alvoFormatado: 'Aprovação Classe C > 60%',
+    titulo: 'Saúde Universal & SUS Resiliente',
+    subtitulo: 'Filas Zeradas, Mais Médicos & Remédio Acessível',
+    categoria: 'Social',
+    icone: '🏥',
+    descricao: 'Investimento pesado na atenção básica, farmácia popular e mutirões cirúrgicos para zerar filas e garantir excelência no SUS.',
+    buffs: [
+      '🏥 +15 na Classe C e +15 com Servidores da Saúde e médicos.',
+      '📉 Queda acentuada em crises hospitalares e epidemias regionais.',
+      '❤️ Aprovação sólida das famílias que dependem do sistema público.'
+    ],
+    debuffs: [
+      '💵 Consumo mensal de R$ 0.3 Bi de orçamento discricionário para manutenção de redes.',
+      '⚡ Cobrança constante da opinião pública a cada falta pontual de leitos.'
+    ],
+    efeitoImediatoDescricao: '+15 Classe C, +15 Servidores da Saúde, +10 Classe D/E',
+    efeitoMensalDescricao: '+0.8 contínuo na Classe C e proteção reforçada contra surtos sanitários.'
+  },
+  {
+    id: 'popularidade',
+    tipo: 'popularidade',
+    alvo: 60,
+    alvoFormatado: 'Aprovação Geral > 60%',
+    titulo: 'Presidente do Povo & Voz Direta',
+    subtitulo: 'Transparência, Mobilização & Presença Popular',
+    categoria: 'Social',
+    icone: '📢',
+    descricao: 'Compromisso de governar dialogando diretamente com a população, mantendo índices de aprovação popular consagrados acima de 60%.',
+    buffs: [
+      '📢 +15 de aprovação geral imediata e escudo poderoso contra impeachment.',
+      '📈 Ganhos constantes de +0.8 de aprovação nas classes C e D/E mensalmente.',
+      '🇧🇷 Grande poder de veto moral sobre as decisões do parlamento.'
+    ],
+    debuffs: [
+      '🏛️ -1.5 na lealdade dos partidos do Congresso que se sentem contornados pela comunicação direta.',
+      '⚡ Ataques ferozes da oposição e colunistas nas redes sociais.'
+    ],
+    efeitoImediatoDescricao: '+15 Aprovação Geral, +10 Classe C, -10 Relação Congresso',
+    efeitoMensalDescricao: '+0.8 na aprovação popular mensal, sob ciúme constante do parlamento.'
+  },
+
+  // --- INSTITUCIONAL & JUSTIÇA ---
+  {
+    id: 'governabilidade',
+    tipo: 'governabilidade',
+    alvo: 75,
+    alvoFormatado: 'Apoio no Congresso > 75%',
+    titulo: 'Paz Institucional & Grande Coalizão',
+    subtitulo: 'Diálogo Federativo & Maioria Estável',
+    categoria: 'Institucional',
+    icone: '🤝',
+    descricao: 'Construção de uma base aliada coesa e estável no Congresso Nacional, mantendo apoio superior a 75% para blindar reformas e pacificar o país.',
+    buffs: [
+      '🏛️ +20 na relação com o Presidente da Câmara e do Senado de saída.',
+      '⚡ Projetos de Lei e PECs do governo avançam com 20% mais agilidade.',
+      '🛡️ Risco de abertura de processo de impeachment praticamente anulado.'
+    ],
+    debuffs: [
+      '📉 -10 na opinião pública geral por acusações de pragmatismo excessivo com o Centrão.',
+      '💼 Cobrança periódica de emendas parlamentares e cargos na Esplanada.'
+    ],
+    efeitoImediatoDescricao: '+20 Câmara, +20 Senado, -10 Opinião Pública',
+    efeitoMensalDescricao: '+1.5 contínuo na lealdade dos líderes do Congresso.'
+  },
+  {
+    id: 'anticorrupcao',
+    tipo: 'anticorrupcao',
+    alvo: 65,
+    alvoFormatado: 'Zero Inquéritos & Clima STF > 65%',
+    titulo: 'Tolerância Zero & Moralidade Pública',
+    subtitulo: 'PGR Autônomo & Compliance na Esplanada',
+    categoria: 'Institucional',
+    icone: '🔍',
+    descricao: 'Garantia de autonomia absoluta aos órgãos de controle (CGU, TCU e MPF), combate sem tréguas a desvios e demissão imediata de ministros suspeitos.',
+    buffs: [
+      '⚖️ +20 com a Classe A/B, +20 com Advogados e apoio firme da opinião pública esclarecida.',
+      '🏛️ Relação harmoniosa e transparente com os procuradores da República e PGR (+15).',
+      '🛡️ Esmagamento de esquemas clandestinos nos ministérios com maior antecedência.'
+    ],
+    debuffs: [
+      '🏛️ -20 de lealdade inicial entre partidos do Centrão que temem investigações e operações.',
+      '💼 Maior custo político para articular votações sem negociar vantagens paroquiais.'
+    ],
+    efeitoImediatoDescricao: '+20 Classe A/B, +20 Advogados, -20 Centrão, +15 PGR Harmonia',
+    efeitoMensalDescricao: 'Operações anticorrupção ocorrem com transparência, gerando atrito com raposas políticas.'
+  },
+  {
+    id: 'stf_harmonia',
+    tipo: 'stf_harmonia',
+    alvo: 70,
+    alvoFormatado: 'Clima no STF > 70%',
+    titulo: 'Harmonia Jurídica & Diálogo Republicano',
+    subtitulo: 'Respeito à Constituição & Segurança Jurídica',
+    categoria: 'Institucional',
+    icone: '⚖️',
+    descricao: 'Construção de uma relação republicana serena e estável com a Suprema Corte, pacificando litígios e afastando crises constitucionais.',
+    buffs: [
+      '⚖️ +25 de harmonia imediata com os 11 ministros do STF.',
+      '🛡️ Risco de judicializações e declarações de inconstitucionalidade reduzido pela metade.',
+      '📜 Sabatinas no Senado para novas vagas na Corte tramitam com altíssima aprovação.'
+    ],
+    debuffs: [
+      '⚡ -15 com a bancada conservadora e anti-sistema que prega embates contra o Judiciário.',
+      '👥 Críticas de setores radicais por suposto alinhamento corporativo.'
+    ],
+    efeitoImediatoDescricao: '+25 Clima STF, +15 Advogados, -15 Setores Anti-Sistema',
+    efeitoMensalDescricao: '+1.2 mensal de estabilidade institucional com a mais alta corte do país.'
+  },
+
+  // --- SEGURANÇA, DEFESA & SETORIAL ---
+  {
+    id: 'seguranca',
+    tipo: 'seguranca',
+    alvo: 70,
+    alvoFormatado: 'Apoio da Segurança > 70%',
+    titulo: 'Segurança Total & Combate ao Crime',
+    subtitulo: 'Fronteiras Blindadas, Lei & Ordem',
+    categoria: 'Segurança & Setorial',
+    icone: '🛡️',
+    descricao: 'Endurecimento no combate ao crime organizado, integração das polícias e investimentos maciços em inteligência e defesa nacional.',
+    buffs: [
+      '🎖️ +35 imediato com Militares, Policiais e Forças de Segurança Pública.',
+      '🛡️ +10 de aprovação na Classe C pelo aumento da percepção de segurança nas ruas.',
+      '🇧🇷 Apoio maciço nas regiões de fronteira e interior dos estados.'
+    ],
+    debuffs: [
+      '⚡ -20 com Sindicatos e Movimentos de Direitos Humanos por receio de truculência.',
+      '🎓 -15 com a categoria dos Professores e universidades públicas.'
+    ],
+    efeitoImediatoDescricao: '+35 Segurança & Caserna, +10 Classe C, -20 Direitos Humanos',
+    efeitoMensalDescricao: '+1.5 mensal no moral das forças de segurança, com críticas da esquerda.'
+  },
+  {
+    id: 'agro',
+    tipo: 'agro',
+    alvo: 75,
+    alvoFormatado: 'Apoio do Agro > 75%',
+    titulo: 'Potência Agroexportadora',
+    subtitulo: 'Plano Safra Recorde & Logística do Campo',
+    categoria: 'Segurança & Setorial',
+    icone: '🌾',
+    descricao: 'Fortalecimento do agronegócio nacional, crédito rural abundante, modernização de escoamento e abertura de novos mercados internacionais.',
+    buffs: [
+      '🌾 +35 de apoio imediato da Bancada Ruralista e produtores do agronegócio.',
+      '💵 Fortalecimento do superávit comercial (+0.1 Bi USD mensal em reservas).',
+      '🚜 Hegemonia política sólida no Centro-Oeste e Sul do país (+15).'
+    ],
+    debuffs: [
+      '🌳 -20 com Ambientalistas, Professores e defensores da causa ecológica.',
+      '⚡ Atritos recorrentes em temas de terras indígenas e preservação de biomas.'
+    ],
+    efeitoImediatoDescricao: '+35 Agronegócio, +15 Centro-Oeste/Sul, -20 Ambientalistas',
+    efeitoMensalDescricao: '+1.5 de lealdade no campo e influxo contínuo de divisas de exportação.'
+  },
+  {
+    id: 'ecologia',
+    tipo: 'ecologia',
+    alvo: 60,
+    alvoFormatado: 'Professores > 60% & Reservas > USD 355 Bi',
+    titulo: 'Transição Ecológica & Futuro Verde',
+    subtitulo: 'Descarbonização, Amazônia Viva & Créditos Verdes',
+    categoria: 'Segurança & Setorial',
+    icone: '🌳',
+    descricao: 'Protagonismo global na agenda climática, combate ao desmatamento ilegal, energias renováveis e captação de fundos verdes internacionais.',
+    buffs: [
+      '🌳 +30 com Professores, Ambientalistas e a juventude universitária.',
+      '💵 Atração de fundos verdes internacionais (+0.1 Bi USD mensal em reservas).',
+      '🌟 Imagem positiva no cenário diplomático internacional (+15 Diplomacia).'
+    ],
+    debuffs: [
+      '🌾 -25 de relação com a bancada do Agronegócio e setores tradicionais.',
+      '🏭 Queixas do setor industrial sobre exigências de licenciamento ambiental.'
+    ],
+    efeitoImediatoDescricao: '+30 Professores/Ambientalistas, +15 Diplomacia, -25 Ruralistas',
+    efeitoMensalDescricao: '+0.1 Bi USD em reservas verdes por mês, com resistência no Congresso ruralista.'
+  },
+
+  // --- NOVAS DIRETRIZES ESTRATÉGICAS EXPANDIDAS ---
+  {
+    id: 'infraestrutura',
+    tipo: 'infraestrutura',
+    alvo: 65,
+    alvoFormatado: 'Infraestrutura > 65 pts',
+    titulo: 'Grande Salto na Infraestrutura & Logística',
+    subtitulo: 'Ferrovias, Portos, Rodovias & PAC Nacional',
+    categoria: 'Economia',
+    icone: '🏗️',
+    descricao: 'Retomada de grandes obras estratégicas de transporte, energia e escoamento produtivo para destravar o custo Brasil e integrar o território nacional.',
+    buffs: [
+      '🏗️ +20 de largada com Empresários e Operários da Construção Civil.',
+      '📈 Avanço contínuo de +0.4 no índice de Infraestrutura e +0.03% no PIB mensal.',
+      '🚚 Redução gradual do custo logístico e modernização do escoamento industrial.'
+    ],
+    debuffs: [
+      '💵 Consumo mensal de R$ 0.3 Bi do orçamento discricionário para canteiros de obras.',
+      '🔍 Vigilância severa do TCU sobre licitações e contratos de empreiteiras.'
+    ],
+    efeitoImediatoDescricao: '+20 Empresários, +20 Operários, +15 Confiança Empresarial',
+    efeitoMensalDescricao: '+0.4 Infraestrutura e +0.03% PIB todo mês, consumindo R$ 0.3 Bi em obras.'
+  },
+  {
+    id: 'reforma_tributaria',
+    tipo: 'reforma_tributaria',
+    alvo: 1,
+    alvoFormatado: 'Promulgar PEC Tributária',
+    titulo: 'Reforma Tributária & Justiça Fiscal',
+    subtitulo: 'IVA Dual, Simplificação & Desoneração dos Pobres',
+    categoria: 'Economia',
+    icone: '🧾',
+    descricao: 'Substituição do manicômio tributário por um modelo moderno e simplificado, com cashback aos mais vulneráveis e corte de impostos sobre o consumo popular.',
+    buffs: [
+      '🏢 +25 no Mercado Financeiro e Confiança Empresarial pela segurança jurídica.',
+      '🛒 +15 na Classe C e D/E pela promessa de cesta básica desonerada de impostos.',
+      '⚡ Aceleração da produtividade e corte nos custos de conformidade fiscal.'
+    ],
+    debuffs: [
+      '🏛️ -15 na relação com Governadores e Prefeitos que temem perda de arrecadação.',
+      '👥 -15 na Classe A/B por tributação de heranças e patrimônios elevados.'
+    ],
+    efeitoImediatoDescricao: '+25 Mercado, +15 Classe C, -15 Governadores, -15 Classe A/B',
+    efeitoMensalDescricao: '+0.5 no Mercado mensal, sob constante pressão federativa dos estados.'
+  },
+  {
+    id: 'habitacao_saneamento',
+    tipo: 'habitacao_saneamento',
+    alvo: 4.0,
+    alvoFormatado: 'Pobreza Extrema < 4.0%',
+    titulo: 'Moradia Digna & Saneamento Universal',
+    subtitulo: 'Fim das Favelas, Água Tratada & Esgoto Coletado',
+    categoria: 'Social',
+    icone: '🏠',
+    descricao: 'Garantia de habitação social para as famílias desamparadas, urbanização de periferias e universalização dos serviços de saneamento básico.',
+    buffs: [
+      '🏠 +25 na Classe D/E e +20 com Operários e Movimentos de Moradia.',
+      '📉 Queda mensal adicional na taxa de pobreza extrema (-0.03% ao mês).',
+      '💧 Redução de internações hospitalares infantis por saneamento básico precário.'
+    ],
+    debuffs: [
+      '🏦 -10 com o Mercado Financeiro por expansão de subsídios habitacionais públicos.',
+      '🏛️ Prefeituras cobram repasses federais volumosos para obras de drenagem e esgoto.'
+    ],
+    efeitoImediatoDescricao: '+25 Classe D/E, +20 Operários, -10 Mercado Financeiro',
+    efeitoMensalDescricao: '-0.03% na pobreza extrema todo mês, com suporte maciço da base popular.'
+  },
+  {
+    id: 'ciencia_tecnologia',
+    tipo: 'ciencia_tecnologia',
+    alvo: 68,
+    alvoFormatado: 'Educação / IDEB > 68 pts',
+    titulo: 'Soberania Digital & Complexo Científico',
+    subtitulo: 'Semicondutores, IA Soberana & Bolsas de Pesquisa',
+    categoria: 'Social',
+    icone: '🔬',
+    descricao: 'Elevação dos investimentos em inovação de ponta, data centers soberanos, transição digital e reajuste histórico das bolsas CNPq e CAPES.',
+    buffs: [
+      '🔬 +35 com Professores, Cientistas e centros de pesquisa universitários.',
+      '🚀 +15 com Empresários de Tecnologia e startups nacionais.',
+      '🌟 Avanço mensal do IDEB (+0.3 pts/mês) e retenção de cérebros no país.'
+    ],
+    debuffs: [
+      '🎖️ -10 com setores militares conservadores por priorizar laboratórios civis.',
+      '💵 Necessidade de dotações orçamentárias permanentes sem possibilidade de contingência.'
+    ],
+    efeitoImediatoDescricao: '+35 Professores/Pesquisadores, +15 Startups/TI, -10 Militares',
+    efeitoMensalDescricao: '+0.3 mensal no IDEB/Ciência e fortalecimento do complexo tecnológico.'
+  },
+  {
+    id: 'reforma_politica',
+    tipo: 'reforma_politica',
+    alvo: 65,
+    alvoFormatado: 'Governabilidade > 65% & Rejeição < 30%',
+    titulo: 'Moralidade Política & Fim do Fisiologismo',
+    subtitulo: 'Transparência nas Emendas, Fim do Balcão & Ética',
+    categoria: 'Institucional',
+    icone: '🗳️',
+    descricao: 'Combate implacável ao toma-lá-dá-cá, transparência total sobre o orçamento do Congresso e valorização do mérito republicano nas indicações.',
+    buffs: [
+      '🌟 +25 na Opinião Pública Geral e Classe A/B pelo fim de privilégios políticos.',
+      '🛡️ Risco de escândalos de corrupção ministerial reduzido substancialmente.',
+      '⚖️ Apoio caloroso do STF, CGU e Tribunais de Contas da República.'
+    ],
+    debuffs: [
+      '🏛️ -25 de lealdade de largada em todos os partidos do Centrão e oposição.',
+      '⚡ Resistência severa das mesas diretoras e ameaças de abertura de CPIs de retaliação.'
+    ],
+    efeitoImediatoDescricao: '+25 Opinião Geral, +20 Classe A/B, -25 Centrão/Oposição',
+    efeitoMensalDescricao: '+0.8 na aprovação pública mensal, sob constante sabotagem parlamentar.'
+  },
+  {
+    id: 'defesa_nacional',
+    tipo: 'defesa_nacional',
+    alvo: 80,
+    alvoFormatado: 'Apoio Caserna/Segurança > 80%',
+    titulo: 'Soberania Estratégica & Defesa Nacional',
+    subtitulo: 'Submarino Nuclear, Caças Gripen & Indústria Bélica',
+    categoria: 'Segurança & Setorial',
+    icone: '🎖️',
+    descricao: 'Modernização das Forças Armadas, garantia da soberania no Atlântico Sul, vigilância aeroespacial e fortalecimento da base industrial de defesa.',
+    buffs: [
+      '🎖️ +40 imediato com Militares e Forças de Defesa, pacificando a caserna.',
+      '🏭 +15 com a Indústria Bélica, Naval e Aeroespacial brasileira.',
+      '🇧🇷 Reconhecimento da liderança geopolítica brasileira na América do Sul.'
+    ],
+    debuffs: [
+      '🎓 -20 com Professores e -15 na Classe D/E por desviar recursos de áreas sociais.',
+      '💵 Pressão periódica dos comandantes de força por compras de equipamentos bélicos.'
+    ],
+    efeitoImediatoDescricao: '+40 Militares/Segurança, +15 Indústria Pesada, -20 Professores, -15 Classe D/E',
+    efeitoMensalDescricao: '+1.8 mensal na lealdade militar, sob protestos de movimentos sindicais.'
+  },
+  {
+    id: 'politica_externa_multilateral',
+    tipo: 'politica_externa_multilateral',
+    alvo: 365,
+    alvoFormatado: 'Reservas > USD 365 Bi',
+    titulo: 'Diplomacia Ativa & Integração Multipolar',
+    subtitulo: 'Liderança no Sul Global, Brics & Mercados Emergentes',
+    categoria: 'Segurança & Setorial',
+    icone: '🌐',
+    descricao: 'Inserção internacional soberana e altiva, aproximação comercial com os países do Brics, mediação global de conflitos e atração de investimentos soberanos.',
+    buffs: [
+      '🌐 +25 de prestígio diplomático global e abertura de mercados na Ásia e Oriente Médio.',
+      '💵 Influxo mensal robusto de +0.2 Bi USD em reservas cambiais soberanas.',
+      '🤝 Maior facilidade para firmar acordos bilaterais de comércio sem tarifas.'
+    ],
+    debuffs: [
+      '⚡ Desconfiança de setores alinhados ao eixo norte-americano e Mercado Financeiro (-10).',
+      '📉 -10 na Classe A/B por retórica externa antagônica aos países do G7.'
+    ],
+    efeitoImediatoDescricao: '+25 Diplomacia Externa, +10 Exportadores, -10 Mercado Financeiro',
+    efeitoMensalDescricao: '+0.2 Bi USD em reservas todo mês e prestígio geopolítico ampliado.'
+  },
+  {
+    id: 'povos_indigenas',
+    tipo: 'povos_indigenas',
+    alvo: 70,
+    alvoFormatado: 'Meio Ambiente > 70 pts',
+    titulo: 'Direitos Originários & Proteção aos Biomas',
+    subtitulo: 'Demarcação de Terras, Desintrusão & Fim do Garimpo',
+    categoria: 'Segurança & Setorial',
+    icone: '🏹',
+    descricao: 'Cumprimento estrito dos preceitos constitucionais originários, demarcação física de reservas ancestrais e eliminação do garimpo predatório na Amazônia.',
+    buffs: [
+      '🏹 +35 com Ambientalistas, Movimentos Indígenas e aclamação na ONU.',
+      '🌿 Avanço contínuo de +0.4 no índice de Meio Ambiente e biomas preservados.',
+      '🌟 Blindagem do agronegócio legal contra boicotes e sanções ecológicas internacionais.'
+    ],
+    debuffs: [
+      '🌾 -30 de relação imediata com a Bancada Ruralista e setores de mineração.',
+      '🏛️ Tentativas agressivas da oposição no Congresso de reverter demarcações por decreto.'
+    ],
+    efeitoImediatoDescricao: '+35 Indígenas/Ambientalistas, +20 Juventude, -30 Bancada Ruralista',
+    efeitoMensalDescricao: '+0.4 mensal em Meio Ambiente, sob retaliação de parlamentares do campo.'
+  }
 ];

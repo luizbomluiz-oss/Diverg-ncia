@@ -1,6 +1,13 @@
 import React, { useState, useRef } from 'react';
 import { PRESET_SCENARIOS } from '../data/scenarios';
 import { Ideology, CampaignPromise, PromiseType, AVAILABLE_PROMISES } from '../types';
+import { 
+  IDEOLOGY_PROFILES, 
+  PROFESSION_PROFILES, 
+  getPartidosDisponiveisParaIdeologia, 
+  isPartidoCompativelComIdeologia 
+} from '../data/politicalProfiles';
+import { PresidentialBuffsCard } from './PresidentialBuffsCard';
 import { sound } from '../utils/audio';
 import { 
   Play, 
@@ -14,7 +21,16 @@ import {
   Upload,
   Camera,
   Trash2,
-  Download
+  Download,
+  CheckCircle2,
+  Target,
+  ArrowUpRight,
+  ArrowDownRight,
+  Zap,
+  Check,
+  AlertCircle,
+  Filter,
+  Layers
 } from 'lucide-react';
 
 interface NewGameModalProps {
@@ -43,6 +59,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   const [isCustomizing, setIsCustomizing] = useState<boolean>(false);
   const [step, setStep] = useState<number>(1);
   const [selectedPromises, setSelectedPromises] = useState<string[]>([]);
+  const [promiseCategory, setPromiseCategory] = useState<string>('Todas');
 
 const [nome, setNome] = useState('Luís Inácio');
   const [sobrenome, setSobrenome] = useState('da Silva Souza');
@@ -50,10 +67,11 @@ const [nome, setNome] = useState('Luís Inácio');
   const [ideologia, setIdeologia] = useState<Ideology>('social_democrata');
   const [slogan, setSlogan] = useState('O Brasil Feliz de Novo');
   const [idade, setIdade] = useState<number>(55);
-  const [profissao, setProfissao] = useState<string>('político');
+  const [profissao, setProfissao] = useState<string>('politico');
 
   const [partidoType, setPartidoType] = useState<'existente' | 'novo'>('existente');
   const [partidoPersonalizado, setPartidoPersonalizado] = useState<string>('');
+  const [partidoAviso, setPartidoAviso] = useState<string | null>(null);
 
   const [genero, setGenero] = useState<'masculino' | 'feminino'>('masculino');
   const [avatarMode, setAvatarMode] = useState<'gerar' | 'upload'>('gerar');
@@ -142,6 +160,25 @@ const handleSelectScenario = (id: string) => {
       setSlogan(scen.presidenteDefault.slogan);
       setPartidoType('existente');
       setUseCustomAvatar(false);
+      setPartidoAviso(null);
+    }
+  };
+
+  const handleIdeologiaChange = (newIdeol: Ideology) => {
+    setIdeologia(newIdeol);
+    if (partidoType === 'existente') {
+      const disponiveis = getPartidosDisponiveisParaIdeologia(newIdeol);
+      const atualEhCompativel = disponiveis.some(p => 
+        p.sigla.toLowerCase() === partido.toLowerCase() || 
+        partido.toLowerCase().includes(p.sigla.toLowerCase()) ||
+        p.sigla.toLowerCase().includes(partido.toLowerCase())
+      );
+      if (!atualEhCompativel && disponiveis.length > 0) {
+        setPartido(disponiveis[0].sigla);
+        setPartidoAviso(`O partido foi atualizado para ${disponiveis[0].sigla} (${disponiveis[0].espectroLabel}) por incompatibilidade estatutária com ${IDEOLOGY_PROFILES[newIdeol]?.rotuloCurto || newIdeol}.`);
+      } else {
+        setPartidoAviso(null);
+      }
     }
   };
 
@@ -152,6 +189,14 @@ const handleStart = () => {
       setIdade(35);
       return;
     }
+
+    if (isCustomizing && partidoType === 'existente') {
+      if (!isPartidoCompativelComIdeologia(partido, ideologia)) {
+        alert(`O estatuto partidário do ${partido} veda candidaturas de orientação ${IDEOLOGY_PROFILES[ideologia]?.rotuloCurto || ideologia}. Por favor, escolha um partido compatível com sua orientação política.`);
+        return;
+      }
+    }
+
     if (step === 1) {
       setStep(2);
       return;
@@ -198,6 +243,7 @@ const handleStart = () => {
   };
   
   const handleTogglePromise = (id: string) => {
+    sound.playClick();
     if (selectedPromises.includes(id)) {
       setSelectedPromises(selectedPromises.filter(p => p !== id));
     } else {
@@ -210,7 +256,9 @@ const handleStart = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-slate-900 rounded-2xl border border-amber-500/50 p-6 sm:p-8 max-w-2xl w-full shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
+      <div className={`bg-slate-900 rounded-2xl border border-amber-500/50 p-5 sm:p-7 w-full shadow-2xl space-y-6 max-h-[92vh] overflow-y-auto transition-all duration-300 ${
+        step === 2 ? 'max-w-5xl' : 'max-w-2xl'
+      }`}>
         {step === 1 && (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
         {/* Header */}
@@ -278,6 +326,17 @@ const handleStart = () => {
             ))}
           </div>
         </div>
+
+        {/* Dynamic Presidential Buffs & Debuffs preview for Preset Scenario */}
+        {!isCustomizing && (
+          <div className="pt-1">
+            <PresidentialBuffsCard 
+              profissaoId="politico" 
+              ideologiaId={PRESET_SCENARIOS.find(s => s.id === selectedScenarioId)?.presidenteDefault.ideologia || 'centro'} 
+              selectedPartidoSigla={PRESET_SCENARIOS.find(s => s.id === selectedScenarioId)?.presidenteDefault.partido} 
+            />
+          </div>
+        )}
 
         {/* Toggle Customization */}
         <div className="pt-1">
@@ -351,15 +410,13 @@ const handleStart = () => {
                   <input type="number" min="35" max="100" value={idade} onChange={(e) => setIdade(parseInt(e.target.value))} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100" />
                 </div>
                 <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Profissão:</label>
+                  <label className="text-[11px] text-slate-400 block mb-1">Profissão Anterior:</label>
                   <select value={profissao} onChange={(e) => setProfissao(e.target.value)} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100">
-                    <option value="político">Político Profissional</option>
-                    <option value="empresário">Empresário(a)</option>
-                    <option value="militar">Militar</option>
-                    <option value="professor">Professor(a) / Acadêmico(a)</option>
-                    <option value="advogado">Advogado(a) / Jurista</option>
-                    <option value="trabalhador">Trabalhador(a) Sindical</option>
-                    <option value="religioso">Líder Religioso(a)</option>
+                    {Object.values(PROFESSION_PROFILES).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.icone} {p.nome}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -367,7 +424,7 @@ const handleStart = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-2">
                   <div className="flex items-center gap-4">
-                    <label className="text-[11px] text-slate-400">Partido:</label>
+                    <label className="text-[11px] text-slate-400">Partido Político:</label>
                     <div className="flex items-center gap-3">
                       <label className="text-[10px] flex items-center gap-1 cursor-pointer">
                         <input type="radio" checked={partidoType === 'existente'} onChange={() => setPartidoType('existente')} className="accent-amber-500" /> Existente
@@ -378,41 +435,78 @@ const handleStart = () => {
                     </div>
                   </div>
                   {partidoType === 'existente' ? (
-                    <select value={partido} onChange={(e) => setPartido(e.target.value)} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100">
-                      <option value="PT">PT</option>
-                      <option value="PL">PL</option>
-                      <option value="PSDB">PSDB</option>
-                      <option value="MDB">MDB</option>
-                      <option value="NOVO">NOVO</option>
-                      <option value="PSD">PSD</option>
-                      <option value="PRTB">PRTB</option>
-                      <option value="Avante">Avante</option>
-                      <option value="UP">UP</option>
-                      <option value="Missão">Missão</option>
-                      <option value="União Brasil">União Brasil</option>
-                      <option value="PP">PP</option>
-                      <option value="Republicanos">Republicanos</option>
-                    </select>
+                    <div className="space-y-1">
+                      <select 
+                        value={partido} 
+                        onChange={(e) => {
+                          setPartido(e.target.value);
+                          setPartidoAviso(null);
+                        }} 
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100"
+                      >
+                        {getPartidosDisponiveisParaIdeologia(ideologia).map((p) => (
+                          <option key={p.sigla} value={p.sigla}>
+                            {p.sigla} — {p.nome} [{p.espectroLabel}]
+                          </option>
+                        ))}
+                      </select>
+                      {partidoAviso && (
+                        <p className="text-[10px] text-amber-400/90 flex items-center gap-1 mt-1">
+                          <span>ℹ️</span> {partidoAviso}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
+                        <span>Filtro de aceitação partidária ativo</span>
+                        <span className="text-emerald-400 font-medium">✓ Compatível com {IDEOLOGY_PROFILES[ideologia]?.rotuloCurto}</span>
+                      </div>
+                    </div>
                   ) : (
-                    <input type="text" placeholder="Ex: PBR (Partido Brasileiro)" value={partidoPersonalizado} onChange={(e) => setPartidoPersonalizado(e.target.value)} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100" />
+                    <div className="space-y-1">
+                      <input 
+                        type="text" 
+                        placeholder="Ex: PBR (Partido Brasileiro)" 
+                        value={partidoPersonalizado} 
+                        onChange={(e) => setPartidoPersonalizado(e.target.value)} 
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100" 
+                      />
+                      <p className="text-[10px] text-slate-400">
+                        Seu novo partido será registrado com diretrizes ideológicas de <span className="text-amber-400 font-semibold">{IDEOLOGY_PROFILES[ideologia]?.rotuloCurto}</span>.
+                      </p>
+                    </div>
                   )}
                 </div>
 
                 <div>
                   <label className="text-[11px] text-slate-400 block mb-1">Orientação Política:</label>
-                  <select value={ideologia} onChange={(e) => setIdeologia(e.target.value as Ideology)} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100">
-                    <option value="social_democrata">Social-Democrata / Centro-Esquerda</option>
-                    <option value="liberal">Liberal Reformista / Faria Lima</option>
-                    <option value="conservador">Conservador Patriota</option>
-                    <option value="centro">Centro Pragmático</option>
-                    <option value="esquerda">Desenvolvimentista de Esquerda</option>
+                  <select 
+                    value={ideologia} 
+                    onChange={(e) => handleIdeologiaChange(e.target.value as Ideology)} 
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100"
+                  >
+                    {Object.values(IDEOLOGY_PROFILES).map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.icone} {i.nome} ({i.espectro})
+                      </option>
+                    ))}
                   </select>
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Define seus aliados naturais no Congresso e restringe os partidos que aceitam sua filiação.
+                  </p>
                 </div>
               </div>
 
               <div>
                 <label className="text-[11px] text-slate-400 block mb-1">Slogan de Campanha:</label>
                 <input type="text" value={slogan} onChange={(e) => setSlogan(e.target.value)} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100" />
+              </div>
+
+              {/* Dynamic Presidential Buffs & Debuffs preview during customization */}
+              <div className="pt-2">
+                <PresidentialBuffsCard 
+                  profissaoId={profissao} 
+                  ideologiaId={ideologia} 
+                  selectedPartidoSigla={partidoType === 'existente' ? partido : undefined} 
+                />
               </div>
             </div>
 
@@ -654,43 +748,226 @@ const handleStart = () => {
         )}
 
         {step === 2 && (
-          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
-            <div className="text-center space-y-2">
-              <div className="w-14 h-14 rounded-2xl bg-indigo-950/90 border border-indigo-500/50 text-2xl flex items-center justify-center mx-auto shadow-inner text-indigo-400">
-                <Compass size={24} />
+          <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-300">
+            {/* Header */}
+            <div className="text-center space-y-1.5">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-950/90 border border-indigo-500/50 text-xl flex items-center justify-center mx-auto shadow-inner text-indigo-400">
+                <Compass size={22} />
               </div>
               <h2 className="text-2xl font-bold font-cinzel text-slate-100">
-                Plano de Governo
+                Plano de Governo & Diretrizes Estratégicas
               </h2>
-              <p className="text-xs text-slate-400 max-w-lg mx-auto">
-                Para vencer as eleições, você fez promessas. Escolha <strong>até 3 propostas</strong> que marcarão sua gestão. Cumpri-las aumentará seu apoio histórico; falhar cobrará um preço no final do mandato.
+              <p className="text-xs text-slate-400 max-w-2xl mx-auto">
+                Para vencer as eleições, você firmou compromissos perante o eleitorado. Selecione <strong>exatamente 3 propostas</strong> que ditarão os rumos da sua presidência. Cada diretriz concede <strong>bônus permanentes (buffs)</strong>, impõe <strong>custos de governabilidade (debuffs)</strong> e exige uma meta audaciosa ao fim dos 4 anos.
               </p>
             </div>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-              {AVAILABLE_PROMISES.map(promise => {
-                const isSelected = selectedPromises.includes(promise.id);
+
+            {/* 3 Selected Slots Visualizer */}
+            <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-300 flex items-center gap-1.5">
+                  <Target size={14} className="text-indigo-400" />
+                  Eixos Estratégicos Selecionados ({selectedPromises.length} / 3)
+                </span>
+                <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                  selectedPromises.length === 3 
+                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-700' 
+                    : 'bg-amber-950/80 text-amber-300 border border-amber-800'
+                }`}>
+                  {selectedPromises.length === 3 ? 'Plano de Governo Completo!' : `Faltam ${3 - selectedPromises.length} proposta(s)`}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {[0, 1, 2].map((slotIdx) => {
+                  const promiseId = selectedPromises[slotIdx];
+                  const p = promiseId ? AVAILABLE_PROMISES.find(item => item.id === promiseId) : null;
+
+                  if (p) {
+                    return (
+                      <div 
+                        key={slotIdx}
+                        className="p-2.5 rounded-lg bg-indigo-950/40 border border-indigo-500/60 flex items-center justify-between text-xs group"
+                      >
+                        <div className="flex items-center gap-2 min-w-0 pr-1">
+                          <span className="text-base shrink-0">{p.icone}</span>
+                          <div className="truncate">
+                            <span className="text-[10px] text-indigo-400 font-bold uppercase block">Eixo #{slotIdx + 1}</span>
+                            <span className="font-bold text-slate-100 truncate block">{p.titulo}</span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePromise(p.id)}
+                          className="text-slate-400 hover:text-rose-400 p-1 rounded hover:bg-slate-800/80 transition-colors shrink-0"
+                          title="Remover proposta"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div 
+                      key={slotIdx}
+                      className="p-2.5 rounded-lg border border-dashed border-slate-800 bg-slate-900/30 flex items-center justify-center text-slate-500 text-xs text-center"
+                    >
+                      <span>+ Escolha o {slotIdx + 1}º Eixo</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Category Filter Chips */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+              <span className="text-slate-500 text-[11px] font-medium flex items-center gap-1 mr-1 shrink-0">
+                <Filter size={12} /> Categoria:
+              </span>
+              {(['Todas', 'Economia', 'Social', 'Institucional', 'Segurança & Setorial'] as const).map(cat => {
+                const count = cat === 'Todas' 
+                  ? AVAILABLE_PROMISES.length 
+                  : AVAILABLE_PROMISES.filter(p => p.categoria === cat).length;
+                const isActive = promiseCategory === cat;
+
                 return (
-                  <div 
-                    key={promise.id} 
-                    onClick={() => handleTogglePromise(promise.id)}
-                    className={`p-3.5 rounded-xl border cursor-pointer transition-all space-y-1 ${
-                      isSelected 
-                      ? 'bg-indigo-500/20 border-indigo-500 shadow-md' 
-                      : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setPromiseCategory(cat);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer ${
+                      isActive 
+                        ? 'bg-indigo-600 text-white shadow-sm' 
+                        : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-slate-200'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <strong className="text-sm text-slate-100">{promise.titulo}</strong>
-                      {isSelected && <Sparkles size={14} className="text-indigo-400" />}
-                    </div>
-                    <p className="text-xs text-slate-400">{promise.descricao}</p>
-                  </div>
+                    <span>{cat}</span>
+                    <span className={`text-[10px] px-1 rounded-full ${isActive ? 'bg-indigo-700 text-indigo-100' : 'bg-slate-900 text-slate-500'}`}>
+                      {count}
+                    </span>
+                  </button>
                 );
               })}
             </div>
-            <div className="text-center text-xs text-slate-500 font-medium">
-              Selecionadas: <span className={selectedPromises.length === 3 ? "text-indigo-400 font-bold" : "text-slate-300"}>{selectedPromises.length} / 3</span>
+
+            {/* Promises Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 max-h-[48vh] overflow-y-auto pr-1">
+              {AVAILABLE_PROMISES
+                .filter(p => promiseCategory === 'Todas' || p.categoria === promiseCategory)
+                .map(promise => {
+                  const isSelected = selectedPromises.includes(promise.id);
+                  const selectionIndex = selectedPromises.indexOf(promise.id);
+                  const isLimitReached = selectedPromises.length >= 3 && !isSelected;
+
+                  return (
+                    <div 
+                      key={promise.id} 
+                      onClick={() => {
+                        if (!isLimitReached || isSelected) {
+                          handleTogglePromise(promise.id);
+                        }
+                      }}
+                      className={`p-4 rounded-xl border transition-all space-y-3 relative cursor-pointer select-none ${
+                        isSelected 
+                          ? 'bg-indigo-950/40 border-indigo-500 ring-2 ring-indigo-500/40 shadow-lg' 
+                          : isLimitReached
+                            ? 'bg-slate-950/50 border-slate-850 opacity-60 hover:opacity-75 cursor-not-allowed'
+                            : 'bg-slate-950 border-slate-800 hover:border-slate-700 hover:bg-slate-900/60'
+                      }`}
+                    >
+                      {/* Card Header */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span className="text-2xl shrink-0 p-1.5 rounded-lg bg-slate-900 border border-slate-800 shadow-inner">
+                            {promise.icone}
+                          </span>
+                          <div>
+                            <strong className="text-sm text-slate-100 font-bold block leading-snug">
+                              {promise.titulo}
+                            </strong>
+                            <span className="text-[11px] text-indigo-300 font-medium block">
+                              {promise.subtitulo}
+                            </span>
+                          </div>
+                        </div>
+
+                        {isSelected && (
+                          <span className="bg-indigo-600 text-white font-black text-[10px] px-2 py-0.5 rounded-full shadow shrink-0 flex items-center gap-1">
+                            <Check size={11} strokeWidth={3} /> Eixo #{selectionIndex + 1}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Meta Target & Category */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800/80 text-slate-300 border border-slate-700">
+                          {promise.categoria}
+                        </span>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-950/50 text-amber-300 border border-amber-800/70 flex items-center gap-1">
+                          <Target size={10} /> Meta aos 48 Meses: {promise.alvoFormatado}
+                        </span>
+                      </div>
+
+                      {/* Description */}
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {promise.descricao}
+                      </p>
+
+                      {/* Buffs & Debuffs */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        {/* Buffs */}
+                        <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-800/50 space-y-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1">
+                            <ArrowUpRight size={12} /> Bônus (Buffs)
+                          </span>
+                          <ul className="space-y-0.5">
+                            {promise.buffs.map((b, i) => (
+                              <li key={i} className="text-[11px] text-emerald-200 flex items-start gap-1 leading-tight">
+                                <span className="text-emerald-400 font-bold shrink-0">+</span>
+                                <span>{b}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        {/* Debuffs */}
+                        <div className="p-2 rounded-lg bg-rose-950/30 border border-rose-800/50 space-y-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1">
+                            <ArrowDownRight size={12} /> Preço Político (Debuffs)
+                          </span>
+                          <ul className="space-y-0.5">
+                            {promise.debuffs.map((d, i) => (
+                              <li key={i} className="text-[11px] text-rose-200 flex items-start gap-1 leading-tight">
+                                <span className="text-rose-400 font-bold shrink-0">-</span>
+                                <span>{d}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+
+                      {/* Gameplay Dynamics */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5 text-[10px]">
+                        <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800">
+                          <span className="text-amber-400 font-bold flex items-center gap-1">
+                            <Zap size={10} /> Largada (Imediato)
+                          </span>
+                          <span className="text-slate-400 leading-tight block mt-0.5">{promise.efeitoImediatoDescricao}</span>
+                        </div>
+                        <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800">
+                          <span className="text-sky-400 font-bold flex items-center gap-1">
+                            <SlidersHorizontal size={10} /> Mensal (Contínuo)
+                          </span>
+                          <span className="text-slate-400 leading-tight block mt-0.5">{promise.efeitoMensalDescricao}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
             </div>
           </div>
         )}

@@ -3,6 +3,7 @@ import { GameState, MonthlyDecision, LawProject } from '../types';
 import { sound } from '../utils/audio';
 import { Avatar } from './Avatar';
 import { MandateStatisticsModal } from './MandateStatisticsModal';
+import { evaluatePromise } from '../utils/promisesLogic';
 import { 
   FileText, 
   AlertCircle, 
@@ -268,59 +269,18 @@ export const GabineteTab: React.FC<GabineteTabProps> = ({
               </p>
 
               <div className="space-y-3">
-                {state.promessas.map((p) => {
-                  let currentVal = 0;
-                  let targetVal = p.alvo;
-                  let progress = 0;
-                  let displayValue = '';
-                  let ongoingEffect = '';
-
-                  if (p.tipo === 'pib') {
-                    currentVal = state.economia.pibGrowth;
-                    progress = currentVal / targetVal;
-                    displayValue = `${currentVal.toFixed(1)}% / ${targetVal.toFixed(1)}%`;
-                    ongoingEffect = '+0.05% PIB mensal, -1.0 Classe A/B mensal';
-                  } else if (p.tipo === 'desemprego') {
-                    currentVal = state.economia.unemployment;
-                    // Lower is better. Baseline: 20%
-                    progress = (20 - currentVal) / (20 - targetVal);
-                    displayValue = `${currentVal.toFixed(1)}% (Meta: < ${targetVal.toFixed(1)}%)`;
-                    ongoingEffect = '-0.05% Desemprego mensal, +0.04% Inflação mensal';
-                  } else if (p.tipo === 'inflacao') {
-                    currentVal = state.economia.inflation;
-                    // Lower is better. Baseline: 15%
-                    progress = (15 - currentVal) / (15 - targetVal);
-                    displayValue = `${currentVal.toFixed(1)}% (Meta: < ${targetVal.toFixed(1)}%)`;
-                    ongoingEffect = '-0.06% Inflação mensal, -1.2 Lealdade Partidária';
-                  } else if (p.tipo === 'superavit') {
-                    currentVal = state.economia.superavitDeficit;
-                    progress = currentVal / targetVal;
-                    displayValue = `R$ ${currentVal.toFixed(1)} Bi / R$ ${targetVal.toFixed(1)} Bi`;
-                    ongoingEffect = '+1.5 Mercado mensal, -1.0 Classe D/E mensal';
-                  } else if (p.tipo === 'popularidade') {
-                    currentVal = state.popularidade.geral;
-                    progress = currentVal / targetVal;
-                    displayValue = `${currentVal}% / ${targetVal}%`;
-                    ongoingEffect = '+1.0 Classes C/D/E mensal, -1.5 Lealdade Partidária';
-                  } else if (p.tipo === 'orcamento_livre') {
-                    currentVal = state.economia.orcamentoLivre;
-                    progress = currentVal / targetVal;
-                    displayValue = `R$ ${currentVal.toFixed(1)} Bi / R$ ${targetVal.toFixed(1)} Bi`;
-                    ongoingEffect = '+1.5 Classe D/E mensal, -1.0 Mercado, -1.0 Classe A/B';
-                  } else if (p.tipo === 'governabilidade') {
-                    currentVal = state.congresso.governabilidade;
-                    progress = currentVal / targetVal;
-                    displayValue = `${currentVal}% / ${targetVal}%`;
-                    ongoingEffect = '+1.5 Lealdade Partidária mensal, -1.2 Popularidade';
-                  }
-
-                  const isMet = progress >= 1;
-                  const progressPct = Math.max(0, Math.min(100, Math.round(progress * 100)));
+                {(state.promessas || []).map((p) => {
+                  const evaluation = evaluatePromise(p, state);
+                  const isMet = evaluation.isMet;
+                  const progressPct = Math.max(0, Math.min(100, Math.round(evaluation.progress * 100)));
 
                   return (
                     <div key={p.id} className="p-3 bg-slate-950/65 rounded-lg border border-slate-800/80 space-y-2">
                       <div className="flex items-center justify-between">
-                        <strong className="text-xs text-slate-200">{p.titulo}</strong>
+                        <div className="flex items-center gap-1.5">
+                          {p.icone && <span>{p.icone}</span>}
+                          <strong className="text-xs text-slate-200">{p.titulo}</strong>
+                        </div>
                         <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
                           isMet ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800' : 'bg-slate-800 text-slate-400'
                         }`}>
@@ -332,7 +292,7 @@ export const GabineteTab: React.FC<GabineteTabProps> = ({
                       <div className="space-y-1">
                         <div className="flex justify-between text-[10px]">
                           <span className="text-slate-500 font-mono">Progresso</span>
-                          <span className="font-mono font-bold text-slate-300">{displayValue}</span>
+                          <span className="font-mono font-bold text-slate-300">{evaluation.displayValue}</span>
                         </div>
                         <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
                           <div 
@@ -343,7 +303,7 @@ export const GabineteTab: React.FC<GabineteTabProps> = ({
                       </div>
 
                       <div className="text-[9px] bg-slate-900/40 p-1.5 rounded text-amber-400/90 font-mono leading-tight border border-slate-800/30">
-                        ⚡ Efeito Ativo: {ongoingEffect}
+                        ⚡ Efeito Ativo: {evaluation.ongoingEffect}
                       </div>
                     </div>
                   );

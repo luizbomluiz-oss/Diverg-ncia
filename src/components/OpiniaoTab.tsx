@@ -639,7 +639,7 @@ export const OpiniaoTab: React.FC<OpiniaoTabProps> = ({ state }) => {
           </div>
 
           <div className="space-y-3 max-h-[620px] overflow-y-auto pr-1">
-            {state.feedSocial.map((post) => (
+            {(state.feedSocial || []).map((post) => (
               <div
                 key={post.id}
                 className="bg-slate-900 rounded-xl p-4 border border-slate-800 space-y-2.5 shadow hover:border-slate-700 transition-all"

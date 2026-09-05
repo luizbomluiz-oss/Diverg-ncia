@@ -1,4 +1,5 @@
 import { GameState, InqueritoMPF, Minister, Deputado, PoliticalParty } from '../types';
+import { BANCO_SUPLENTES_DATABASE, buscarEEmpossarSuplente } from '../data/bancoSuplentes';
 
 const NOMES_SUPLENTES = [
   'Carlos Albuquerque', 'Mariana Vasconcelos', 'Roberto Silveira', 'Patrícia Guimarães',
@@ -346,22 +347,37 @@ export function julgarDenunciaNoSTF(
 
   const totalEvidencias = (inquerito.deputadosBeneficiadosIds.length * 2) + inquerito.relatorioEvidencias.length;
 
+  const popularidade = state.popularidade?.geral ?? 50;
+
   ministrosSTF.forEach(just => {
     let propensaoCondena = 50;
 
-    if (just.perfil === 'punibilista') propensaoCondena += 35;
+    // 1. Pilar Ideológico do Ministro
+    if (just.perfil === 'punibilista') propensaoCondena += 25;
     else if (just.perfil === 'garantista') propensaoCondena -= 20;
     else if (just.perfil === 'progressista') propensaoCondena += 5;
     else if (just.perfil === 'conservador') propensaoCondena += 10;
-    else if (just.perfil === 'corporativista') propensaoCondena -= 10;
+    else if (just.perfil === 'corporativista') propensaoCondena -= 12;
+    else if (just.perfil === 'governista') propensaoCondena -= 20;
+    else if (just.perfil === 'tecnico') propensaoCondena += (totalEvidencias >= 4 ? 20 : -10);
 
-    // Se houver muitas provas colhidas pelo MPF
-    if (totalEvidencias >= 5) propensaoCondena += 25;
-    else if (totalEvidencias >= 3) propensaoCondena += 12;
+    // 2. Pilar Probatório (evidências do MPF)
+    if (totalEvidencias >= 5) propensaoCondena += 20;
+    else if (totalEvidencias >= 3) propensaoCondena += 10;
+    else propensaoCondena -= 10;
 
-    // Alinhamento com o governo (ministros muito alinhados tendem a salvar ministros do governo se possível)
-    if (just.alinhamento >= 75) propensaoCondena -= 25;
-    else if (just.alinhamento <= 35) propensaoCondena += 20;
+    // 3. Pilar Aprovação Popular do Governo
+    // Governo com alta aprovação (> 60%) ganha capital político e estabilidade; se em crise (< 35%), ministros sofrem maior rigor
+    const impactoPopularidade = (popularidade - 50) * 0.3; // [-15 a +15]
+    propensaoCondena -= impactoPopularidade;
+
+    // 4. Pilar Relacionamento Governo-Ministro
+    const alinhamento = just.alinhamento ?? 50;
+    const impactoAlinhamento = (alinhamento - 50) * 0.4; // [-20 a +20]
+    propensaoCondena -= impactoAlinhamento;
+
+    // Limites constitucionais orgânicos
+    propensaoCondena = Math.max(12, Math.min(88, Math.round(propensaoCondena)));
 
     const roll = Math.random() * 100;
     const condena = roll < propensaoCondena;
@@ -371,14 +387,14 @@ export function julgarDenunciaNoSTF(
       detalhesVotos.push({
         ministroNome: just.nome,
         voto: 'condena',
-        motivo: `Votou pela procedência da denúncia e perda imediata de cargo público diante da robustez das provas de desvio.`
+        motivo: `Votou pela procedência da denúncia diante da robustez probatória das evidências e severidade penal da conduta ilícita.`
       });
     } else {
       votosAbsolve += 1;
       detalhesVotos.push({
         ministroNome: just.nome,
         voto: 'absolve',
-        motivo: `Votou pela absolvição por considerar insuficientes as provas cabais de dolo direto ou por vícios processuais.`
+        motivo: `Votou pela absolvição por ausência de prova cabal de dolo direto ou por observância estrita ao devido processo legal.`
       });
     }
   });
@@ -395,11 +411,32 @@ export function julgarDenunciaNoSTF(
     inquerito.status = 'julgado_condenado';
     inquerito.faseDescricao = `Condenação confirmada pelo Plenário do STF (${votosCondena} Condenações x ${votosAbsolve} Absolvições). Maioria de ${votosCondena} votos atingida: Ministro e deputados cassados!`;
 
+    if (!state.politicosCassados) {
+      state.politicosCassados = [];
+    }
+
     // 1. CASSAÇÃO DO MINISTRO E DEVOLUÇÃO DE 50% DO MONTANTE AO MINISTÉRIO
     const targetMin = state.ministros.find(m => m.id === inquerito.ministerioId);
     const montanteRecuperado = Math.round(inquerito.valorTotalDesviadoMi * 0.5);
 
     if (targetMin) {
+      const minNomeAntigo = targetMin.nome;
+      const minFotoAntiga = targetMin.foto || '👔';
+      const minPartido = targetMin.partidoSigla || 'IND';
+
+      state.politicosCassados.push({
+        id: `cassado_min_${Date.now()}_${targetMin.id}`,
+        nome: minNomeAntigo,
+        cargo: 'Ministro de Estado',
+        partidoSigla: minPartido,
+        foto: minFotoAntiga,
+        mesCassacao: state.mes,
+        anoCassacao: state.ano,
+        motivo: `Condenado pelo Plenário do STF por desvio de R$ ${inquerito.valorTotalDesviadoMi} Mi da pasta de ${inquerito.ministerioNome}. Perda sumária do cargo e inelegibilidade.`,
+        suplenteOuSubstitutoNome: 'Cargo Vago (Aguardando nova nomeação presidencial)',
+        valorDesvioMi: inquerito.valorTotalDesviadoMi
+      });
+
       targetMin.nome = 'A Definir';
       targetMin.perfil = 'tecnico';
       targetMin.competencia = 0;
@@ -420,27 +457,62 @@ export function julgarDenunciaNoSTF(
       state.economia.orcamentoLivre = Math.min(100, (state.economia.orcamentoLivre || 30) + Math.round(montanteRecuperado * 0.2));
     }
 
-    // 2. CASSAÇÃO DOS DEPUTADOS BENEFICIADOS E SUBSTITUIÇÃO POR SUPLENTES
+    // Garante que o banco de suplentes oficial exista
+    if (!state.bancoSuplentes || state.bancoSuplentes.length === 0) {
+      state.bancoSuplentes = JSON.parse(JSON.stringify(BANCO_SUPLENTES_DATABASE));
+    }
+
+    // 2. CASSAÇÃO DOS DEPUTADOS BENEFICIADOS E SUBSTITUIÇÃO POR SUPLENTES OFICIAIS DO BANCO
     inquerito.deputadosBeneficiadosIds.forEach(depId => {
       const depIdx = state.deputados.findIndex(d => d.id === depId);
       if (depIdx >= 0) {
         const oldDep = state.deputados[depIdx];
+
+        // Busca e empossa o próximo suplente na linha sucessória do partido
+        const { suplente, updatedBanco } = buscarEEmpossarSuplente(
+          state.bancoSuplentes!,
+          oldDep.partidoId,
+          oldDep.estado,
+          oldDep.nome,
+          state.mes,
+          state.ano,
+          `Cassado pelo Plenário do STF por desvio no ${inquerito.ministerioNome}.`
+        );
+        state.bancoSuplentes = updatedBanco;
+
+        const nomeSuplenteFormatado = `${suplente.nome} (${suplente.ordem}º Suplente - ${oldDep.partidoId.toUpperCase()})`;
+
+        state.politicosCassados?.push({
+          id: `cassado_dep_${Date.now()}_${oldDep.id}`,
+          nome: oldDep.nome,
+          cargo: 'Deputado Federal',
+          partidoSigla: oldDep.partidoId.toUpperCase(),
+          foto: oldDep.foto || '🏛️',
+          mesCassacao: state.mes,
+          anoCassacao: state.ano,
+          motivo: `Cassado pelo Plenário do STF por recebimento de propina e desvio no ${inquerito.ministerioNome}.`,
+          suplenteOuSubstitutoNome: nomeSuplenteFormatado,
+          valorDesvioMi: inquerito.valorTotalDesviadoMi
+        });
+
         state.deputados[depIdx] = {
-          id: `dep_suplente_${Date.now()}_${Math.floor(Math.random() * 100000)}`,
-          nome: `${gerarNomeAleatorio()} (${oldDep.partidoId.toUpperCase()})`,
+          id: `dep_suplente_${suplente.id}_${Date.now()}`,
+          nome: suplente.nome,
           partidoId: oldDep.partidoId,
-          estado: oldDep.estado,
-          idade: Math.floor(Math.random() * 25) + 38,
-          competencia: Math.floor(Math.random() * 35) + 45,
+          estado: suplente.estado || oldDep.estado,
+          idade: suplente.idade,
+          competencia: suplente.competencia,
           cadeirasControle: 1,
-          custoApoio: Math.floor(Math.random() * 20) + 15,
-          experiencia: 8,
-          traits: ['centrao', 'tecnico'],
-          foto: '🏛️',
+          custoApoio: suplente.custoApoio,
+          experiencia: suplente.experiencia,
+          traits: suplente.traits,
+          foto: suplente.foto,
           caixaPessoal: 5,
           lealdadeComprada: false,
           tagAcusadoRoubo: false,
-          investigadoPorDesvio: false
+          investigadoPorDesvio: false,
+          isSuplenteEmExercicio: true,
+          substituiuDeputadoNome: oldDep.nome
         };
       }
     });

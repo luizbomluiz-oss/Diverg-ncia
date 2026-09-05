@@ -59,6 +59,9 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
                 {state.dificuldade === 'hardcore' ? 'Ingovernável' : state.dificuldade === 'realista' ? 'Brasília Raiz' : 'Normal'}
               </span>
+              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold" title="Jogo em desenvolvimento - Versão BETA">
+                BETA
+              </span>
             </div>
             
             <div className="flex flex-wrap items-center gap-2 mt-0.5">

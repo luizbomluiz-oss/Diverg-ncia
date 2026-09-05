@@ -32,7 +32,7 @@ export function createPGRNomination(
     foto: q.foto,
     tema: q.tema,
     pergunta: q.pergunta,
-    opcoesResposta: q.opcoes.map(o => ({ ...o }))
+    opcoesResposta: q.opcoesResposta.map(o => ({ ...o }))
   }));
 
   // Score inicial baseado na legitimidade corporativa e prestígio

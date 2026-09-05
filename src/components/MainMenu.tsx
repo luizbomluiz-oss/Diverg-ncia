@@ -35,28 +35,70 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
 
       {/* Content wrapper */}
       <div className="relative z-10 flex flex-col items-center w-full max-w-3xl">
-        {/* BETA Warning Banner */}
-        <div className="w-full bg-slate-900/95 border border-amber-500/30 rounded-2xl p-4 mb-6 flex items-start gap-3 text-xs leading-relaxed max-w-3xl shadow-xl">
-          <AlertTriangle className="text-amber-500 shrink-0 mt-0.5 animate-pulse" size={18} />
-          <div>
-            <span className="font-bold text-amber-400 block mb-0.5 uppercase tracking-wide">
-              AVISO: JOGO EM DESENVOLVIMENTO (VERSÃO BETA)
-            </span>
-            <span className="text-slate-300 font-mono text-[11px]">
-              Divergência é um simulador político em fase ativa de desenvolvimento e testes. Mecânicas de jogo, balanço orçamentário, eventos de notícias e dinâmicas do STF e PGR estão sendo balanceados constantemente para garantir a melhor experiência de jogo.
-            </span>
+        {/* BETA Warning Banner on Main Screen */}
+        <div className="w-full bg-slate-900/95 border border-amber-500/40 rounded-2xl p-4 sm:p-5 mb-6 shadow-2xl backdrop-blur-md">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 shrink-0 mt-0.5">
+                <AlertTriangle size={20} className="animate-pulse" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-amber-400 text-xs sm:text-sm uppercase tracking-wide">
+                    Aviso: Jogo em Desenvolvimento (Versão BETA)
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/50 font-black">
+                    v0.9.5-BETA
+                  </span>
+                </div>
+                <p className="text-slate-300 font-mono text-[11px] sm:text-xs leading-relaxed">
+                  <strong>Divergência</strong> é um simulador político brasileiro em constante aprimoramento. Mecânicas ativas nesta versão:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 text-[11px] text-slate-400 font-mono">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-emerald-400">✔</span> Traços e buffs/debuffs por profissão e ideologia
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-emerald-400">✔</span> Restrição de filiação partidária por orientação
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-emerald-400">✔</span> Presidencialismo de coalizão e barganhas (513 deputados)
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-emerald-400">✔</span> Orçamento Anual (LOA), STF e mandato bienal da PGR
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <button
+              onClick={() => {
+                sound.playClick();
+                setIsTutorialOpen(true);
+              }}
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition-all cursor-pointer shrink-0 active:scale-95"
+              title="Abrir Manual Completo"
+            >
+              <BookOpen size={14} />
+              <span>Ver Manual</span>
+            </button>
           </div>
         </div>
 
         {/* Branding Header */}
-        <div className="text-center space-y-4 mb-10 mt-4">
+        <div className="text-center space-y-4 mb-8 mt-2">
           <div className="w-24 h-24 rounded-3xl bg-emerald-950/90 border-2 border-amber-500/60 text-5xl flex items-center justify-center mx-auto shadow-2xl shadow-emerald-900/50 animate-pulse">
             🇧🇷
           </div>
           <div>
-            <h1 className="text-5xl md:text-6xl font-black font-cinzel text-white tracking-widest drop-shadow-lg">
-              DIVERGÊNCIA
-            </h1>
+            <div className="flex items-center justify-center gap-3">
+              <h1 className="text-5xl md:text-6xl font-black font-cinzel text-white tracking-widest drop-shadow-lg">
+                DIVERGÊNCIA
+              </h1>
+              <span className="text-xs font-mono font-bold px-2 py-1 rounded-md bg-amber-500/30 text-amber-300 border border-amber-500/50 uppercase">
+                BETA
+              </span>
+            </div>
             <p className="text-sm md:text-base text-amber-300 font-mono tracking-[0.25em] uppercase mt-3 font-bold drop-shadow">
               Simulador da Presidência do Brasil
             </p>

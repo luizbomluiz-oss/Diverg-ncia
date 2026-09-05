@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { GameState, Governor, RegionId } from '../types';
 import { sound } from '../utils/audio';
 import { MapaBrasilPopularidade } from './MapaBrasilPopularidade';
+import { Avatar } from './Avatar';
+import { GOVERNOR_PORTRAITS } from '../data/governorPortraits';
 import { 
   Building, 
   MapPin, 
@@ -78,17 +80,25 @@ export const FederacaoTab: React.FC<FederacaoTabProps> = ({
             className="bg-slate-900 rounded-xl p-4 border border-slate-800 hover:border-slate-700 transition-all flex flex-col justify-between space-y-3"
           >
             <div>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-black text-sm px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700">
-                      {gov.uf}
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <Avatar
+                    src={GOVERNOR_PORTRAITS[gov.uf]}
+                    name={gov.nome}
+                    className="w-12 h-12 rounded-xl shadow-md border border-teal-500/40"
+                    fallbackIcon="🏛️"
+                  />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-black text-xs px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700">
+                        {gov.uf}
+                      </span>
+                      <h3 className="font-bold text-slate-200 text-sm line-clamp-1">{gov.nome}</h3>
+                    </div>
+                    <span className="text-[11px] text-slate-400 block mt-0.5">
+                      {gov.estado} &bull; <strong className="text-slate-300 font-mono">{gov.partido}</strong>
                     </span>
-                    <h3 className="font-bold text-slate-200 text-sm">{gov.nome}</h3>
                   </div>
-                  <span className="text-[11px] text-slate-400 block mt-0.5">
-                    {gov.estado} &bull; <strong className="text-slate-300 font-mono">{gov.partido}</strong>
-                  </span>
                 </div>
 
                 <div className="text-right">

@@ -1,6 +1,7 @@
 import { Jurist } from '../types';
+import { getCachedPoliticianPortrait, fetchPoliticianPortrait, POLITICIAN_WIKI_MAP } from '../utils/politicianApi';
 
-export const JURISTAS_DATABASE: Jurist[] = [
+const rawJuristas: Jurist[] = [
   // ==========================================
   // 1. MINISTROS DE TRIBUNAIS SUPERIORES (STJ)
   // ==========================================
@@ -17,7 +18,7 @@ export const JURISTAS_DATABASE: Jurist[] = [
     traits: ['Referência em Direito Ambiental', 'Rigor Técnico', 'Presidente do STJ', 'Oratória Erudita'],
     cargoAtual: 'Presidente do Superior Tribunal de Justiça (STJ)',
     biografia: 'Jurista de projeção mundial, especialista em direito ambiental e do consumidor. Reconhecido por fundamentações extensas e prestígio internacional.',
-    foto: '/photos/herman_benjamin.jpg'
+    foto: ''
   },
   {
     id: 'jur_maria_thereza',
@@ -32,7 +33,7 @@ export const JURISTAS_DATABASE: Jurist[] = [
     traits: ['Garantista Penal', 'Ex-Presidente do STJ', 'Rigor em Direitos Fundamentais'],
     cargoAtual: 'Ministra e Ex-Presidente do STJ',
     biografia: 'Professora da USP e ex-presidente do STJ. Renomada por votos técnicos em matéria penal e rigorosa proteção ao devido processo legal.',
-    foto: '/photos/maria_thereza.jpg'
+    foto: ''
   },
   {
     id: 'jur_og_fernandes',
@@ -47,7 +48,7 @@ export const JURISTAS_DATABASE: Jurist[] = [
     traits: ['Vice-Presidente do STJ', 'Equilíbrio Institucional', 'Diálogo com os Poderes'],
     cargoAtual: 'Vice-Presidente do Superior Tribunal de Justiça (STJ)',
     biografia: 'Magistrado de carreira com ampla experiência em cortes superiores, atuando na mediação de grandes conflitos de direito público.',
-    foto: '/photos/og_fernandes.jpg'
+    foto: ''
   },
   {
     id: 'jur_luis_felipe_salomao',
@@ -62,7 +63,7 @@ export const JURISTAS_DATABASE: Jurist[] = [
     traits: ['Ex-Corregedor Nacional do CNJ', 'Articulação Política', 'Especialista em Direito Privado'],
     cargoAtual: 'Ministro do Superior Tribunal de Justiça (STJ)',
     biografia: 'Ex-Corregedor Nacional de Justiça (CNJ). Figura central na gestão do Judiciário e autor de teses fundamentais em recuperação judicial e contratos.',
-    foto: '/photos/felipe_salomao.jpg'
+    foto: ''
   },
   {
     id: 'jur_mauro_campbell',
@@ -77,7 +78,7 @@ export const JURISTAS_DATABASE: Jurist[] = [
     traits: ['Corregedor Nacional de Justiça (CNJ)', 'Direito Tributário', 'Trânsito em Brasília'],
     cargoAtual: 'Corregedor Nacional de Justiça (CNJ / STJ)',
     biografia: 'Originário do Ministério Público, assumiu a Corregedoria do CNJ com foco em produtividade, transparência e controle disciplinar da magistratura.',
-    foto: '/photos/mauro_campbell.jpg'
+    foto: ''
   },
   {
     id: 'jur_benedito_goncalves',
@@ -92,7 +93,7 @@ export const JURISTAS_DATABASE: Jurist[] = [
     traits: ['Ex-Corregedor-Geral Eleitoral (TSE)', 'Direito Administrativo', 'Firmeza Regulatória'],
     cargoAtual: 'Ministro do Superior Tribunal de Justiça (STJ)',
     biografia: 'Primeiro negro a integrar o STJ vindo da Justiça Federal. Notabilizou-se como relator de grandes ações no Tribunal Superior Eleitoral.',
-    foto: '/photos/benedito_goncalves.jpg'
+    foto: ''
   },
   {
     id: 'jur_rogerio_schietti',
@@ -107,67 +108,67 @@ export const JURISTAS_DATABASE: Jurist[] = [
     traits: ['Líder da 6ª Turma Penal', 'Garantista Inegociável', 'Crítico de Abusos Policiais'],
     cargoAtual: 'Ministro da 6ª Turma do STJ',
     biografia: 'Doutor pela USP, consagrado pela formulação de precedentes históricos sobre nulidade de buscas ilegais, reconhecimento fotográfico e presunção de inocência.',
-    foto: '/photos/rogerio_schietti.jpg'
+    foto: ''
   },
   {
     id: 'jur_reynaldo_soares',
     nome: 'Dr. Reynaldo Soares da Fonseca',
     papel: 'desembargador',
-    idade: 61,
-    perfil: 'garantista',
-    reputacao: 92,
-    competencia: 95,
-    independencia: 90,
-    alinhamentoGoverno: 65,
-    traits: ['Princípio da Fraternidade', 'Constitucionalista', 'Humanista'],
-    cargoAtual: 'Ministro da 5ª Turma do STJ',
-    biografia: 'Magistrado maranhense com intensa produção acadêmica sobre fraternidade e direitos humanos na jurisdição penal.',
-    foto: '/photos/reynaldo_soares.jpg'
+    idade: 60,
+    perfil: 'progressista',
+    reputacao: 90,
+    competencia: 92,
+    independencia: 89,
+    alinhamentoGoverno: 72,
+    traits: ['Direito Penal Humanitário', 'Justiça Restaurativa', 'Diálogo Interreligioso'],
+    cargoAtual: 'Ministro do Superior Tribunal de Justiça (STJ)',
+    biografia: 'Conhecido por teses voltadas à humanização do sistema prisional e valorização de institutos de justiça restaurativa no direito brasileiro.',
+    foto: ''
   },
   {
     id: 'jur_sebastiao_reis',
     nome: 'Dr. Sebastião Reis Júnior',
     papel: 'desembargador',
-    idade: 60,
+    idade: 58,
     perfil: 'garantista',
     reputacao: 91,
-    competencia: 94,
-    independencia: 93,
-    alinhamentoGoverno: 50,
-    traits: ['Defensor do Sistema Prisional Humano', 'Anti-encarceramento em Massa', 'Processualista'],
-    cargoAtual: 'Ministro da 6ª Turma do STJ',
-    biografia: 'Voz ativa contra as condições degradantes dos presídios brasileiros e rigoroso na aplicação de medidas cautelares alternativas à prisão.',
-    foto: '/photos/sebastiao_reis.jpg'
+    competencia: 93,
+    independencia: 92,
+    alinhamentoGoverno: 65,
+    traits: ['Garantias Processuais', 'Pragmatismo Penal', 'Defesa das Prerrogativas'],
+    cargoAtual: 'Ministro do Superior Tribunal de Justiça (STJ)',
+    biografia: 'Atua de forma firme na proteção de garantias individuais e revisão de dosimetrias de pena consideradas desproporcionais.',
+    foto: ''
   },
   {
     id: 'jur_laurita_vaz',
     nome: 'Dra. Laurita Vaz',
     papel: 'desembargador',
-    idade: 75,
-    perfil: 'conservador',
+    idade: 71,
+    perfil: 'tecnico',
     reputacao: 93,
-    competencia: 94,
-    independencia: 91,
-    alinhamentoGoverno: 40,
-    traits: ['Ex-Presidente do STJ', 'Conservadora em Matéria Penal', 'Pioneira'],
-    cargoAtual: 'Ministra Aposentada do STJ',
-    biografia: 'Primeira mulher a presidir o STJ, com sólida trajetória no Ministério Público Federal e postura punibilista equilibrada no combate ao crime organizado.',
-    foto: '/photos/laurita_vaz.jpg'
+    competencia: 95,
+    independencia: 94,
+    alinhamentoGoverno: 50,
+    traits: ['Ex-Presidente do STJ', 'Rigidez Moral', 'Primeira Mulher na Chefia do STJ'],
+    cargoAtual: 'Ministra Aposentada / Ex-Presidente do STJ',
+    biografia: 'Primeira mulher a presidir o STJ. Histórico de firmeza inegociável contra corrupção e estrito cumprimento das leis processuais.',
+    foto: ''
   },
   {
     id: 'jur_joao_otavio_noronha',
     nome: 'Dr. João Otávio de Noronha',
     papel: 'desembargador',
-    idade: 68,
+    idade: 67,
     perfil: 'conservador',
-    reputacao: 88,
-    competencia: 91,
-    independencia: 78,
-    alinhamentoGoverno: 45,
-    traits: ['Ex-Presidente do STJ', 'Pragmático', 'Forte Conexão Política'],
+    reputacao: 87,
+    competencia: 90,
+    independencia: 81,
+    alinhamentoGoverno: 75,
+    traits: ['Ex-Presidente do STJ', 'Pragmatismo Cível', 'Articulação de Bastidores'],
     cargoAtual: 'Ministro do Superior Tribunal de Justiça (STJ)',
-    biografia: 'Magistrado experiente com posições firmes sobre segurança jurídica e desregulamentação contratual.',
-    foto: '/photos/noronha.jpg'
+    biografia: 'Conhecido por estilo pragmático e forte trânsito político com os demais Poderes da República.',
+    foto: ''
   },
   {
     id: 'jur_daniela_teixeira',
@@ -175,123 +176,123 @@ export const JURISTAS_DATABASE: Jurist[] = [
     papel: 'desembargador',
     idade: 52,
     perfil: 'progressista',
-    reputacao: 90,
-    competencia: 93,
-    independencia: 88,
-    alinhamentoGoverno: 82,
-    traits: ['Origem na Advocacia (OAB)', 'Direitos das Mulheres', 'Garantista Moderna'],
+    reputacao: 92,
+    competencia: 94,
+    independencia: 90,
+    alinhamentoGoverno: 85,
+    traits: ['Indicada pela OAB / Quota de Gênero', 'Direito das Mulheres', 'Defesa da Advocacia'],
     cargoAtual: 'Ministra do Superior Tribunal de Justiça (STJ)',
-    biografia: 'Nomeada pelo Quinto Constitucional após brilhante atuação na OAB, autora da lei que garante prerrogativas para advogadas gestantes.',
-    foto: '/photos/daniela_teixeira.jpg'
+    biografia: 'Forte atuação na defesa das prerrogativas da advocacia e dos direitos humanos, com expressiva trajetória na OAB.',
+    foto: ''
   },
   {
     id: 'jur_paulo_sergio_domingues',
     nome: 'Dr. Paulo Sérgio Domingues',
     papel: 'desembargador',
-    idade: 58,
+    idade: 55,
     perfil: 'tecnico',
-    reputacao: 89,
-    competencia: 93,
-    independencia: 90,
-    alinhamentoGoverno: 65,
-    traits: ['Direito Tributário', 'Juiz Federal de Carreira', 'Especialista em Precatórios'],
-    cargoAtual: 'Ministro da 1ª Seção do STJ',
-    biografia: 'Ex-Presidente da AJUFE e desembargador do TRF-3, especialista nas interfaces fiscais e orçamentárias do Estado brasileiro.',
-    foto: '/photos/paulo_sergio_domingues.jpg'
+    reputacao: 93,
+    competencia: 96,
+    independencia: 91,
+    alinhamentoGoverno: 70,
+    traits: ['Inovação Tecnológica no Judiciário', 'Direito Público', 'Especialista em Processo'],
+    cargoAtual: 'Ministro do Superior Tribunal de Justiça (STJ)',
+    biografia: 'Magistrado federal de carreira com foco na modernização dos julgamentos e eficiência processual.',
+    foto: ''
   },
   {
     id: 'jur_messod_azulay',
     nome: 'Dr. Messod Azulay Neto',
     papel: 'desembargador',
-    idade: 60,
+    idade: 64,
     perfil: 'conservador',
-    reputacao: 88,
-    competencia: 91,
-    independencia: 85,
-    alinhamentoGoverno: 45,
-    traits: ['Ex-Presidente do TRF-2', 'Penalista Rigoroso', 'Combate a Ilícitos Financeiros'],
-    cargoAtual: 'Ministro da 5ª Turma do STJ',
-    biografia: 'Com longa carreira na Justiça Federal fluminense, atua nos julgamentos de crimes de colarinho branco e lavagem de dinheiro.',
-    foto: '/photos/messod_azulay.jpg'
+    reputacao: 90,
+    competencia: 92,
+    independencia: 87,
+    alinhamentoGoverno: 65,
+    traits: ['Origem no TRF-2', 'Jurisprudência Sólida', 'Valorização da Magistratura'],
+    cargoAtual: 'Ministro do Superior Tribunal de Justiça (STJ)',
+    biografia: 'Ex-presidente do TRF da 2ª Região, reconhecido por votos fundamentados em direito administrativo e penal.',
+    foto: ''
   },
 
   // ==========================================
-  // 2. EX-MINISTROS HISTÓRICOS DO STF
+  // 2. MINISTROS HISTÓRICOS / EMÉRITOS DO STF
   // ==========================================
   {
     id: 'jur_rosa_weber',
     nome: 'Dra. Rosa Weber',
     papel: 'desembargador',
-    idade: 76,
-    perfil: 'progressista',
+    idade: 77,
+    perfil: 'tecnico',
     reputacao: 98,
-    competencia: 98,
+    competencia: 99,
     independencia: 99,
-    alinhamentoGoverno: 70,
-    traits: ['Ex-Presidente do STF', 'Defensora da Democracia', 'Discreta e Imparcial'],
-    cargoAtual: 'Ex-Presidente do Supremo Tribunal Federal (STF)',
-    biografia: 'Liderou o STF durante a reconstrução após o 8 de janeiro de 2023. Notável por sua discrição, integridade institucional e decisões históricas.',
-    foto: '/photos/rosa_weber.jpg'
+    alinhamentoGoverno: 60,
+    traits: ['Ex-Presidente do STF', 'Rigor Processual Absoluto', 'Discrição Exemplar'],
+    cargoAtual: 'Ministra Aposentada / Ex-Presidente do STF',
+    biografia: 'Símbolo máximo de discrição, laboriosidade e estrito cumprimento das formas legais no Supremo Tribunal Federal.',
+    foto: ''
   },
   {
     id: 'jur_ricardo_lewandowski',
     nome: 'Dr. Ricardo Lewandowski',
     papel: 'desembargador',
-    idade: 76,
-    perfil: 'garantista',
-    reputacao: 96,
-    competencia: 97,
-    independencia: 85,
+    idade: 77,
+    perfil: 'governista',
+    reputacao: 91,
+    competencia: 94,
+    independencia: 82,
     alinhamentoGoverno: 95,
-    traits: ['Ex-Presidente do STF', 'Ministro da Justiça', 'Garantista Histórico', 'Professor Titular USP'],
-    cargoAtual: 'Ministro da Justiça e Segurança Pública / Ex-STF',
-    biografia: 'Professor Titular da USP, presidiu o STF e o Senado no julgamento do Impeachment de 2016. Um dos maiores juristas do pacto federativo.',
-    foto: '/photos/lewandowski.jpg'
+    traits: ['Ex-Presidente do STF', 'Ministro da Justiça', 'Diálogo Político e Constitucional'],
+    cargoAtual: 'Ministro da Justiça e Segurança Pública (Ex-STF)',
+    biografia: 'Jurista de sólida formação acadêmica (USP), com atuação marcante na condução do impeachment em 2016 e na articulação institucional.',
+    foto: ''
   },
   {
     id: 'jur_celso_mello',
     nome: 'Dr. Celso de Mello',
     papel: 'desembargador',
     idade: 79,
-    perfil: 'garantista',
+    perfil: 'tecnico',
     reputacao: 99,
-    competencia: 99,
-    independencia: 99,
+    competencia: 100,
+    independencia: 100,
     alinhamentoGoverno: 50,
-    traits: ['Eterno Decano do STF', 'Mestre Constitucionalista', 'Defensor de Minorias'],
-    cargoAtual: 'Ex-Decano do Supremo Tribunal Federal (STF)',
-    biografia: 'Decano por mais de 31 anos na Suprema Corte, considerado a maior autoridade doutrinária e hermenêutica da história contemporânea do Brasil.',
-    foto: '/photos/celso_mello.jpg'
+    traits: ['Decano Histórico', 'Guardião da Constituição', 'Votos Enciclopédicos'],
+    cargoAtual: 'Decano Aposentado do STF',
+    biografia: 'O decano mais respeitado da história recente do STF. Seus votos são verdadeiros tratados de direito constitucional e história institucional.',
+    foto: ''
   },
   {
     id: 'jur_marco_aurelio',
     nome: 'Dr. Marco Aurélio Mello',
     papel: 'desembargador',
-    idade: 78,
-    perfil: 'garantista',
-    reputacao: 93,
-    competencia: 95,
+    idade: 79,
+    perfil: 'tecnico',
+    reputacao: 88,
+    competencia: 92,
     independencia: 98,
     alinhamentoGoverno: 40,
-    traits: ['O Voto Vencido', 'Independência Extrema', 'Fidelidade Textual à Carta'],
-    cargoAtual: 'Ex-Ministro do Supremo Tribunal Federal (STF)',
-    biografia: 'Famoso por sua independência irrestrita e pela disposição de votar sozinho contra maiorias consolidadas em defesa do texto literal da lei.',
-    foto: '/photos/marco_aurelio.jpg'
+    traits: ['Voto Vencido Histórico', 'Independência Solitária', 'Defesa Rigorosa de Princípios'],
+    cargoAtual: 'Ministro Aposentado do STF',
+    biografia: 'Conhecido por divergir frequentemente da maioria, defendendo teses garantistas e de estrito respeito à literalidade constitucional.',
+    foto: ''
   },
   {
     id: 'jur_joaquim_barbosa',
     nome: 'Dr. Joaquim Barbosa',
     papel: 'desembargador',
     idade: 70,
-    perfil: 'punibilista',
-    reputacao: 95,
-    competencia: 96,
+    perfil: 'tecnico',
+    reputacao: 94,
+    competencia: 95,
     independencia: 97,
     alinhamentoGoverno: 30,
-    traits: ['Ex-Presidente do STF', 'Relator da AP 470', 'Combate Implacável à Corrupção'],
-    cargoAtual: 'Ex-Presidente do Supremo Tribunal Federal (STF)',
-    biografia: 'Primeiro ministro negro a presidir o STF. Tornou-se ícone popular por sua atuação intransigente no combate a desvios de recursos públicos.',
-    foto: '/photos/joaquim_barbosa.jpg'
+    traits: ['Relator do Mensalão', 'Postura Implacável', 'Ex-Presidente do STF'],
+    cargoAtual: 'Ex-Presidente do STF',
+    biografia: 'Relator da histórica Ação Penal 470 (Mensalão). Marcado por estilo severo e combate frontal à corrupção.',
+    foto: ''
   },
   {
     id: 'jur_ayres_britto',
@@ -299,33 +300,33 @@ export const JURISTAS_DATABASE: Jurist[] = [
     papel: 'desembargador',
     idade: 82,
     perfil: 'progressista',
-    reputacao: 97,
-    competencia: 97,
-    independencia: 95,
-    alinhamentoGoverno: 75,
-    traits: ['Ex-Presidente do STF', 'Poeta do Direito', 'Liberdade de Expressão Irrestrita'],
-    cargoAtual: 'Ex-Presidente do Supremo Tribunal Federal (STF)',
-    biografia: 'Relator de decisões históricas como a união homoafetiva e a demarcação da Terra Indígena Raposa Serra do Sol, combinando lirismo e erudição.',
-    foto: '/photos/ayres_britto.jpg'
+    reputacao: 95,
+    competencia: 96,
+    independencia: 96,
+    alinhamentoGoverno: 70,
+    traits: ['Poeta da Constituição', 'Oratória Lírica', 'Defesa da Liberdade de Expressão'],
+    cargoAtual: 'Ex-Presidente do STF',
+    biografia: 'Famoso pelo lirismo de suas decisões e pela defesa intransigente da laicidade do Estado e das liberdades públicas.',
+    foto: ''
   },
   {
     id: 'jur_ellen_gracie',
     nome: 'Dra. Ellen Gracie Northfleet',
     papel: 'desembargador',
-    idade: 76,
+    idade: 77,
     perfil: 'tecnico',
-    reputacao: 95,
+    reputacao: 94,
     competencia: 96,
-    independencia: 93,
-    alinhamentoGoverno: 50,
-    traits: ['Primeira Mulher no STF', 'Arbitragem Internacional', 'Modernização Judiciária'],
-    cargoAtual: 'Ex-Presidente do Supremo Tribunal Federal (STF)',
-    biografia: 'Primeira mulher indicada à Suprema Corte do Brasil e pioneira na introdução do processo eletrônico no Judiciário brasileiro.',
-    foto: '/photos/ellen_gracie.jpg'
+    independencia: 95,
+    alinhamentoGoverno: 60,
+    traits: ['Primeira Mulher no STF', 'Gestão Eficiente', 'Ex-Presidente do STF'],
+    cargoAtual: 'Ministra Aposentada / Ex-Presidente do STF',
+    biografia: 'Primeira mulher a integrar e presidir o Supremo Tribunal Federal. Destacou-se pela modernização administrativa da corte.',
+    foto: ''
   },
 
   // ==========================================
-  // 3. MINISTÉRIO PÚBLICO E PROCURADORES (PGR)
+  // 3. PROCURADORES E MINISTÉRIO PÚBLICO
   // ==========================================
   {
     id: 'jur_paulo_gonet',
@@ -340,7 +341,7 @@ export const JURISTAS_DATABASE: Jurist[] = [
     traits: ['Procurador-Geral da República', 'Coautor com Gilmar Mendes', 'Constitucionalista Sólido'],
     cargoAtual: 'Procurador-Geral da República (PGR)',
     biografia: 'Doutor pela UnB e coautor do principal manual de direito constitucional do país. Atua com prudência técnica e respeito ao Estado de Direito.',
-    foto: '/photos/paulo_gonet.jpg'
+    foto: ''
   },
   {
     id: 'jur_augusto_aras',
@@ -348,14 +349,14 @@ export const JURISTAS_DATABASE: Jurist[] = [
     papel: 'promotor',
     idade: 66,
     perfil: 'governista',
-    reputacao: 80,
-    competencia: 90,
+    reputacao: 78,
+    competencia: 85,
     independencia: 65,
-    alinhamentoGoverno: 60,
-    traits: ['Ex-PGR', 'Anti-Lava Jato', 'Descentralização do MPF'],
-    cargoAtual: 'Ex-Procurador-Geral da República (PGR)',
-    biografia: 'Comandou a PGR com postura de contenção institucional em relação a medidas punitivistas midiáticas e reestruturação dos Gaecos.',
-    foto: '/photos/augusto_aras.jpg'
+    alinhamentoGoverno: 90,
+    traits: ['Ex-Pgr', 'Alinhamento com o Executivo', 'Pragmatismo Institucional'],
+    cargoAtual: 'Ex-Procurador-Geral da República',
+    biografia: 'Procurador que chefiou a PGR por dois mandatos, adotando perfil de contenção e diálogo estreito com os demais Poderes.',
+    foto: ''
   },
   {
     id: 'jur_raquel_dodge',
@@ -363,168 +364,172 @@ export const JURISTAS_DATABASE: Jurist[] = [
     papel: 'promotor',
     idade: 63,
     perfil: 'tecnico',
-    reputacao: 91,
+    reputacao: 92,
     competencia: 94,
-    independencia: 93,
+    independencia: 95,
     alinhamentoGoverno: 50,
-    traits: ['Ex-PGR', 'Direitos Humanos', 'Mestre por Harvard'],
-    cargoAtual: 'Subprocuradora-Geral da República / Ex-PGR',
-    biografia: 'Primeira mulher eleita na lista tríplice para a PGR, notabilizada por ações contundentes em defesa dos direitos humanos e combate ao trabalho escravo.',
-    foto: '/photos/raquel_dodge.jpg'
+    traits: ['Primeira Mulher na Chefia da PGR', 'Foco em Combate à Corrupção', 'Rigor Funcional'],
+    cargoAtual: 'Subprocuradora-Geral da República (Aposentada)',
+    biografia: 'Primeira mulher a comandar a PGR. Atuação destacada em investigações de crimes contra a administração pública.',
+    foto: ''
   },
   {
     id: 'jur_rodrigo_janot',
     nome: 'Dr. Rodrigo Janot',
     papel: 'promotor',
     idade: 68,
-    perfil: 'punibilista',
-    reputacao: 88,
-    competencia: 92,
-    independencia: 90,
-    alinhamentoGoverno: 35,
-    traits: ['Ex-PGR', 'Protagonista da Lava Jato', 'Ofensiva contra a Classe Política'],
-    cargoAtual: 'Ex-Procurador-Geral da República (PGR)',
-    biografia: 'Conduziu denúncias contra presidentes da República e dezenas de parlamentares durante o auge das investigações de corrupção política.',
-    foto: '/photos/rodrigo_janot.jpg'
+    perfil: 'tecnico',
+    reputacao: 85,
+    competencia: 90,
+    independencia: 92,
+    alinhamentoGoverno: 40,
+    traits: ['Ex-PGR na Lava Jato', 'Postura Ofensiva', 'Denúncias de Alto Impacto'],
+    cargoAtual: 'Ex-Procurador-Geral da República',
+    biografia: 'Comandou a PGR no auge da Operação Lava Jato, oferecendo denúncias contra presidentes e cúpula do Congresso.',
+    foto: ''
   },
   {
     id: 'jur_nicolao_dino',
     nome: 'Dr. Nicolao Dino',
     papel: 'promotor',
-    idade: 61,
-    perfil: 'progressista',
+    idade: 62,
+    perfil: 'tecnico',
     reputacao: 93,
-    competencia: 96,
-    independencia: 92,
-    alinhamentoGoverno: 80,
-    traits: ['Líder da Lista Tríplice da ANPR', 'Especialista Eleitoral', 'Defesa da Probidade'],
-    cargoAtual: 'Subprocurador-Geral da República (MPF)',
-    biografia: 'Mais votado por seus pares na eleição interna do MPF para PGR, com brilhante atuação em processos eleitorais e direito público.',
-    foto: '/photos/nicolao_dino.jpg'
+    competencia: 95,
+    independencia: 94,
+    alinhamentoGoverno: 75,
+    traits: ['Carreira Respeitada no MPF', 'Rigor Técnico', 'Constitucionalista'],
+    cargoAtual: 'Subprocurador-Geral da República',
+    biografia: 'Membro histórico do MPF com ampla respeitabilidade entre os pares pela erudição jurídica e independência funcional.',
+    foto: ''
   },
   {
     id: 'jur_ela_wiecko',
     nome: 'Dra. Ela Wiecko',
     papel: 'promotor',
-    idade: 76,
+    idade: 70,
     perfil: 'progressista',
     reputacao: 94,
     competencia: 95,
     independencia: 96,
-    alinhamentoGoverno: 75,
-    traits: ['Direitos Indígenas e Humanos', 'Ex-Vice-PGR', 'Doutora em Direito'],
-    cargoAtual: 'Subprocuradora-Geral da República (MPF)',
-    biografia: 'Reconhecida internacionalmente pela defesa das comunidades tradicionais, terras indígenas e dos direitos fundamentais.',
-    foto: '/photos/ela_wiecko.jpg'
+    alinhamentoGoverno: 70,
+    traits: ['Direitos Humanos', 'Ex-Vice-PGR', 'Ativismo Institucional'],
+    cargoAtual: 'Subprocuradora-Geral da República (Aposentada)',
+    biografia: 'Referência em direitos humanos e defesa dos direitos indígenas e de minorias dentro do Ministério Público Federal.',
+    foto: ''
   },
   {
     id: 'jur_deltan_dallagnol',
-    nome: 'Deltan Dallagnol',
+    nome: 'Dr. Deltan Dallagnol',
     papel: 'promotor',
-    idade: 44,
-    perfil: 'punibilista',
-    reputacao: 84,
-    competencia: 89,
-    independencia: 80,
-    alinhamentoGoverno: 25,
-    traits: ['Ex-Coordenador da FT Lava Jato', 'Mobilização Pública', 'Pro-Acusação'],
-    cargoAtual: 'Ex-Procurador da República / Jurista',
-    biografia: 'Liderou a força-tarefa da Operação Lava Jato em Curitiba, mobilizando milhões de assinaturas em projetos contra a corrupção.',
-    foto: '/photos/deltan_dallagnol.jpg'
+    idade: 43,
+    perfil: 'conservador',
+    reputacao: 75,
+    competencia: 84,
+    independencia: 70,
+    alinhamentoGoverno: 20,
+    traits: ['Ex-Coordenador da Lava Jato', 'Foco em Compliance e Anticorrupção', 'Ex-Deputado'],
+    cargoAtual: 'Ex-Procurador da República / Ex-Parlamentar',
+    biografia: 'Liderou a força-tarefa da Lava Jato em Curitiba, tornando-se figura central e polarizadora dos debates anticorrupção no país.',
+    foto: ''
   },
 
   // ==========================================
-  // 4. JURISTAS DE NOTÓRIO SABER E ADVOGADOS
+  // 4. ADVOCACIA GERAL E ÓRGÃOS DE CONTROLE
   // ==========================================
   {
     id: 'jur_jorge_messias',
-    nome: 'Dr. Jorge Messias',
+    nome: 'Dr. Jorge Messias ("Bessias")',
     papel: 'advogado',
     idade: 44,
     perfil: 'governista',
-    reputacao: 91,
-    competencia: 94,
-    independencia: 75,
-    alinhamentoGoverno: 95,
-    traits: ['Advogado-Geral da União (AGU)', 'Procurador da Fazenda', 'Articulação Constitucional'],
+    reputacao: 88,
+    competencia: 92,
+    independencia: 72,
+    alinhamentoGoverno: 98,
+    traits: ['Advogado-Geral da União (AGU)', 'Fidelidade ao Executivo', 'Articulação Jurídico-Política'],
     cargoAtual: 'Advogado-Geral da União (AGU)',
-    biografia: 'Chefe da advocacia pública da União, responsável pela defesa jurídica de políticas estratégicas e conciliação de grandes acordos federativos.',
-    foto: '/photos/jorge_messias.jpg'
+    biografia: 'Atual AGU, conhecido pela proximidade com o Palácio do Planalto e defesa intransigente das políticas do Executivo nas cortes.',
+    foto: ''
   },
   {
     id: 'jur_vinicius_carvalho',
-    nome: 'Dr. Vinícius Marques de Carvalho',
+    nome: 'Dr. Vinícius de Carvalho',
     papel: 'advogado',
     idade: 47,
     perfil: 'tecnico',
-    reputacao: 93,
-    competencia: 96,
+    reputacao: 90,
+    competencia: 93,
     independencia: 88,
-    alinhamentoGoverno: 90,
-    traits: ['Ministro da CGU', 'Professor Titular USP', 'Ex-Presidente do CADE', 'Anticorrupção'],
-    cargoAtual: 'Ministro da Controladoria-Geral da União (CGU)',
-    biografia: 'Professor de direito comercial da USP e ex-presidente do CADE, lidera as políticas de transparência pública, acordos de leniência e integridade.',
-    foto: '/photos/vinicius_carvalho.jpg'
+    alinhamentoGoverno: 80,
+    traits: ['Ministro da CGU', 'Controle Interno', 'Transparência Pública'],
+    cargoAtual: 'Ministro-Chefe da Controladoria-Geral da União (CGU)',
+    biografia: 'Especialista em defesa da concorrência e probidade administrativa, com atuação firme no controle interno federal.',
+    foto: ''
   },
   {
     id: 'jur_bruno_dantas',
     nome: 'Dr. Bruno Dantas',
-    papel: 'desembargador',
+    papel: 'advogado',
     idade: 46,
-    perfil: 'corporativista',
-    reputacao: 94,
-    competencia: 96,
-    independencia: 84,
-    alinhamentoGoverno: 75,
-    traits: ['Presidente do TCU', 'Consenso e Mediação', 'Processualista e Doutor pela PUC-SP'],
+    perfil: 'tecnico',
+    reputacao: 91,
+    competencia: 95,
+    independencia: 85,
+    alinhamentoGoverno: 78,
+    traits: ['Presidente do TCU', 'Trânsito Político Excepcional', 'Modernização do Controle'],
     cargoAtual: 'Presidente do Tribunal de Contas da União (TCU)',
-    biografia: 'Comandou o TCU com pioneirismo na criação da mesa de consenso para infraestrutura e investimentos públicos bilionários.',
-    foto: '/photos/bruno_dantas.jpg'
+    biografia: 'Doutor pela UERJ, com liderança destacada no TCU e forte capacidade de interlocução institucional com o Congresso e o Judiciário.',
+    foto: ''
   },
   {
     id: 'jur_vital_rego',
     nome: 'Dr. Vital do Rêgo Filho',
-    papel: 'desembargador',
-    idade: 62,
-    perfil: 'corporativista',
-    reputacao: 89,
-    competencia: 91,
-    independencia: 80,
-    alinhamentoGoverno: 70,
-    traits: ['Ministro do TCU', 'Ex-Senador', 'Relator de Grandes Concessões'],
+    papel: 'advogado',
+    idade: 51,
+    perfil: 'governista',
+    reputacao: 85,
+    competencia: 89,
+    independencia: 75,
+    alinhamentoGoverno: 90,
+    traits: ['Ministro do TCU', 'Ex-Senador', 'Articulação no Congresso'],
     cargoAtual: 'Ministro do Tribunal de Contas da União (TCU)',
-    biografia: 'Ex-parlamentar e ministro do TCU, com papel decisivo na fiscalização e aprovação de grandes leilões de energia e rodovias.',
-    foto: '/photos/vital_rego.jpg'
+    biografia: 'Ex-parlamentar com profundo conhecimento do processo legislativo e das relações entre o Executivo e o tribunal de contas.',
+    foto: ''
   },
   {
     id: 'jur_antonio_anastasia',
     nome: 'Dr. Antonio Anastasia',
-    papel: 'desembargador',
+    papel: 'advogado',
     idade: 64,
     perfil: 'tecnico',
-    reputacao: 94,
+    reputacao: 95,
     competencia: 97,
-    independencia: 90,
-    alinhamentoGoverno: 50,
-    traits: ['Ministro do TCU', 'Mestre em Direito Administrativo', 'Ex-Governador de MG'],
+    independencia: 91,
+    alinhamentoGoverno: 75,
+    traits: ['Ministro do TCU', 'Ex-Governador de MG', 'Constitucionalista Respeitado'],
     cargoAtual: 'Ministro do Tribunal de Contas da União (TCU)',
-    biografia: 'Professor emérito de direito administrativo pela UFMG, reconhecido como uma das maiores referências do país em gestão governamental.',
-    foto: '/photos/antonio_anastasia.jpg'
+    biografia: 'Um dos nomes mais respeitados da República. Ex-governador e ex-senador, une erudição jurídica a notável capacidade de gestão.',
+    foto: ''
   },
+
+  // ==========================================
+  // 5. ACADÊMICOS, ADVOGADOS E JURISTAS
+  // ==========================================
   {
     id: 'jur_lenio_streck',
     nome: 'Dr. Lenio Streck',
     papel: 'advogado',
     idade: 68,
-    perfil: 'garantista',
-    reputacao: 95,
-    competencia: 98,
-    independencia: 96,
+    perfil: 'progressista',
+    reputacao: 91,
+    competencia: 94,
+    independencia: 95,
     alinhamentoGoverno: 65,
-    traits: ['Hermenêutica Crítica', 'Garantismo Constitucional', 'Apresentador de Direito & Literatura'],
-    cargoAtual: 'Jurista, Advogado e Procurador de Justiça Aposentado',
-    biografia: 'Um dos maiores filósofos do direito da América Latina, autoridade máxima em hermenêutica e ferrenho crítico do ativismo judicial arbitrário.',
-    foto: '/photos/lenio_streck.jpg'
+    traits: ['Crítico do Ativismo Judicial', 'Hermenêutica Constitucional', 'Crítico de Hard Cases'],
+    cargoAtual: 'Jurista, Advogado e Professor Universitário',
+    biografia: 'Principal divulgador da hermenêutica filosófica de Dworkin no Brasil, crítico severo do decisionismo e do ativismo sem amparo legal.',
+    foto: ''
   },
   {
     id: 'jur_miguel_reale_jr',
@@ -532,78 +537,78 @@ export const JURISTAS_DATABASE: Jurist[] = [
     papel: 'advogado',
     idade: 80,
     perfil: 'conservador',
-    reputacao: 95,
-    competencia: 97,
-    independencia: 94,
-    alinhamentoGoverno: 35,
-    traits: ['Professor Emérito USP', 'Ex-Ministro da Justiça', 'Redator do Código Penal'],
-    cargoAtual: 'Jurista e Professor Titular da Faculdade de Direito da USP',
-    biografia: 'Autor de obras clássicas do direito penal brasileiro, ex-Ministro da Justiça e uma das vozes jurídicas mais respeitadas da história nacional.',
-    foto: '/photos/miguel_reale_jr.jpg'
+    reputacao: 94,
+    competencia: 96,
+    independencia: 97,
+    alinhamentoGoverno: 30,
+    traits: ['Ex-Ministro da Justiça', 'Coautor do Impeachment de 2016', 'Penalista Histórico'],
+    cargoAtual: 'Professor Emérito da USP',
+    biografia: 'Figura histórica da academia jurídica brasileira, com atuação marcante na defesa das instituições democráticas e do Estado de Direito.',
+    foto: ''
   },
   {
     id: 'jur_kakay',
-    nome: 'Dr. Antônio Carlos de Almeida Castro (Kakay)',
+    nome: 'Dr. Antônio Carlos de Almeida Castro ("Kakay")',
     papel: 'advogado',
-    idade: 69,
-    perfil: 'garantista',
-    reputacao: 93,
-    competencia: 95,
-    independencia: 85,
-    alinhamentoGoverno: 75,
-    traits: ['Criminalista dos Tribunais Superiores', 'Defesa da Advocacia', 'Garantista Combativo'],
-    cargoAtual: 'Advogado Criminalista em Brasília',
-    biografia: 'Advogado criminalista que atuou perante o STF e STJ nos mais célebres casos da República, defendendo as prerrogativas inegociáveis da advocacia.',
-    foto: '/photos/kakay.jpg'
+    idade: 67,
+    perfil: 'progressista',
+    reputacao: 88,
+    competencia: 90,
+    independencia: 90,
+    alinhamentoGoverno: 70,
+    traits: ['Advogado Criminalista de Estrelas', 'Defesa de Prerrogativas', 'Frequente na Mídia'],
+    cargoAtual: 'Advogado Criminalista Sênior',
+    biografia: 'Conhecido criminalista de Brasília, célebre pela defesa de autoridades e atuação aguerrida nos tribunais superiores.',
+    foto: ''
   },
   {
     id: 'jur_carol_proner',
     nome: 'Dra. Carol Proner',
     papel: 'advogado',
-    idade: 51,
+    idade: 50,
     perfil: 'progressista',
-    reputacao: 90,
-    competencia: 93,
-    independencia: 84,
-    alinhamentoGoverno: 92,
-    traits: ['Direito Internacional', 'Membro da Comissão de Ética Pública', 'Professora UFRJ'],
-    cargoAtual: 'Jurista, Professora da UFRJ e Conselheira de Ética',
-    biografia: 'Doutora em direito internacional, fundadora da Associação Brasileira de Juristas pela Democracia (ABJD) e conselheira federal.',
-    foto: '/photos/carol_proner.jpg'
+    reputacao: 86,
+    competencia: 89,
+    independencia: 82,
+    alinhamentoGoverno: 90,
+    traits: ['Direito Internacional dos Direitos Humanos', 'AbDH', 'Professora da UFRJ'],
+    cargoAtual: 'Professora de Direito Internacional da UFRJ',
+    biografia: 'Especialista em direitos humanos e geopolítica, com forte atuação em debates públicos sobre soberania e lawfare.',
+    foto: ''
   },
 
   // ==========================================
-  // 5. JUÍZES E DESEMBARGADORES FEDERAIS
+  // 6. MAGISTRADOS DE PRIMEIRA E SEGUNDA INSTÂNCIA
   // ==========================================
   {
     id: 'jur_sergio_moro',
     nome: 'Dr. Sergio Moro',
-    papel: 'juiz',
+    papel: 'desembargador',
     idade: 52,
-    perfil: 'punibilista',
-    reputacao: 86,
-    competencia: 90,
-    independencia: 75,
-    alinhamentoGoverno: 20,
-    traits: ['Ex-Juiz Federal da 13ª Vara', 'Ex-Ministro da Justiça', 'Senador da República'],
-    cargoAtual: 'Ex-Juiz Titular da 13ª Vara Federal de Curitiba',
-    biografia: 'Conduziu por anos os julgamentos em primeira instância da Operação Lava Jato, tornando-se uma das figuras mais polarizadoras do Judiciário.',
-    foto: '/photos/sergio_moro.jpg'
+    perfil: 'conservador',
+    reputacao: 82,
+    competencia: 88,
+    independencia: 80,
+    alinhamentoGoverno: 15,
+    traits: ['Ex-Juiz da Lava Jato', 'Senador da República', 'Ex-Ministro da Justiça'],
+    cargoAtual: 'Senador da República (Ex-Juiz Federal)',
+    biografia: 'Projetado nacionalmente como juiz federal à frente da Operação Lava Jato. Atualmente exerce mandato legislativo federal.',
+    foto: ''
   },
   {
     id: 'jur_marcelo_bretas',
     nome: 'Dr. Marcelo Bretas',
-    papel: 'juiz',
+    papel: 'desembargador',
     idade: 54,
-    perfil: 'punibilista',
-    reputacao: 80,
+    perfil: 'conservador',
+    reputacao: 74,
     competencia: 85,
     independencia: 72,
     alinhamentoGoverno: 25,
     traits: ['Ex-Titular da 7ª Vara Federal do RJ', 'Rigor Punitivo', 'Especialista em Organizações Criminosas'],
     cargoAtual: 'Ex-Juiz Federal Titular da 7ª Vara Criminal do RJ',
     biografia: 'Ficou conhecido por sentenças duras e prisões preventivas de governadores e empresários em operações contra desvios de recursos no RJ.',
-    foto: '/photos/marcelo_bretas.jpg'
+    foto: ''
   },
   {
     id: 'jur_thompson_flores',
@@ -618,6 +623,23 @@ export const JURISTAS_DATABASE: Jurist[] = [
     traits: ['Ex-Presidente do TRF-4', 'Tradição Jurídica Familiar', 'Rigor Regimental'],
     cargoAtual: 'Desembargador do TRF da 4ª Região',
     biografia: 'Magistrado de família centenária no Judiciário, presidiu o TRF-4 durante momentos decisivos de confirmação das condenações de grandes escândalos.',
-    foto: '/photos/thompson_flores.jpg'
+    foto: ''
   }
 ];
+
+export const JURISTAS_DATABASE: Jurist[] = rawJuristas.map(jur => {
+  return new Proxy(jur, {
+    get(target, prop) {
+      if (prop === 'foto') {
+        return getCachedPoliticianPortrait(target.id);
+      }
+      return (target as any)[prop];
+    }
+  });
+});
+
+if (typeof window !== 'undefined') {
+  Object.keys(POLITICIAN_WIKI_MAP).forEach(key => {
+    fetchPoliticianPortrait(key).catch(() => {});
+  });
+}

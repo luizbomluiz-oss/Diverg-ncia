@@ -3,6 +3,7 @@ import { INITIAL_MINISTERS } from './ministers';
 import { BRAZIL_GOVERNORS } from './governors';
 import { INITIAL_STF } from './stf';
 import { JURISTAS_DATABASE } from './juristasDatabase';
+import { BANCO_SUPLENTES_DATABASE } from './bancoSuplentes';
 import { CATALOG_LAWS } from './laws';
 import { POOL_DECISIONS } from './events';
 import { INITIAL_PARTIES } from './parties';
@@ -446,6 +447,7 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
       climaHarmonia: 70
     },
     bancoJuristas: JSON.parse(JSON.stringify(JURISTAS_DATABASE)),
+    bancoSuplentes: JSON.parse(JSON.stringify(BANCO_SUPLENTES_DATABASE)),
     pgr: {
       nome: 'Paulo Gonet Branco',
       cargo: 'Procurador-Geral da República',
@@ -461,7 +463,7 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
       autonomia: 86,
       reputacaoMPF: 90,
       investigacoesAtivas: [],
-      foto: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
+      foto: '/photos/paulo_gonet.jpg',
       biografia: 'Subprocurador-Geral da República com perfil técnico e constitucionalista, mantendo discrição, rigor processual e prudência institucional.',
       acoesPropostasSTFCount: 2
     },

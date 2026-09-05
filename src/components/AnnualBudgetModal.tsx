@@ -1208,7 +1208,7 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-48 overflow-y-auto pr-1">
-                    {state.partidos.map(party => (
+                    {(state.partidos || []).map(party => (
                       <div
                         key={party.id}
                         className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg flex items-center justify-between text-xs"
