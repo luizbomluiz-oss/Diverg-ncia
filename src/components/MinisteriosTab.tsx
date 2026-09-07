@@ -155,16 +155,30 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
               </div>
 
               {m.orcamentoMinisterioMi !== undefined && (
-                <div className={`mt-2 text-[10px] px-2 py-1 rounded border flex items-center justify-between ${
-                  m.partidoSigla && m.orcamentoMinisterioMi < 3000
-                    ? 'bg-rose-950/40 border-rose-800/60 text-rose-200'
-                    : 'bg-slate-950/80 border-slate-800 text-slate-300'
-                }`}>
-                  <span className="text-slate-400">🏛️ Orçamento da Pasta:</span>
-                  <strong className={`font-mono ${m.partidoSigla && m.orcamentoMinisterioMi < 3000 ? 'text-rose-400 font-bold' : 'text-emerald-400'}`}>
-                    R$ {m.orcamentoMinisterioMi.toLocaleString('pt-BR')} Mi
-                  </strong>
-                </div>
+                <>
+                  <div className={`mt-2 text-[10px] px-2 py-1 rounded border flex items-center justify-between ${
+                    m.partidoSigla && m.orcamentoMinisterioMi < 3000
+                      ? 'bg-rose-950/40 border-rose-800/60 text-rose-200'
+                      : 'bg-slate-950/80 border-slate-800 text-slate-300'
+                  }`}>
+                    <span className="text-slate-400">🏛️ Orçamento da Pasta:</span>
+                    <strong className={`font-mono ${m.partidoSigla && m.orcamentoMinisterioMi < 3000 ? 'text-rose-400 font-bold' : 'text-emerald-400'}`}>
+                      R$ {m.orcamentoMinisterioMi.toLocaleString('pt-BR')} Mi
+                    </strong>
+                  </div>
+                  <div className="mt-1 text-[10px] px-2 py-1 rounded bg-slate-950/80 border border-slate-800/60 text-slate-300 flex items-center justify-between">
+                    <span className="text-slate-400">⚡ Teto de Desempenho:</span>
+                    <strong className={`font-mono ${
+                      (m.orcamentoMinisterioMi || 5000) >= 10000 
+                        ? 'text-emerald-400 font-bold' 
+                        : (m.orcamentoMinisterioMi || 5000) >= 5000 
+                          ? 'text-amber-400' 
+                          : 'text-rose-400'
+                    }`}>
+                      {Math.min(100, Math.round(((m.orcamentoMinisterioMi || 5000) / 10000) * 100))}% de capacidade
+                    </strong>
+                  </div>
+                </>
               )}
 
               {m.partidoSigla && (m.orcamentoMinisterioMi || 0) < 3000 && (
@@ -216,15 +230,17 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
             {/* Minister Effect */}
             <div className="mt-3 bg-slate-950/40 p-2 rounded border border-slate-800/60 text-[10px] text-slate-400">
                {(() => {
-                 const { value: effect, percentage, isBuff } = getMinisterEffect(m.competencia);
+                  const { value: effect, percentage, isBuff } = getMinisterEffect(m.competencia);
+                 const ceiling = Math.min(100, Math.round(((m.orcamentoMinisterioMi || 5000) / 10000) * 100));
+                 const scaledPercentage = isBuff ? (parseFloat(percentage) * (ceiling / 100)).toFixed(1) : percentage;
                  const pasta = m.pasta.toLowerCase();
                  
                  let desc = '';
-                 if (pasta.includes('fazenda')) desc = isBuff ? `Inflação ↓, PIB ↑ (${percentage}%)` : `Inflação ↑, PIB ↓ (${percentage}%)`;
-                 else if (pasta.includes('casa civil') || pasta.includes('infraestrutura') || pasta.includes('cidades')) desc = isBuff ? `PIB ↑ (${percentage}%)` : `PIB ↓ (${percentage}%)`;
-                 else if (pasta.includes('saúde') || pasta.includes('educação')) desc = isBuff ? `Popularidade ↑ (${percentage}%)` : `Popularidade ↓ (${percentage}%)`;
-                 else if (pasta.includes('justiça')) desc = isBuff ? `Popularidade ↑ (${percentage}%)` : `Popularidade ↓ (${percentage}%)`;
-                 else if (pasta.includes('meio ambiente') || pasta.includes('agricultura')) desc = isBuff ? `Reservas ↑ (${percentage}%)` : `Reservas ↓ (${percentage}%)`;
+                 if (pasta.includes('fazenda')) desc = isBuff ? `Inflação ↓, PIB ↑ (${scaledPercentage}%)` : `Inflação ↑, PIB ↓ (${percentage}%)`;
+                 else if (pasta.includes('casa civil') || pasta.includes('infraestrutura') || pasta.includes('cidades')) desc = isBuff ? `PIB ↑ (${scaledPercentage}%)` : `PIB ↓ (${percentage}%)`;
+                 else if (pasta.includes('saúde') || pasta.includes('educação')) desc = isBuff ? `Popularidade ↑ (${scaledPercentage}%)` : `Popularidade ↓ (${percentage}%)`;
+                 else if (pasta.includes('justiça')) desc = isBuff ? `Popularidade ↑ (${scaledPercentage}%)` : `Popularidade ↓ (${percentage}%)`;
+                 else if (pasta.includes('meio ambiente') || pasta.includes('agricultura')) desc = isBuff ? `Reservas ↑ (${scaledPercentage}%)` : `Reservas ↓ (${percentage}%)`;
                  else desc = "Sem impacto direto";
                  
                  return (

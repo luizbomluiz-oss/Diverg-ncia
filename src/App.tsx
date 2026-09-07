@@ -41,6 +41,7 @@ import { OpiniaoTab } from './components/OpiniaoTab';
 import { FederacaoTab } from './components/FederacaoTab';
 import { STFTab } from './components/STFTab';
 import { PGRTab } from './components/PGRTab';
+import { GeopoliticaTab } from './components/GeopoliticaTab';
 import { ImpeachmentBanner } from './components/ImpeachmentBanner';
 import { VotingModal } from './components/VotingModal';
 import { BargainModal } from './components/BargainModal';
@@ -56,6 +57,8 @@ import { MainMenu } from './components/MainMenu';
 import { MinisterialManagementModal } from './components/MinisterialManagementModal';
 import { MonthlyNewspaperModal } from './components/MonthlyNewspaperModal';
 import { TutorialModal } from './components/TutorialModal';
+import { MapaBrasilPopularidade } from './components/MapaBrasilPopularidade';
+import { motion, AnimatePresence } from 'motion/react';
 
 import { 
   Building2, 
@@ -69,13 +72,17 @@ import {
   Handshake,
   Heart,
   ShieldAlert,
-  Newspaper
+  Newspaper,
+  Globe,
+  ChevronLeft,
+  ChevronRight,
+  X
 } from 'lucide-react';
 
 export default function App() {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [isMinisterialManagementOpen, setIsMinisterialManagementOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'gabinete' | 'congresso' | 'economia' | 'social' | 'ministerios' | 'opiniao' | 'federacao' | 'stf' | 'pgr'>('gabinete');
+  const [activeTab, setActiveTab] = useState<'gabinete' | 'congresso' | 'economia' | 'social' | 'ministerios' | 'opiniao' | 'federacao' | 'stf' | 'pgr' | 'geopolitica'>('federacao');
   const [targetEconomySegmentId, setTargetEconomySegmentId] = useState<string | undefined>(undefined);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [activeVotingLaw, setActiveVotingLaw] = useState<LawProject | null>(null);
@@ -718,35 +725,13 @@ export default function App() {
 
   // Navigate to tab and optionally focus a specific segment
   const handleNavigateToTab = (
-    tab: 'gabinete' | 'congresso' | 'economia' | 'social' | 'ministerios' | 'opiniao' | 'federacao' | 'stf' | 'pgr',
+    tab: 'gabinete' | 'congresso' | 'economia' | 'social' | 'ministerios' | 'opiniao' | 'federacao' | 'stf' | 'pgr' | 'geopolitica',
     targetSegmentId?: string
   ) => {
     setActiveTab(tab);
     if (targetSegmentId) {
       setTargetEconomySegmentId(targetSegmentId);
     }
-  };
-
-  // Attend governor demand
-  const handleAttendGovernorDemand = (uf: string) => {
-    setGameState(prev => {
-      if (!prev) return prev;
-      const consumed = consumePresidentialAction(prev, 'Repasse Estadual');
-      if (!consumed.success) {
-        showToast(consumed.message);
-        return prev;
-      }
-      const next = consumed.state;
-      const gov = next.governadores.find(g => g.uf === uf);
-      if (gov && !gov.atendida) {
-        gov.atendida = true;
-        gov.afinidadeGoverno = Math.min(100, gov.afinidadeGoverno + 30);
-        next.popularidade.regioes[gov.regiao] = Math.min(100, next.popularidade.regioes[gov.regiao] + 4);
-        next.economia.orcamentoLivre = Math.max(0, next.economia.orcamentoLivre - 1.5);
-        showToast(`Repasse extraordinário autorizado para o Estado de ${gov.estado} (${gov.uf}).`);
-      }
-      return next;
-    });
   };
 
   // Harmonize STF
@@ -1258,7 +1243,7 @@ export default function App() {
       }
     }
     setGameState(fresh);
-    setActiveTab('gabinete');
+    setActiveTab('federacao');
     showToast(`Novo mandato iniciado! Boa sorte na Presidência da República.`);
   };
 
@@ -1293,13 +1278,14 @@ export default function App() {
     { id: 'opiniao' as const, label: 'Opinião & Redes', icon: Users, count: null },
     { id: 'federacao' as const, label: 'Federação (27)', icon: MapPin, count: null },
     { id: 'stf' as const, label: 'STF & Justiça', icon: Scale, count: null },
-    { id: 'pgr' as const, label: 'PGR & MPF', icon: ShieldAlert, count: (gameState.inqueritosMPF || []).length > 0 ? (gameState.inqueritosMPF || []).length : null }
+    { id: 'pgr' as const, label: 'PGR & MPF', icon: ShieldAlert, count: (gameState.inqueritosMPF || []).length > 0 ? (gameState.inqueritosMPF || []).length : null },
+    { id: 'geopolitica' as const, label: 'Geopolítica', icon: Globe, count: null }
   ];
 
   const targetBargainParty = gameState.partidos.find(p => p.id === activeBargainPartyId);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
+    <div className="h-screen bg-[#060911] text-slate-100 flex flex-col overflow-hidden selection:bg-[#d4af37]/30 selection:text-[#d4af37]">
       {/* Top Header */}
       <Header
         state={gameState}
@@ -1310,53 +1296,175 @@ export default function App() {
         onOpenTutorial={() => setIsTutorialOpen(true)}
       />
 
-      {/* Main Navigation Bar */}
-      <div className="bg-slate-900 border-b border-slate-800 sticky top-[93px] z-30 shadow-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
-          <nav className="flex space-x-1 sm:space-x-2 overflow-x-auto py-2 no-scrollbar">
-            {navTabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => {
-                    sound.playClick();
-                    setActiveTab(tab.id);
-                  }}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                    isActive
-                      ? 'bg-amber-500 text-slate-950 shadow-md font-bold'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-                  }`}
-                >
-                  <Icon size={16} />
-                  <span>{tab.label}</span>
-                  {tab.count !== null && tab.count > 0 && (
-                    <span className={`px-1.5 py-0.2 text-[10px] font-black rounded-full ${
-                      isActive ? 'bg-slate-950 text-amber-300' : 'bg-amber-500 text-slate-950'
-                    }`}>
-                      {tab.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+      {/* Main Grand Strategy Body */}
+      <div className="flex-1 flex flex-row pt-14 overflow-hidden w-full relative">
+        
+        {/* Central Operations Viewport (Full Screen Width) */}
+        <main className="flex-1 w-full h-full p-6 overflow-y-auto bg-[#060911] scrollbar-thin flex flex-col space-y-4">
+          <ImpeachmentBanner state={gameState} />
 
-          {/* Quick Newspaper Button */}
+          {/* Active Tab Screen */}
+          <div className="flex-1 w-full">
+            {activeTab === 'federacao' && (
+              <FederacaoTab
+                state={gameState}
+                onUpdateGameState={setGameState}
+              />
+            )}
+
+            {activeTab === 'economia' && (
+              <EconomiaTab
+                state={gameState}
+                onUpdateTaxRate={handleUpdateTaxRate}
+                onUpdateInfraInvestment={handleUpdateInfraInvestment}
+                onGovernmentActionOnSegment={handleGovernmentActionOnSegment}
+                initialTargetSegmentId={targetEconomySegmentId}
+                onUpdateGameState={setGameState}
+              />
+            )}
+
+            {activeTab === 'geopolitica' && (
+              <GeopoliticaTab
+                state={gameState}
+                onUpdateState={(newState) => setGameState(newState)}
+              />
+            )}
+
+            {activeTab === 'gabinete' && (
+              <GabineteTab
+                state={gameState}
+                onApplyDecision={handleApplyDecision}
+                onOpenVotingModal={handleOpenVotingModal}
+                onOpenSancaoModal={(lawId) => {
+                  const law = gameState.leis.find(l => l.id === lawId);
+                  if (law) setActiveSancaoLaw(law);
+                }}
+              />
+            )}
+
+            {activeTab === 'congresso' && (
+              <CongressoTab
+                state={gameState}
+                onLiberarEmendas={handleLiberarEmendas}
+                onNegociarComPartido={handleNegociarComPartido}
+                onPautarLei={handlePautarLei}
+                onOpenVotingModal={handleOpenVotingModal}
+                onOpenSancaoModal={(lawId) => {
+                  const law = gameState.leis.find(l => l.id === lawId);
+                  if (law) setActiveSancaoLaw(law);
+                }}
+                onOpenVetoModal={(lawId) => {
+                  const law = gameState.leis.find(l => l.id === lawId);
+                  if (law) setActiveVetoLaw(law);
+                }}
+                onSetOrientacaoGoverno={handleSetOrientacaoGoverno}
+                onOpenBargainModal={(partyId, lawId) => {
+                  setActiveBargainPartyId(partyId);
+                  setBargainPreselectedLawId(lawId);
+                }}
+                onUpdateState={(newState) => setGameState(newState)}
+              />
+            )}
+
+            {activeTab === 'social' && (
+              <SocialTab
+                state={gameState}
+                onUpdateState={(newState) => setGameState(newState)}
+                onNavigateToTab={handleNavigateToTab}
+                onGovernmentActionOnSegment={handleGovernmentActionOnSegment}
+              />
+            )}
+
+            {activeTab === 'ministerios' && (
+              <MinisteriosTab
+                state={gameState}
+                onReplaceMinister={handleReplaceMinister}
+                onFireMinister={handleFireMinister}
+                onExecuteMinisterProject={handleExecuteMinisterProject}
+                onOpenMinisterialManagement={() => setIsMinisterialManagementOpen(true)}
+              />
+            )}
+
+            {activeTab === 'opiniao' && (
+              <OpiniaoTab state={gameState} />
+            )}
+
+            {activeTab === 'stf' && (
+              <STFTab
+                state={gameState}
+                onHarmonizeSTF={handleHarmonizeSTF}
+                onUpdateState={(newState) => setGameState(newState)}
+                onJudicializeLaw={handleJudicializarSTF}
+                autoOpenNomination={autoOpenSTF}
+                onCloseAutoOpen={() => setAutoOpenSTF(false)}
+              />
+            )}
+
+            {activeTab === 'pgr' && (
+              <PGRTab
+                state={gameState}
+                onUpdateState={(newState) => setGameState(newState)}
+                showToast={showToast}
+                autoOpenNomination={autoOpenPGR}
+                onCloseAutoOpen={() => setAutoOpenPGR(false)}
+              />
+            )}
+          </div>
+        </main>
+
+        {/* Tactical Icon Sidebar (Far Right Navigation) */}
+        <aside className="w-16 bg-[#0c101d] border-l border-slate-800/80 flex flex-col items-center py-3.5 space-y-2 shrink-0 z-30 shadow-2xl overflow-y-auto no-scrollbar">
+          {navTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  sound.playClick();
+                  setActiveTab(tab.id);
+                }}
+                className={`relative group w-11 h-11 rounded-md flex flex-col items-center justify-center transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-[#d4af37] text-[#060911] font-bold shadow-lg shadow-[#d4af37]/20 border border-[#d4af37]'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-[#060911]'
+                }`}
+                title={tab.label}
+              >
+                <Icon size={18} />
+                {tab.count !== null && tab.count > 0 && (
+                  <span className={`absolute -top-1 -right-1 px-1.5 py-0.5 text-[8px] font-mono tabular-nums font-black rounded-md shadow-md animate-pulse ${
+                    isActive ? 'bg-[#060911] text-[#d4af37]' : 'bg-[#d4af37] text-[#060911]'
+                  }`}>
+                    {tab.count}
+                  </span>
+                )}
+                {/* CK3-style Tooltip (Slides beautifully to the left) */}
+                <div className="absolute right-14 scale-0 group-hover:scale-100 transition-all duration-150 origin-right z-50 bg-[#060911] border border-slate-800 text-slate-200 text-[10px] font-bold px-2 py-1 rounded-md shadow-2xl whitespace-nowrap">
+                  {tab.label}
+                </div>
+              </button>
+            );
+          })}
+
+          <div className="w-8 border-t border-slate-800/80 my-1.5 shrink-0" />
+
+          {/* Quick Newspaper / Jornal do Mês in Sidebar */}
           <button
             onClick={() => {
               sound.playClick();
               setIsMonthlyNewspaperOpen(true);
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-mono font-bold transition-all shrink-0 cursor-pointer"
+            className="relative group w-11 h-11 rounded-md flex flex-col items-center justify-center text-[#d4af37] hover:text-[#e5c158] hover:bg-[#060911] transition-all cursor-pointer shrink-0"
             title="Ler Edição do Jornal do Mês"
           >
-            <Newspaper size={16} />
-            <span className="hidden sm:inline">📰 Jornal do Mês</span>
+            <Newspaper size={18} />
+            <div className="absolute right-14 scale-0 group-hover:scale-100 transition-all duration-150 origin-right z-50 bg-[#060911] border border-slate-800 text-slate-200 text-[10px] font-bold px-2 py-1 rounded-md shadow-2xl whitespace-nowrap">
+              📰 Jornal do Mês
+            </div>
           </button>
-        </div>
+        </aside>
+
       </div>
 
       {/* Toast Notification Alert */}
@@ -1367,183 +1475,34 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-4">
-        {isMinisterialManagementOpen && (
-          <MinisterialManagementModal 
-            state={gameState} 
-            onAppoint={(pastaId, deputy) => {
-              handleReplaceMinister(pastaId, {
-                id: `min_${deputy.id}`,
-                pasta: pastaId,
-                nome: deputy.nome,
-                perfil: deputy.traits.includes('tecnico') ? 'tecnico' : 'politico_centrao',
-                competencia: deputy.competencia,
-                forcaPolitica: getRealInfluence(deputy, deputy.partidoId, gameState) * 5,
-                lealdade: 60,
-                integridade: 70,
-                foto: '👤',
-                biografia: `Deputado(a) com perfil: ${deputy.traits.join(', ')}.`,
-                salario: 41650,
-                traits: deputy.traits
-              });
-            }}
-            onClose={() => {
-              setIsMinisterialManagementOpen(false);
-              if (gameState.isNegotiatingMinisterios) {
-                setGameState(s => ({ ...s, isNegotiatingMinisterios: false }));
-              }
-            }}
-          />
-        )}
-        <ImpeachmentBanner state={gameState} />
-
-        {/* Annual Budget Plan (PLOA / LOA) Highlight Bar */}
-        <div className={`p-4 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md transition-all ${
-          gameState.planoOrcamentarioAnual?.status === 'promulgado'
-            ? 'bg-slate-900/90 border-slate-800'
-            : 'bg-gradient-to-r from-amber-950/70 via-slate-900 to-amber-950/70 border-amber-500/50 animate-pulse'
-        }`}>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 shrink-0">
-              <Landmark size={20} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <strong className="text-sm font-bold text-slate-100 font-cinzel">
-                  Plano Orçamentário Anual &bull; Exercício {gameState.ano}
-                </strong>
-                <span className={`px-2 py-0.2 rounded-full text-[10px] font-mono font-bold uppercase ${
-                  gameState.planoOrcamentarioAnual?.status === 'promulgado'
-                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                    : gameState.planoOrcamentarioAnual?.status === 'aguardando_sancao'
-                    ? 'bg-amber-950 text-amber-300 border border-amber-800'
-                    : 'bg-blue-950 text-blue-300 border border-blue-800'
-                }`}>
-                  {gameState.planoOrcamentarioAnual?.status === 'promulgado' 
-                    ? 'LOA Promulgada' 
-                    : gameState.planoOrcamentarioAnual?.status === 'aguardando_sancao' 
-                    ? 'Aguardando Sanção/Veto' 
-                    : 'Elaboração / Tramitação'}
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {gameState.planoOrcamentarioAnual?.status === 'promulgado'
-                  ? `Emendas Fixadas: R$ ${gameState.congresso.emendasOrcamentoTotal} Bi | Custo Parlamentar: ${(gameState.custoBarganhaMultiplicador || 1.0).toFixed(2)}x`
-                  : 'Defina impostos, emendas, investimentos, saúde e salário mínimo para submeter ao Congresso.'}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={() => {
-              sound.playClick();
-              setIsAnnualBudgetModalOpen(true);
-            }}
-            className="w-full sm:w-auto px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs rounded-lg shadow cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5 shrink-0"
-          >
-            <Landmark size={14} />
-            <span>{gameState.planoOrcamentarioAnual?.status === 'promulgado' ? 'Consultar LOA e Fundos Partidários' : 'Abrir e Deliberar Orçamento'}</span>
-          </button>
-        </div>
-
-        {activeTab === 'gabinete' && (
-          <GabineteTab
-            state={gameState}
-            onApplyDecision={handleApplyDecision}
-            onOpenVotingModal={handleOpenVotingModal}
-            onOpenSancaoModal={(lawId) => {
-              const law = gameState.leis.find(l => l.id === lawId);
-              if (law) setActiveSancaoLaw(law);
-            }}
-          />
-        )}
-
-        {activeTab === 'congresso' && (
-          <CongressoTab
-            state={gameState}
-            onLiberarEmendas={handleLiberarEmendas}
-            onNegociarComPartido={handleNegociarComPartido}
-            onPautarLei={handlePautarLei}
-            onOpenVotingModal={handleOpenVotingModal}
-            onOpenSancaoModal={(lawId) => {
-              const law = gameState.leis.find(l => l.id === lawId);
-              if (law) setActiveSancaoLaw(law);
-            }}
-            onOpenVetoModal={(lawId) => {
-              const law = gameState.leis.find(l => l.id === lawId);
-              if (law) setActiveVetoLaw(law);
-            }}
-            onSetOrientacaoGoverno={handleSetOrientacaoGoverno}
-            onOpenBargainModal={(partyId, lawId) => {
-              setActiveBargainPartyId(partyId);
-              setBargainPreselectedLawId(lawId);
-            }}
-            onUpdateState={(newState) => setGameState(newState)}
-          />
-        )}
-
-        {activeTab === 'economia' && (
-          <EconomiaTab
-            state={gameState}
-            onUpdateTaxRate={handleUpdateTaxRate}
-            onUpdateInfraInvestment={handleUpdateInfraInvestment}
-            onGovernmentActionOnSegment={handleGovernmentActionOnSegment}
-            initialTargetSegmentId={targetEconomySegmentId}
-          />
-        )}
-
-        {activeTab === 'social' && (
-          <SocialTab
-            state={gameState}
-            onUpdateState={(newState) => setGameState(newState)}
-            onNavigateToTab={handleNavigateToTab}
-            onGovernmentActionOnSegment={handleGovernmentActionOnSegment}
-          />
-        )}
-
-        {activeTab === 'ministerios' && (
-          <MinisteriosTab
-            state={gameState}
-            onReplaceMinister={handleReplaceMinister}
-            onFireMinister={handleFireMinister}
-            onExecuteMinisterProject={handleExecuteMinisterProject}
-            onOpenMinisterialManagement={() => setIsMinisterialManagementOpen(true)}
-          />
-        )}
-
-        {activeTab === 'opiniao' && (
-          <OpiniaoTab state={gameState} />
-        )}
-
-        {activeTab === 'federacao' && (
-          <FederacaoTab
-            state={gameState}
-            onAttendGovernorDemand={handleAttendGovernorDemand}
-          />
-        )}
-
-        {activeTab === 'stf' && (
-          <STFTab
-            state={gameState}
-            onHarmonizeSTF={handleHarmonizeSTF}
-            onUpdateState={(newState) => setGameState(newState)}
-            onJudicializeLaw={handleJudicializarSTF}
-            autoOpenNomination={autoOpenSTF}
-            onCloseAutoOpen={() => setAutoOpenSTF(false)}
-          />
-        )}
-
-        {activeTab === 'pgr' && (
-          <PGRTab
-            state={gameState}
-            onUpdateState={(newState) => setGameState(newState)}
-            showToast={showToast}
-            autoOpenNomination={autoOpenPGR}
-            onCloseAutoOpen={() => setAutoOpenPGR(false)}
-          />
-        )}
-      </main>
+      {/* Ministerial Management Modal */}
+      {isMinisterialManagementOpen && (
+        <MinisterialManagementModal 
+          state={gameState} 
+          onAppoint={(pastaId, deputy) => {
+            handleReplaceMinister(pastaId, {
+              id: `min_${deputy.id}`,
+              pasta: pastaId,
+              nome: deputy.nome,
+              perfil: deputy.traits.includes('tecnico') ? 'tecnico' : 'politico_centrao',
+              competencia: deputy.competencia,
+              forcaPolitica: getRealInfluence(deputy, deputy.partidoId, gameState) * 5,
+              lealdade: 60,
+              integridade: 70,
+              foto: '👤',
+              biografia: `Deputado(a) com perfil: ${deputy.traits.join(', ')}.`,
+              salario: 41650,
+              traits: deputy.traits
+            });
+          }}
+          onClose={() => {
+            setIsMinisterialManagementOpen(false);
+            if (gameState.isNegotiatingMinisterios) {
+              setGameState(s => ({ ...s, isNegotiatingMinisterios: false }));
+            }
+          }}
+        />
+      )}
 
       {/* Voting Roll-Call Modal */}
       {activeVotingLaw && (

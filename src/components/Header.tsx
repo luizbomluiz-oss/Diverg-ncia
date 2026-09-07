@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GameState } from '../types';
 import { getMonthYearLabel } from '../utils/simulation';
 import { sound } from '../utils/audio';
+import { ChangelogModal } from './ChangelogModal';
+import { RoadmapModal } from './RoadmapModal';
 import { 
   Volume2, 
   VolumeX, 
@@ -9,9 +11,7 @@ import {
   TrendingDown, 
   Users, 
   DollarSign, 
-  Landmark, 
   Calendar,
-  AlertTriangle,
   Play,
   Dices,
   BookOpen
@@ -34,213 +34,172 @@ export const Header: React.FC<HeaderProps> = ({
   onExitToMenu,
   onOpenTutorial
 }) => {
-  const mandatoAtual = state.mandatoAtual || 1;
-  const mesAtualMandato = ((state.mes - 1) % 48) + 1;
-  const termPercent = Math.round((mesAtualMandato / 48) * 100);
+  const [isChangelogOpen, setIsChangelogOpen] = useState(false);
+  const [isRoadmapOpen, setIsRoadmapOpen] = useState(false);
   const pendingCount = state.decisoesPendentes.length;
   const maxActions = state.acoesMaximasTurno || 6;
   const currentActions = state.acoesRestantes !== undefined ? state.acoesRestantes : maxActions;
 
   return (
-    <header className="bg-slate-900 border-b border-slate-800 shadow-xl sticky top-0 z-40">
-      {/* Top Banner with Presidential Coat of Arms & Quick Identity */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-emerald-950/80 border border-amber-500/40 flex items-center justify-center text-xl shadow-inner cursor-pointer hover:scale-105 transition-transform shrink-0"
-               title="Presidência da República Federativa do Brasil"
-               onClick={onExitToMenu}>
-            🇧🇷
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-cinzel font-bold text-amber-400 tracking-wider text-sm sm:text-base">
-                REPÚBLICA FEDERATIVA DO BRASIL
-              </span>
-              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
-                {state.dificuldade === 'hardcore' ? 'Ingovernável' : state.dificuldade === 'realista' ? 'Brasília Raiz' : 'Normal'}
-              </span>
-              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold" title="Jogo em desenvolvimento - Versão BETA">
-                BETA
-              </span>
-            </div>
-            
-            <div className="flex flex-wrap items-center gap-2 mt-0.5">
-              <p className="text-xs text-slate-400">
-                {state.presidente.genero === 'feminino' ? 'Presidenta:' : 'Presidente:'} <strong className="text-slate-100 font-medium">{state.presidente.nome} {state.presidente.sobrenome}</strong> ({state.presidente.partido})
-              </p>
-
-              {/* PRESIDENTIAL ACTIONS COUNTER (FIXED AT HEADER NEXT TO PRESIDENT NAME) */}
-              <div 
-                className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-mono font-bold shadow-sm transition-all ${
-                  currentActions > 0 
-                    ? 'bg-amber-950/80 border-amber-500/50 text-amber-300' 
-                    : 'bg-rose-950/90 border-rose-500/60 text-rose-200 animate-pulse'
-                }`}
-                title={
-                  state.detalhesRolagemAcoes
-                    ? `Rolagem de Ações: ${state.detalhesRolagemAcoes.tipo} -> [${
-                        state.detalhesRolagemAcoes.tipo === '1d6+1d12'
-                          ? `${state.detalhesRolagemAcoes.d6_1} e ${state.detalhesRolagemAcoes.d12}`
-                          : `${state.detalhesRolagemAcoes.d6_1} e ${state.detalhesRolagemAcoes.d6_2}`
-                      }] = ${state.detalhesRolagemAcoes.total}`
-                    : `Limite de Ações Governamentais: ${currentActions} de ${maxActions} disponíveis este mês`
-                }
-              >
-                <Dices size={14} className={currentActions > 0 ? 'text-amber-400' : 'text-rose-400'} />
-                <span className="text-[11px] text-slate-300 uppercase tracking-tight">Ações do Mês:</span>
-                <span className={`px-2 py-0.5 rounded font-black text-xs font-mono ${
-                  currentActions > 0 
-                    ? 'bg-amber-500 text-slate-950' 
-                    : 'bg-rose-600 text-white'
-                }`}>
-                  {currentActions} / {maxActions}
-                </span>
-              </div>
-            </div>
-          </div>
+    <header className="fixed top-0 left-0 right-0 h-14 bg-[#0c101d] border-b border-slate-800/80 z-50 flex items-center justify-between px-4 sm:px-6 shadow-2xl backdrop-blur-md select-none">
+      {/* Left: Brand & Date & Actions */}
+      <div className="flex items-center gap-4">
+        {/* Coat of arms / Flag */}
+        <div 
+          onClick={onExitToMenu}
+          className="w-8 h-8 rounded-md bg-[#060911] border border-[#d4af37]/40 flex items-center justify-center text-base cursor-pointer hover:scale-105 transition-transform"
+          title="Menu Principal - Presidência da República"
+        >
+          🇧🇷
+        </div>
+        
+        {/* Date / Month */}
+        <div className="flex items-center gap-1.5 text-[#d4af37] font-bold font-serif tracking-wider uppercase text-xs sm:text-sm">
+          <Calendar size={14} className="text-[#d4af37] shrink-0" />
+          <span>{getMonthYearLabel(state.mes)}</span>
         </div>
 
-        {/* Global Controls & Sound */}
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => {
-              onToggleSound();
-              sound.playClick();
-            }}
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
-            title={soundEnabled ? "Desativar Sons" : "Ativar Sons"}
-          >
-            {soundEnabled ? <Volume2 size={16} className="text-emerald-400" /> : <VolumeX size={16} className="text-slate-500" />}
-          </button>
+        {/* Version Badge */}
+        <button 
+          onClick={() => {
+            sound.playClick();
+            setIsChangelogOpen(true);
+          }}
+          className="text-[9px] font-mono px-2 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-black cursor-pointer hidden md:flex items-center gap-1 transition-all"
+          title="Ver Notas da Versão / Changelog"
+        >
+          v1.2.0-BETA
+        </button>
 
-          <button
-            onClick={() => {
-              sound.playClick();
-              onOpenTutorial();
-            }}
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors flex items-center gap-1.5 px-3"
-            title="Manual do Presidente (Como Jogar)"
-          >
-            <BookOpen size={15} className="text-amber-400" />
-            <span className="text-xs font-semibold hidden sm:inline">Manual</span>
-          </button>
+        {/* Roadmap Button */}
+        <button 
+          onClick={() => {
+            sound.playClick();
+            setIsRoadmapOpen(true);
+          }}
+          className="border border-amber-500/40 bg-amber-950/20 text-amber-400 hover:bg-amber-900/30 font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-sm shadow-md transition-all cursor-pointer hidden sm:flex items-center gap-1 active:scale-95"
+          title="Ver Futuras Atualizações"
+          id="header-roadmap-btn"
+        >
+          🔮 PRÓXIMAS ATUALIZAÇÕES
+        </button>
 
-          <button
-            onClick={onExitToMenu}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 border border-slate-700 transition-colors"
-          >
-            Menu Principal
-          </button>
-
-          {/* ADVANCE MONTH PRIMARY CTA */}
-          <button
-            onClick={() => {
-              sound.playClick();
-              onAdvanceMonth();
-            }}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-950/50 hover:shadow-emerald-900/60 border border-emerald-400/30 transition-all cursor-pointer active:scale-95"
-          >
-            <Play size={16} className="fill-current" />
-            <span>Avançar Mês</span>
-            {pendingCount > 0 && (
-              <span className="w-5 h-5 rounded-full bg-amber-500 text-slate-950 text-[11px] font-black flex items-center justify-center animate-pulse">
-                {pendingCount}
-              </span>
-            )}
-          </button>
+        {/* Action point badges - Thinner style */}
+        <div 
+          className={`flex items-center gap-1 px-2.5 py-0.5 rounded-md border text-[11px] font-mono tabular-nums font-bold ${
+            currentActions > 0 
+              ? 'bg-[#060911]/90 border-[#d4af37]/30 text-[#d4af37]' 
+              : 'bg-rose-950/60 border-rose-500/40 text-rose-200 animate-pulse'
+          }`}
+          title={`Ações de Governo: ${currentActions} de ${maxActions}`}
+        >
+          <Dices size={12} className="text-[#d4af37] shrink-0" />
+          <span className="hidden md:inline uppercase tracking-tight text-[10px] text-slate-400 font-sans">Ações:</span>
+          <span>{currentActions}/{maxActions}</span>
         </div>
       </div>
 
-      {/* Primary KPI Ribbon */}
-      <div className="bg-slate-950/80 border-t border-slate-800/80 px-4 sm:px-6 py-2">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-y-2 gap-x-6 text-xs">
-          {/* Date & Mandate Progress */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 text-amber-300 font-semibold">
-              <Calendar size={14} className="text-amber-400" />
-              <span>{getMonthYearLabel(state.mes)}</span>
-            </div>
-            <div className="w-24 sm:w-32 bg-slate-800 rounded-full h-2 overflow-hidden border border-slate-700">
-              <div 
-                className="bg-gradient-to-r from-amber-500 to-emerald-400 h-full transition-all duration-500"
-                style={{ width: `${termPercent}%` }}
-              />
-            </div>
-            <span className="text-[11px] text-slate-400 font-mono">{termPercent}% do Mandato</span>
-          </div>
+      {/* Center: Macro Telemetry Strip (Aprovação, PIB, IPCA, Dólar) */}
+      <div className="hidden lg:flex items-center gap-5 text-xs font-mono">
+        {/* Popularity Approval */}
+        <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#060911]/80 border border-slate-800" title="Aprovação Popular Geral">
+          <span className="text-slate-400 uppercase tracking-widest text-[9px] font-semibold">Aprovação:</span>
+          <span className={`font-bold tabular-nums text-[11px] ${
+            state.popularidade.geral >= 50 
+              ? 'text-emerald-400' 
+              : state.popularidade.geral >= 35 
+              ? 'text-amber-300'
+              : 'text-rose-400'
+          }`}>
+            {state.popularidade.geral}%
+          </span>
+          <span className="text-[9px] text-emerald-400 font-bold ml-0.5">↑</span>
+        </div>
 
-          {/* Popularity Badge */}
-          <div className="flex items-center gap-2">
-            <Users size={14} className="text-blue-400" />
-            <span className="text-slate-400">Aprovação:</span>
-            <span className={`font-bold font-mono px-2 py-0.5 rounded text-xs ${
-              state.popularidade.geral >= 50 
-                ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/50' 
-                : state.popularidade.geral >= 35 
-                ? 'bg-amber-950 text-amber-300 border border-amber-700/50'
-                : 'bg-rose-950 text-rose-300 border border-rose-700/50'
-            }`}>
-              {state.popularidade.geral}%
+        {/* PIB Growth */}
+        <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#060911]/80 border border-slate-800" title="Crescimento Anual do PIB">
+          <span className="text-slate-400 uppercase tracking-widest text-[9px] font-semibold">PIB:</span>
+          <span className={`tabular-nums font-bold text-[11px] ${
+            state.economia.pibGrowth >= 2.0 ? 'text-emerald-400' : state.economia.pibGrowth >= 0 ? 'text-amber-400' : 'text-rose-400'
+          }`}>
+            {state.economia.pibGrowth > 0 ? `+${state.economia.pibGrowth}%` : `${state.economia.pibGrowth}%`}
+          </span>
+          <span className="text-[9px] text-emerald-400 font-bold ml-0.5">↑</span>
+        </div>
+
+        {/* Inflation IPCA */}
+        <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#060911]/80 border border-slate-800" title="Inflação IPCA Acumulada (Meta: 3.0%)">
+          <span className="text-slate-400 uppercase tracking-widest text-[9px] font-semibold">IPCA:</span>
+          <span className={`tabular-nums font-bold text-[11px] ${
+            state.economia.inflation <= 4.5 ? 'text-emerald-400' : 'text-rose-400'
+          }`}>
+            {state.economia.inflation}%
+          </span>
+          <span className="text-[9px] text-amber-400 font-bold ml-0.5">↓</span>
+        </div>
+
+        {/* Exchange rate Dólar */}
+        <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#060911]/80 border border-slate-800" title="Cotação do Dólar PTAX">
+          <span className="text-slate-400 uppercase tracking-widest text-[9px] font-semibold">Dólar:</span>
+          <span className="tabular-nums font-bold text-[#d4af37] text-[11px]">
+            R$ {state.economia.dolar.toFixed(2)}
+          </span>
+        </div>
+      </div>
+
+      {/* Right: Quick Controls & Advance Month */}
+      <div className="flex items-center gap-2">
+        {/* Responsive mobile indicators */}
+        <div className="flex lg:hidden items-center gap-2 mr-1 text-[11px] border-r border-slate-850 pr-2">
+          <span className="text-blue-400 font-mono font-bold" title="Aprovação">{state.popularidade.geral}% 👍</span>
+          <span className="text-amber-300 font-mono font-bold" title="Dólar">R${state.economia.dolar.toFixed(1)}</span>
+        </div>
+
+        {/* Sound toggle */}
+        <button
+          onClick={() => {
+            onToggleSound();
+            sound.playClick();
+          }}
+          className="p-1.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors cursor-pointer"
+          title={soundEnabled ? "Mudar Áudio" : "Ativar Áudio"}
+        >
+          {soundEnabled ? <Volume2 size={13} className="text-emerald-400" /> : <VolumeX size={13} className="text-slate-500" />}
+        </button>
+
+        {/* Manual */}
+        <button
+          onClick={() => {
+            sound.playClick();
+            onOpenTutorial();
+          }}
+          className="px-2.5 py-1.5 rounded-sm bg-[#060911]/80 hover:bg-slate-800 text-slate-300 border border-slate-700/60 transition-all cursor-pointer hidden md:flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider"
+          title="Manual do Presidente"
+        >
+          <BookOpen size={13} className="text-[#d4af37]" />
+          <span>Manual</span>
+        </button>
+
+        {/* ADVANCE MONTH PRIMARY CTA - Metallic Matte Gold Style */}
+        <button
+          onClick={() => {
+            sound.playClick();
+            onAdvanceMonth();
+          }}
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 font-bold uppercase tracking-wider text-[11px] sm:text-xs shadow-lg border border-amber-400/40 transition-all cursor-pointer active:scale-95"
+        >
+          <Play size={12} className="fill-current" />
+          <span>Avançar Mês</span>
+          {pendingCount > 0 && (
+            <span className="w-4 h-4 rounded-sm bg-[#060911] text-[#d4af37] border border-[#d4af37]/60 text-[9px] font-mono font-black flex items-center justify-center animate-pulse">
+              {pendingCount}
             </span>
-            <span className="text-slate-500 text-[11px] font-mono">
-              (Rejeição: {state.popularidade.rejeicao}%)
-            </span>
-          </div>
-
-          {/* Congress Governability */}
-          <div className="flex items-center gap-2">
-            <Landmark size={14} className="text-indigo-400" />
-            <span className="text-slate-400">Base na Câmara:</span>
-            <span className="font-bold font-mono text-indigo-300">
-              {state.congresso.deputadosBase} / 513
-            </span>
-            {state.congresso.deputadosBase >= 308 ? (
-              <span className="text-[10px] text-emerald-400 bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-800">Maioria PEC</span>
-            ) : state.congresso.deputadosBase >= 257 ? (
-              <span className="text-[10px] text-blue-400 bg-blue-950/60 px-1.5 py-0.2 rounded border border-blue-800">Maioria Simples</span>
-            ) : (
-              <span className="text-[10px] text-rose-400 bg-rose-950/60 px-1.5 py-0.2 rounded border border-rose-800">Minoria</span>
-            )}
-          </div>
-
-          {/* Economy Snapshot */}
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1">
-              <span className="text-slate-400">PIB:</span>
-              <span className={`font-mono font-bold flex items-center ${
-                state.economia.pibGrowth >= 2.0 ? 'text-emerald-400' : state.economia.pibGrowth >= 0 ? 'text-amber-400' : 'text-rose-400'
-              }`}>
-                {state.economia.pibGrowth > 0 ? `+${state.economia.pibGrowth}%` : `${state.economia.pibGrowth}%`}
-                {state.economia.pibGrowth >= 2.0 ? <TrendingUp size={12} className="ml-0.5" /> : <TrendingDown size={12} className="ml-0.5" />}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1">
-              <span className="text-slate-400">IPCA:</span>
-              <span className={`font-mono font-bold ${
-                state.economia.inflation <= 4.5 ? 'text-emerald-400' : 'text-rose-400'
-              }`}>
-                {state.economia.inflation}%
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1">
-              <span className="text-slate-400">Dólar:</span>
-              <span className="font-mono font-bold text-amber-300">
-                R$ {state.economia.dolar.toFixed(2)}
-              </span>
-            </div>
-          </div>
-
-          {/* Impeachment Warning Alert */}
-          {state.congresso.riscoImpeachment >= 50 && (
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-rose-950/90 text-rose-300 border border-rose-600 animate-pulse font-semibold">
-              <AlertTriangle size={13} />
-              <span>Risco de Impeachment: {state.congresso.riscoImpeachment}%</span>
-            </div>
           )}
-        </div>
+        </button>
       </div>
+
+      <ChangelogModal isOpen={isChangelogOpen} onClose={() => setIsChangelogOpen(false)} />
+      <RoadmapModal isOpen={isRoadmapOpen} onClose={() => setIsRoadmapOpen(false)} />
     </header>
   );
 };

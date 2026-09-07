@@ -4,6 +4,8 @@ import { getSavedGames, deleteGame } from '../utils/storage';
 import { getMonthYearLabel } from '../utils/simulation';
 import { NewGameModal } from './NewGameModal';
 import { TutorialModal } from './TutorialModal';
+import { ChangelogModal } from './ChangelogModal';
+import { RoadmapModal } from './RoadmapModal';
 import { sound } from '../utils/audio';
 import { Play, Trash2, Calendar, Users, Briefcase, BookOpen, AlertTriangle } from 'lucide-react';
 
@@ -16,6 +18,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
   const [saves, setSaves] = useState<GameState[]>([]);
   const [isNewGameOpen, setIsNewGameOpen] = useState(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
+  const [isChangelogOpen, setIsChangelogOpen] = useState(false);
+  const [isRoadmapOpen, setIsRoadmapOpen] = useState(false);
 
   useEffect(() => {
     setSaves(getSavedGames());
@@ -35,53 +39,54 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
 
       {/* Content wrapper */}
       <div className="relative z-10 flex flex-col items-center w-full max-w-3xl">
-        {/* BETA Warning Banner on Main Screen */}
-        <div className="w-full bg-slate-900/95 border border-amber-500/40 rounded-2xl p-4 sm:p-5 mb-6 shadow-2xl backdrop-blur-md">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 shrink-0 mt-0.5">
-                <AlertTriangle size={20} className="animate-pulse" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-amber-400 text-xs sm:text-sm uppercase tracking-wide">
-                    Aviso: Jogo em Desenvolvimento (Versão BETA)
-                  </span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/50 font-black">
-                    v0.9.5-BETA
-                  </span>
-                </div>
-                <p className="text-slate-300 font-mono text-[11px] sm:text-xs leading-relaxed">
-                  <strong>Divergência</strong> é um simulador político brasileiro em constante aprimoramento. Mecânicas ativas nesta versão:
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 text-[11px] text-slate-400 font-mono">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-emerald-400">✔</span> Traços e buffs/debuffs por profissão e ideologia
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-emerald-400">✔</span> Restrição de filiação partidária por orientação
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-emerald-400">✔</span> Presidencialismo de coalizão e barganhas (513 deputados)
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-emerald-400">✔</span> Orçamento Anual (LOA), STF e mandato bienal da PGR
-                  </div>
-                </div>
-              </div>
+        {/* BETA Warning Banner on Main Screen - Compact Slim Bar */}
+        <div className="w-full bg-[#0c101d] border border-amber-500/30 rounded-lg p-3 mb-6 shadow-xl backdrop-blur-md">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-3 text-center md:text-left">
+            <div className="flex items-center gap-2.5 flex-wrap justify-center md:justify-start">
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold uppercase tracking-wider">
+                v1.2.0-BETA
+              </span>
+              <p className="text-slate-300 font-mono text-[11px] leading-relaxed">
+                Jogo em constante aprimoramento econômico e político.
+              </p>
             </div>
             
-            <button
-              onClick={() => {
-                sound.playClick();
-                setIsTutorialOpen(true);
-              }}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold transition-all cursor-pointer shrink-0 active:scale-95"
-              title="Abrir Manual Completo"
-            >
-              <BookOpen size={14} />
-              <span>Ver Manual</span>
-            </button>
+            <div className="flex flex-wrap gap-2 items-center justify-center">
+              <button
+                onClick={() => {
+                  sound.playClick();
+                  setIsChangelogOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] font-bold font-mono transition-all cursor-pointer active:scale-95 uppercase tracking-wide"
+                title="Ver Changelog Detalhado"
+              >
+                <span>📜 Changelog</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  sound.playClick();
+                  setIsTutorialOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] font-bold font-mono transition-all cursor-pointer active:scale-95 uppercase tracking-wide"
+                title="Abrir Manual Completo"
+              >
+                <BookOpen size={11} className="text-amber-400" />
+                <span>Manual</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  sound.playClick();
+                  setIsRoadmapOpen(true);
+                }}
+                className="flex items-center gap-1.5 border border-amber-500/40 bg-amber-950/20 text-amber-400 hover:bg-amber-900/30 font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-sm shadow-md transition-all cursor-pointer active:scale-95"
+                title="Ver Futuras Atualizações"
+                id="menu-roadmap-btn"
+              >
+                <span>🔮 PRÓXIMAS ATUALIZAÇÕES</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -225,6 +230,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
       <TutorialModal
         isOpen={isTutorialOpen}
         onClose={() => setIsTutorialOpen(false)}
+      />
+
+      <ChangelogModal
+        isOpen={isChangelogOpen}
+        onClose={() => setIsChangelogOpen(false)}
+      />
+
+      <RoadmapModal
+        isOpen={isRoadmapOpen}
+        onClose={() => setIsRoadmapOpen(false)}
       />
       </div>
     </div>

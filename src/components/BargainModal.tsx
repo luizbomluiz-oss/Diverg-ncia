@@ -247,13 +247,16 @@ export const BargainModal: React.FC<BargainModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-bold font-cinzel text-slate-100">
+                <span className="stamp-official">🏛️ REUNIÃO DE PACTUAÇÃO DE BANCADA</span>
+              </div>
+              <div className="flex items-center gap-2 mt-1">
+                <h2 className="text-lg sm:text-xl font-bold font-serif tracking-wider uppercase text-slate-100">
                   Gabinete de Barganha &bull; {party.sigla}
                 </h2>
-                <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
-                  party.posicaoAtual === 'base' ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' :
-                  party.posicaoAtual === 'centrao' ? 'bg-amber-950 text-amber-300 border border-amber-800' :
-                  'bg-rose-950 text-rose-300 border border-rose-800'
+                <span className={`text-[10px] px-2 py-0.5 rounded-sm font-mono font-bold uppercase border tracking-wider ${
+                  party.posicaoAtual === 'base' ? 'bg-emerald-950/40 text-emerald-300 border-emerald-800/80' :
+                  party.posicaoAtual === 'centrao' ? 'bg-amber-950/40 text-amber-300 border-amber-800/80' :
+                  'bg-rose-950/40 text-rose-300 border-rose-800/80'
                 }`}>
                   {party.posicaoAtual === 'base' ? 'Base Aliada' : party.posicaoAtual === 'centrao' ? 'Centrão' : 'Oposição'}
                 </span>
@@ -575,7 +578,7 @@ export const BargainModal: React.FC<BargainModalProps> = ({
             <div className="flex items-center justify-between pt-2">
               <button
                 onClick={onClose}
-                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                className="px-4 py-2.5 rounded-sm bg-[#060911]/80 hover:bg-slate-800 text-slate-300 border border-slate-700/60 uppercase tracking-wider text-xs font-semibold cursor-pointer transition-all"
               >
                 Encerrar Audiência
               </button>
@@ -583,7 +586,7 @@ export const BargainModal: React.FC<BargainModalProps> = ({
               <button
                 disabled={state.economia.orcamentoLivre < emendaBi}
                 onClick={handleProposeDeal}
-                className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg transition-all cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-2 px-6 py-2.5 rounded-sm bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 font-bold uppercase tracking-wider text-xs shadow-lg transition-all cursor-pointer border border-amber-400/40 active:scale-95 disabled:opacity-50"
               >
                 <Handshake size={16} />
                 <span>Selar Proposta de Barganha ({acceptanceChance}%)</span>

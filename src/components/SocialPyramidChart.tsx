@@ -254,22 +254,22 @@ export const SocialPyramidChart: React.FC<SocialPyramidChartProps> = ({
                 <TrendingUp className="w-4 h-4 text-emerald-400" />
                 Ascensões no Mês:
               </span>
-              <span className="font-bold text-emerald-400 text-sm">+{relatorio.ascensoesTotalMilhoes.toFixed(2)}M</span>
+              <span className="font-bold text-emerald-400 text-sm">+{(relatorio.ascensoesTotalMilhoes ?? 0).toFixed(2)}M</span>
             </div>
             <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800 flex items-center justify-between">
               <span className="text-slate-400 flex items-center gap-1.5">
                 <TrendingDown className="w-4 h-4 text-rose-400" />
                 Rebaixamentos:
               </span>
-              <span className="font-bold text-rose-400 text-sm">-{relatorio.rebaixamentosTotalMilhoes.toFixed(2)}M</span>
+              <span className="font-bold text-rose-400 text-sm">-{(relatorio.rebaixamentosTotalMilhoes ?? 0).toFixed(2)}M</span>
             </div>
             <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800 flex items-center justify-between">
               <span className="text-slate-400 flex items-center gap-1.5">
                 <Factory className="w-4 h-4 text-amber-400" />
                 Pressão Preço Indústria:
               </span>
-              <span className={`font-bold text-sm ${relatorio.pressaoPrecosIndustriaPct > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                {relatorio.pressaoPrecosIndustriaPct > 0 ? '+' : ''}{relatorio.pressaoPrecosIndustriaPct}%
+              <span className={`font-bold text-sm ${(relatorio.pressaoPrecosIndustriaPct ?? 0) > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                {(relatorio.pressaoPrecosIndustriaPct ?? 0) > 0 ? '+' : ''}{relatorio.pressaoPrecosIndustriaPct ?? 0}%
               </span>
             </div>
             <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800 flex items-center justify-between">
@@ -277,7 +277,7 @@ export const SocialPyramidChart: React.FC<SocialPyramidChartProps> = ({
                 <Receipt className="w-4 h-4 text-sky-400" />
                 Carga Tributária Efetiva:
               </span>
-              <span className="font-bold text-sky-400 text-sm">{relatorio.impactoCargaTributariaPct}%</span>
+              <span className="font-bold text-sky-400 text-sm">{relatorio.impactoCargaTributariaPct ?? 30}%</span>
             </div>
           </div>
         )}
@@ -569,7 +569,7 @@ export const SocialPyramidChart: React.FC<SocialPyramidChartProps> = ({
                   Ascensões Totais:
                 </span>
                 <strong className="text-emerald-400 text-sm block mt-1">
-                  +{relatorio?.ascensoesTotalMilhoes.toFixed(2)}M cidadãos
+                  +{(relatorio?.ascensoesTotalMilhoes ?? 0).toFixed(2)}M cidadãos
                 </strong>
                 <span className="text-[10px] text-slate-500 block">E ➔ D, D ➔ C, C ➔ B, B ➔ A</span>
               </div>
@@ -580,7 +580,7 @@ export const SocialPyramidChart: React.FC<SocialPyramidChartProps> = ({
                   Rebaixamentos Totais:
                 </span>
                 <strong className="text-rose-400 text-sm block mt-1">
-                  -{relatorio?.rebaixamentosTotalMilhoes.toFixed(2)}M cidadãos
+                  -{(relatorio?.rebaixamentosTotalMilhoes ?? 0).toFixed(2)}M cidadãos
                 </strong>
                 <span className="text-[10px] text-slate-500 block">A ➔ B, B ➔ C, C ➔ D, D ➔ E</span>
               </div>
@@ -591,9 +591,9 @@ export const SocialPyramidChart: React.FC<SocialPyramidChartProps> = ({
                   Cesta Básica Nacional:
                 </span>
                 <strong className="text-amber-300 text-sm block mt-1">
-                  R$ {relatorio?.custoCestaBasicaNacional.toLocaleString('pt-BR')}
+                  R$ {(relatorio?.custoCestaBasicaNacional ?? 0).toLocaleString('pt-BR')}
                 </strong>
-                <span className="text-[10px] text-slate-500 block">Piso: R$ {sm.toLocaleString('pt-BR')} SM</span>
+                <span className="text-[10px] text-slate-500 block">Piso: R$ {(sm || 1518).toLocaleString('pt-BR')} SM</span>
               </div>
 
               <div className="bg-slate-950/70 p-3 rounded-xl border border-slate-800">
@@ -602,9 +602,9 @@ export const SocialPyramidChart: React.FC<SocialPyramidChartProps> = ({
                   Renda Média Classe C:
                 </span>
                 <strong className="text-sky-300 text-sm block mt-1">
-                  R$ {classes.classeC.rendaMediaMensal.toLocaleString('pt-BR')}/mês
+                  R$ {(classes?.classeC?.rendaMediaMensal ?? 0).toLocaleString('pt-BR')}/mês
                 </strong>
-                <span className="text-[10px] text-slate-500 block">Pop: {classes.classeC.populacaoMilhoes.toFixed(1)}M</span>
+                <span className="text-[10px] text-slate-500 block">Pop: {(classes?.classeC?.populacaoMilhoes ?? 0).toFixed(1)}M</span>
               </div>
             </div>
           </div>

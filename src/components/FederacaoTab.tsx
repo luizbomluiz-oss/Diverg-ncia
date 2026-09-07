@@ -10,18 +10,17 @@ import {
   CheckCircle2, 
   Clock, 
   HelpCircle, 
-  DollarSign,
   ChevronRight
 } from 'lucide-react';
 
 interface FederacaoTabProps {
   state: GameState;
-  onAttendGovernorDemand: (uf: string) => void;
+  onUpdateGameState?: (newState: GameState) => void;
 }
 
 export const FederacaoTab: React.FC<FederacaoTabProps> = ({
   state,
-  onAttendGovernorDemand
+  onUpdateGameState
 }) => {
   const [selectedRegion, setSelectedRegion] = useState<RegionId | 'todos'>('todos');
 
@@ -34,7 +33,7 @@ export const FederacaoTab: React.FC<FederacaoTabProps> = ({
       {/* Visual Interactive Heatmap of Brazil */}
       <MapaBrasilPopularidade 
         state={state} 
-        onSelectGovernorDemand={(uf) => onAttendGovernorDemand(uf)} 
+        onUpdateGameState={onUpdateGameState}
       />
 
       {/* Header */}
@@ -47,7 +46,7 @@ export const FederacaoTab: React.FC<FederacaoTabProps> = ({
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Articule com os chefes de Executivo estaduais, atenda demandas de infraestrutura e renegocie dívidas com a União.
+            Articule com os chefes de Executivo estaduais, monitore alinhamentos políticos e coordene o desenvolvimento regional.
           </p>
         </div>
 
@@ -111,39 +110,16 @@ export const FederacaoTab: React.FC<FederacaoTabProps> = ({
                   </strong>
                 </div>
               </div>
-
-              {/* Demand Box */}
-              <div className="mt-3 p-2.5 rounded-lg bg-slate-950 border border-slate-800/80 space-y-1">
-                <span className="text-[10px] font-semibold uppercase text-slate-400 block">
-                  Demanda Principal do Estado:
-                </span>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  {gov.demandaAtual}
-                </p>
-              </div>
             </div>
 
-            {/* Action */}
+            {/* Status Footer */}
             <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between">
               <span className="text-[11px] text-slate-400">
                 Aprovação local: <strong className="text-slate-200 font-mono">{gov.aprovacaoLocal}%</strong>
               </span>
-
-              {gov.atendida ? (
-                <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
-                  <CheckCircle2 size={13} /> Atendida
-                </span>
-              ) : (
-                <button
-                  onClick={() => {
-                    sound.playStamp();
-                    onAttendGovernorDemand(gov.uf);
-                  }}
-                  className="px-2.5 py-1 rounded bg-teal-600/20 hover:bg-teal-600 text-teal-300 hover:text-white text-xs font-semibold border border-teal-500/40 transition-all cursor-pointer"
-                >
-                  Liberar Repasse
-                </button>
-              )}
+              <span className="text-[11px] font-mono text-slate-400">
+                Região: <strong className="text-slate-300 uppercase">{gov.regiao.replace('_', '-')}</strong>
+              </span>
             </div>
           </div>
         ))}

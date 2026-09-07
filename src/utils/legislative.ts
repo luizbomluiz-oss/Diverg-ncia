@@ -1,6 +1,7 @@
 import { LawProject, GameState, PoliticalParty, BargainAgreement, TramitacaoEtapa, Trait, Deputado } from '../types';
 import { CATALOG_LAWS } from '../data/laws';
 import { COMISSOES_PERMANENTES, getComissaoBySigla } from '../data/commissions';
+import { calculateDeputyVotes } from './simulationEngine';
 
 export interface PartyVoteEstimate {
   partyId: string;
@@ -188,6 +189,9 @@ export function calculateLawVoteEstimate(law: LawProject, state: GameState): Law
     a => a.tipoPauta === 'governabilidade_geral' || a.leiId === law.id
   );
 
+  // Call the new, deterministic 513-deputy individual simulation engine
+  const { votes } = calculateDeputyVotes(state, law);
+
   let totalSim = 0;
   let totalNao = 0;
   let totalAbsten = 0;
@@ -199,32 +203,18 @@ export function calculateLawVoteEstimate(law: LawProject, state: GameState): Law
     const party = parties.find(p => p.id === dep.partidoId);
     if (!party) return;
 
-    const pact = activeLawPacts.find(a => a.partidoId === party.id);
-    const vote = calculateDeputyVote(dep, party, law, pact);
+    // Use simulated vote for this deputy
+    const vote = votes[dep.id] || 'ABSTENCAO';
 
-    let votePower = dep.cadeirasControle;
-    
-    // Novas Traits Dinâmicas de Voto
-    if (dep.traits.includes('lider')) {
-      votePower += 8; // Líder puxa 8 votos adicionais
-      if (party.posicaoAtual === 'centrao') votePower += 7; // Líder do centrão puxa ainda mais
-    }
-    if (dep.traits.includes('popular')) {
-      votePower += 5; // Populares trazem votos da base
-    }
-    if (dep.traits.includes('impopular')) {
-      votePower = Math.max(1, votePower - 3); // Impopulares perdem poder de puxar votos
-    }
-
-    if (vote === 'sim') {
-      totalSim += votePower;
-      partyVotes[party.id].sim += votePower;
-    } else if (vote === 'nao') {
-      totalNao += votePower;
-      partyVotes[party.id].nao += votePower;
+    if (vote === 'FAVOR') {
+      totalSim++;
+      partyVotes[party.id].sim++;
+    } else if (vote === 'CONTRA') {
+      totalNao++;
+      partyVotes[party.id].nao++;
     } else {
-      totalAbsten += votePower;
-      partyVotes[party.id].absten += votePower;
+      totalAbsten++;
+      partyVotes[party.id].absten++;
     }
   });
 

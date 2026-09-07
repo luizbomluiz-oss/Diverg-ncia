@@ -10,6 +10,8 @@ import { MINISTER_PROJECTS } from '../data/ministers';
 import { getMinisterEffect } from './ministerEffects';
 import { simularDesviosMensais, processarInqueritosMensais, redefinirLiderancasPartidariasAnual } from './desvioCorrupcaoLogic';
 import { evaluatePromise } from './promisesLogic';
+import { processMonthlyBuildQueue } from './industrySlotLogic';
+import { simulateMonthlyFederativeCashflow } from './federativeFiscalLogic';
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -443,13 +445,22 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   // Simulate 60 Dynamic Economy Segments & Supply Chain
   simulateMonthlyEconomySegments(next);
 
+  // Simulate Federative Fiscal Cashflow & Health (Caixas Independentes, PIB Local & Decaimento Assintótico)
+  simulateMonthlyFederativeCashflow(next);
+
+  // Process Industrial Slots Build Queue (Fila de Construções)
+  processMonthlyBuildQueue(next);
+
   // Reset monthly emendas budget
   next.emendasDisponibilizadasEsteMes = 0;
 
   // 2. Ministers contribution
   next.ministros.forEach(m => {
     // Competência individual impactando áreas específicas
-    const { value: effect } = getMinisterEffect(m.competencia);
+    const { value: rawEffect } = getMinisterEffect(m.competencia);
+    // Teto de Desempenho (Capacidade de Execução baseada no orçamento LOA, onde R$ 10.000 Mi é 100%)
+    const ceiling = Math.min(1.0, (m.orcamentoMinisterioMi || 5000) / 10000);
+    const effect = rawEffect > 0 ? rawEffect * ceiling : rawEffect;
 
     // Mapeamento de pastas para efeitos (usando IDs ou nomes de pasta)
     const pasta = m.pasta.toLowerCase();
@@ -921,6 +932,22 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     }
   }
 
+  // 7.6.5 Inteligência Autônoma da Oposição Partidária (Fase 6)
+  // Se a aprovação presidencial estiver baixa (< 40%) e a economia em crise (inflação >= 5.5% ou desemprego >= 9%),
+  // os partidos de oposição iniciam discursos de desgaste, obstruem votações e pedem a abertura de CPI.
+  const isPopBaixaOposicao = next.popularidade.geral < 40;
+  const isEconCriseOposicao = (next.economia?.inflation || 0) >= 5.5 || (next.economia?.unemployment || 0) >= 9.0;
+  if (isPopBaixaOposicao && isEconCriseOposicao) {
+    // Aumenta o clima de CPI
+    next.congresso.climaCPI = Math.min(100, (next.congresso.climaCPI || 0) + 12);
+    
+    legislativeNews.push({
+      manchete: `📢 ESTRATÉGIA DA OPOSIÇÃO: Em razão da baixa aprovação (${next.popularidade.geral.toFixed(0)}%) e crise econômica, a oposição inicia discursos de desgaste no Congresso e protocola pedido de CPI (+12% Clima CPI)!`,
+      jornal: 'Congresso em Foco',
+      tipo: 'ruim'
+    });
+  }
+
   // 7.7 Simulação de Esquemas de Desvio Ministerial e Inquéritos do MPF / STF
   const desviosResult = simularDesviosMensais(next);
   Object.assign(next, desviosResult.updatedState);
@@ -982,19 +1009,8 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     next.popularidade.rejeicao = Math.min(95, Number((next.popularidade.rejeicao + desgaste).toFixed(1)));
   }
 
-  // 8. Generate new decisions and crises
-  const unusedDecisions = POOL_DECISIONS.filter(
-    d => !next.decisoesTomadas.some(t => t.titulo === d.titulo)
-  );
-
-  if (unusedDecisions.length > 0) {
-    const selected = unusedDecisions[Math.floor(Math.random() * unusedDecisions.length)];
-    next.decisoesPendentes = [selected];
-  } else {
-    // Re-pick random crisis
-    const randomPick = POOL_DECISIONS[Math.floor(Math.random() * POOL_DECISIONS.length)];
-    next.decisoesPendentes = [randomPick];
-  }
+  // 8. Generate new decisions and crises (Temporarily disabled as requested)
+  next.decisoesPendentes = [];
 
   // 9. Social Feed & News generation with Authentic Social Sector Voices
   next.feedSocial = generateSocialFeed(next);
@@ -1079,8 +1095,29 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
       }
     }
   } else {
-    // If NOT currently open, check if trigger conditions are met (Congress < 50% AND Popularity < 50%)
-    if (congressoAprov < 50 && popularAprov < 50) {
+    // Check for Extreme Crisis Impeachment trigger (Fase 6):
+    // Se a aprovação popular cair abaixo de 20% e houver pelo menos uma condenação no STF (julgado_condenado),
+    // a oposição abre sumariamente o pedido de impeachment sem sorteio / deterministicamente.
+    const hasSTFCondemnation = (next.inqueritosMPF || []).some(inq => inq.status === 'julgado_condenado');
+    const isCriseExtrema = popularAprov < 20 && hasSTFCondemnation;
+
+    if (isCriseExtrema) {
+      const d12RollVotacao = Math.floor(Math.random() * 8) + 3; // 3 a 10 meses
+      next.processoImpeachment = {
+        aberto: true,
+        d6Abertura: 1, // automatic opening
+        d12Votacao: d12RollVotacao,
+        mesesTotais: d12RollVotacao,
+        mesesRestantes: d12RollVotacao,
+        mesAbertura: next.mes
+      };
+      next.congresso.riscoImpeachment = 100;
+      next.noticiasRecentes.unshift({
+        manchete: `🔥 CRISE INSTITUCIONAL MÁXIMA: Diante de condenação de ex-membro do governo pelo STF e popularidade presidencial sob colapso (< 20%), a oposição abre processo sumário de Impeachment! Votação marcada para daqui a ${d12RollVotacao} meses.`,
+        jornal: 'Metrópoles',
+        tipo: 'ruim'
+      });
+    } else if (congressoAprov < 50 && popularAprov < 50) {
       // Roll 1D6 for chance of opening
       const d6RollImpeachment = Math.floor(Math.random() * 6) + 1;
       
@@ -2279,7 +2316,13 @@ export function executeMinisterProject(prevState: GameState, pastaId: string): {
 
   let successMsg = `Projeto "${project.nome}" executado com sucesso!`;
 
-  const eff = minNext.competencia / 100;
+  // Capacidade de Execução baseada na dotação do orçamento anual LOA do ministério (R$ 10.000 Mi = 100%)
+  const ceiling = Math.min(1.0, (minNext.orcamentoMinisterioMi || 5000) / 10000);
+  const eff = (minNext.competencia / 100) * ceiling;
+
+  if (ceiling < 1.0) {
+    successMsg += ` (Eficiência limitada a ${(ceiling * 100).toFixed(0)}% devido ao teto do orçamento anual)`;
+  }
 
   switch (pastaId) {
     case 'fazenda': {

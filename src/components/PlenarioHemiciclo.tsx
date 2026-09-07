@@ -1,0 +1,932 @@
+import React, { useState, useMemo } from 'react';
+import { GameState, Deputado, PoliticalParty } from '../types';
+import { gerarBancoDeputados } from '../data/deputados';
+import { INITIAL_PARTIES } from '../data/parties';
+import { BRAZIL_MAP_PATHS } from '../data/brazilMapData';
+
+interface UfSector {
+  uf: string;
+  count: number;
+  angles: number[];
+  midAngle: number;
+  x: number;
+  y: number;
+  baseCount: number;
+  centraoCount: number;
+  oposicaoCount: number;
+}
+import { 
+  Building2, 
+  MapPin, 
+  Users, 
+  Layers, 
+  Search, 
+  Info, 
+  Sparkles, 
+  Crown, 
+  ShieldAlert,
+  SlidersHorizontal,
+  CheckCircle2,
+  XCircle,
+  HelpCircle,
+  UserCheck
+} from 'lucide-react';
+
+interface PlenarioHemicicloProps {
+  state: GameState;
+  onSelectDeputy?: (deputado: Deputado) => void;
+  compact?: boolean;
+}
+
+// Sequence of 27 Brazilian States strictly ordered (AC to TO)
+export const BRAZIL_UFS = [
+  'AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT',
+  'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'
+];
+
+export const REGIONS_MAP: Record<string, { name: string; ufs: string[]; color: string }> = {
+  norte: {
+    name: 'Norte',
+    ufs: ['AC', 'AM', 'AP', 'PA', 'RO', 'RR', 'TO'],
+    color: '#10b981' // Emerald
+  },
+  nordeste: {
+    name: 'Nordeste',
+    ufs: ['AL', 'BA', 'CE', 'MA', 'PB', 'PE', 'PI', 'RN', 'SE'],
+    color: '#f59e0b' // Amber
+  },
+  centro_oeste: {
+    name: 'Centro-Oeste',
+    ufs: ['DF', 'GO', 'MS', 'MT'],
+    color: '#8b5cf6' // Purple
+  },
+  sudeste: {
+    name: 'Sudeste',
+    ufs: ['ES', 'MG', 'RJ', 'SP'],
+    color: '#3b82f6' // Blue
+  },
+  sul: {
+    name: 'Sul',
+    ufs: ['PR', 'RS', 'SC'],
+    color: '#ec4899' // Pink
+  }
+};
+
+interface SeatPosition {
+  x: number;
+  y: number;
+  angleDeg: number;
+  radius: number;
+  rowIdx: number;
+}
+
+// Generates 513 seat coordinates in 9 concentric rows for Chamber or 81 seats in 3 rows for Senate
+function generateHemicycleSeats(totalSeats: number = 513): SeatPosition[] {
+  const isSenate = totalSeats === 81;
+  const rows = isSenate ? 3 : 9;
+  const cx = 450;
+  const cy = 410;
+  
+  // Radii
+  const minRadius = isSenate ? 160 : 115;
+  const maxRadius = isSenate ? 280 : 335;
+  
+  const rawSeats: SeatPosition[] = [];
+  
+  // Calculate seats per row proportional to radius
+  const rowRadii: number[] = [];
+  let sumRadii = 0;
+  for (let r = 0; r < rows; r++) {
+    const radius = minRadius + (r * (maxRadius - minRadius)) / (rows - 1 || 1);
+    rowRadii.push(radius);
+    sumRadii += radius;
+  }
+  
+  let seatsAssigned = 0;
+  const rowCounts: number[] = [];
+  
+  for (let r = 0; r < rows; r++) {
+    if (r === rows - 1) {
+      rowCounts.push(totalSeats - seatsAssigned);
+    } else {
+      const count = Math.round((totalSeats * rowRadii[r]) / sumRadii);
+      rowCounts.push(count);
+      seatsAssigned += count;
+    }
+  }
+
+  // Generate coordinates for each seat
+  const startAngleDeg = 176;
+  const endAngleDeg = 4;
+
+  for (let r = 0; r < rows; r++) {
+    const radius = rowRadii[r];
+    const count = rowCounts[r];
+    const angleStep = (startAngleDeg - endAngleDeg) / (count - 1 || 1);
+
+    for (let j = 0; j < count; j++) {
+      const angleDeg = startAngleDeg - j * angleStep;
+      const angleRad = (angleDeg * Math.PI) / 180;
+      
+      const x = cx + radius * Math.cos(angleRad);
+      const y = cy - radius * Math.sin(angleRad); // SVG y increases downwards
+
+      rawSeats.push({
+        x,
+        y,
+        angleDeg,
+        radius,
+        rowIdx: r
+      });
+    }
+  }
+
+  // Sort seats primarily by angleDeg descending (left to right 176° -> 4°), secondarily by radius
+  rawSeats.sort((a, b) => {
+    // Round angle to ~1.5 degree buckets to form vertical/radial sectors
+    const angleBucketA = Math.floor(a.angleDeg / 1.5);
+    const angleBucketB = Math.floor(b.angleDeg / 1.5);
+    
+    if (angleBucketA !== angleBucketB) {
+      return angleBucketB - angleBucketA; // Left to right
+    }
+    return a.radius - b.radius; // Inner row to outer row
+  });
+
+  return rawSeats;
+}
+
+export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
+  state,
+  onSelectDeputy,
+  compact = false
+}) => {
+  const [house, setHouse] = useState<'camara' | 'senado'>('camara');
+  const [groupMode, setGroupMode] = useState<'estado' | 'partido' | 'bloco'>('estado');
+  const [selectedUfFilter, setSelectedUfFilter] = useState<string>('TODAS');
+  const [selectedRegionFilter, setSelectedRegionFilter] = useState<string>('TODAS');
+  const [hoveredDeputy, setHoveredDeputy] = useState<{ deputy: Deputado; x: number; y: number } | null>(null);
+  const [hoveredUf, setHoveredUf] = useState<string | null>(null);
+  const [selectedDeputyModal, setSelectedDeputyModal] = useState<Deputado | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+
+  const parties = useMemo(() => state.partidos || INITIAL_PARTIES, [state.partidos]);
+
+  // Master pool of deputies (513)
+  const deputiesPool = useMemo(() => {
+    const deps = state.deputados && state.deputados.length > 0 ? state.deputados : gerarBancoDeputados();
+    return deps;
+  }, [state.deputados]);
+
+  // Helper map for parties
+  const partyMap = useMemo(() => {
+    const map = new Map<string, PoliticalParty>();
+    parties.forEach(p => {
+      map.set(p.id.toLowerCase(), p);
+      map.set(p.sigla.toLowerCase(), p);
+    });
+    return map;
+  }, [parties]);
+
+  // Total seats depending on house selection
+  const totalSeats = house === 'camara' ? 513 : 81;
+
+  // Generate seat coordinate grid
+  const seatGrid = useMemo(() => generateHemicycleSeats(totalSeats), [totalSeats]);
+
+  // Sort and filter deputies according to house and groupMode
+  const sortedDeputies = useMemo(() => {
+    if (house === 'senado') {
+      // Generate 81 senators grouped by 27 UFs (3 per state)
+      const senators: Deputado[] = [];
+      BRAZIL_UFS.forEach((uf, ufIdx) => {
+        for (let i = 1; i <= 3; i++) {
+          const matchingDep = deputiesPool.find(d => (d.estado || d.uf) === uf && d.partidoId) || deputiesPool[ufIdx * 3 + i - 1];
+          const party = partyMap.get(matchingDep?.partidoId?.toLowerCase() || 'pl') || parties[0];
+          senators.push({
+            id: `sen_${uf}_${i}`,
+            nome: matchingDep ? `Sen. ${matchingDep.nome}` : `Senador(a) ${uf}-${i}`,
+            partidoId: party.id,
+            partido: party.sigla,
+            estado: uf,
+            uf: uf,
+            idade: 55,
+            competencia: 70,
+            cadeirasControle: 1,
+            custoApoio: 50,
+            experiencia: 20,
+            traits: matchingDep?.traits || [],
+            foto: matchingDep?.foto || 'https://www.camara.leg.br/internet/deputado/bandep/204379.jpg',
+            bloco: matchingDep?.bloco || (party.posicaoAtual === 'base' ? 'base' : party.posicaoAtual === 'centrao' ? 'centrao' : 'oposicao')
+          });
+        }
+      });
+      return senators;
+    }
+
+    // Chamber: 513 deputies
+    const list = [...deputiesPool];
+
+    if (groupMode === 'estado') {
+      // Group strictly by State (AC, AL, AM, AP, BA, CE, DF, ES, GO, MA, MG, MS, MT, PA, PB, PE, PI, PR, RJ, RN, RO, RR, RS, SC, SE, SP, TO)
+      return list.sort((a, b) => {
+        const ufA = (a.estado || a.uf || 'DF').toUpperCase();
+        const ufB = (b.estado || b.uf || 'DF').toUpperCase();
+        const idxA = BRAZIL_UFS.indexOf(ufA);
+        const idxB = BRAZIL_UFS.indexOf(ufB);
+        if (idxA !== idxB) {
+          return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+        }
+        // Secondary sort by party
+        const pA = (a.partidoId || a.partido || '').toUpperCase();
+        const pB = (b.partidoId || b.partido || '').toUpperCase();
+        if (pA !== pB) return pA.localeCompare(pB);
+        // Tertiary sort by name
+        return (a.nome || '').localeCompare(b.nome || '');
+      });
+    } else if (groupMode === 'partido') {
+      return list.sort((a, b) => {
+        const pA = (a.partidoId || a.partido || '').toUpperCase();
+        const pB = (b.partidoId || b.partido || '').toUpperCase();
+        if (pA !== pB) return pA.localeCompare(pB);
+        
+        const ufA = (a.estado || a.uf || 'DF').toUpperCase();
+        const ufB = (b.estado || b.uf || 'DF').toUpperCase();
+        return ufA.localeCompare(ufB);
+      });
+    } else {
+      // Bloco (Base -> Centrão -> Oposição)
+      const getBlocoOrder = (d: Deputado) => {
+        const party = partyMap.get(d.partidoId?.toLowerCase() || '') || partyMap.get(d.partido?.toLowerCase() || '');
+        const pos = party?.posicaoAtual || 'centrao';
+        if (pos === 'base') return 1;
+        if (pos === 'centrao') return 2;
+        return 3;
+      };
+
+      return list.sort((a, b) => {
+        const orderA = getBlocoOrder(a);
+        const orderB = getBlocoOrder(b);
+        if (orderA !== orderB) return orderA - orderB;
+        
+        const ufA = (a.estado || a.uf || 'DF').toUpperCase();
+        const ufB = (b.estado || b.uf || 'DF').toUpperCase();
+        return ufA.localeCompare(ufB);
+      });
+    }
+  }, [deputiesPool, house, groupMode, partyMap, parties]);
+
+  // Combine seats and deputies into mapped seat objects
+  const mappedSeats = useMemo(() => {
+    return seatGrid.map((pos, idx) => {
+      const deputy = sortedDeputies[idx] || sortedDeputies[0];
+      const uf = (deputy?.estado || deputy?.uf || 'DF').toUpperCase();
+      const party = partyMap.get(deputy?.partidoId?.toLowerCase() || '') || partyMap.get(deputy?.partido?.toLowerCase() || '') || parties[0];
+      
+      let color = party?.cor || '#818cf8';
+      let bloc = party?.posicaoAtual || deputy?.bloco || 'centrao';
+
+      if (groupMode === 'bloco') {
+        if (bloc === 'base') color = '#10b981'; // Green
+        else if (bloc === 'centrao') color = '#f59e0b'; // Amber
+        else color = '#f43f5e'; // Rose
+      }
+
+      // Check search or filter match
+      const isSearchMatch = searchTerm === '' || 
+        deputy.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        uf.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (party?.sigla || '').toLowerCase().includes(searchTerm.toLowerCase());
+
+      const isUfMatch = selectedUfFilter === 'TODAS' || uf === selectedUfFilter;
+
+      let isRegionMatch = true;
+      if (selectedRegionFilter !== 'TODAS') {
+        const reg = REGIONS_MAP[selectedRegionFilter];
+        isRegionMatch = reg ? reg.ufs.includes(uf) : true;
+      }
+
+      const isHighlighted = isSearchMatch && isUfMatch && isRegionMatch;
+
+      return {
+        ...pos,
+        deputy,
+        uf,
+        party,
+        color,
+        bloc,
+        isHighlighted
+      };
+    });
+  }, [seatGrid, sortedDeputies, partyMap, parties, groupMode, searchTerm, selectedUfFilter, selectedRegionFilter]);
+
+  // State delegation sector calculations (for UF arc badges and labels)
+  const ufSectors = useMemo(() => {
+    const sectors: Record<string, UfSector> = {};
+
+    mappedSeats.forEach(seat => {
+      const uf = seat.uf;
+      if (!sectors[uf]) {
+        sectors[uf] = {
+          uf,
+          count: 0,
+          angles: [],
+          midAngle: 0,
+          x: 0,
+          y: 0,
+          baseCount: 0,
+          centraoCount: 0,
+          oposicaoCount: 0
+        };
+      }
+      sectors[uf].count += 1;
+      sectors[uf].angles.push(seat.angleDeg);
+
+      if (seat.bloc === 'base') sectors[uf].baseCount += 1;
+      else if (seat.bloc === 'centrao') sectors[uf].centraoCount += 1;
+      else sectors[uf].oposicaoCount += 1;
+    });
+
+    const cx = 450;
+    const cy = 410;
+    const labelRadius = house === 'senado' ? 305 : 355;
+
+    Object.values(sectors).forEach(sec => {
+      const sumAngle = sec.angles.reduce((acc, v) => acc + v, 0);
+      sec.midAngle = sumAngle / sec.angles.length;
+      const rad = (sec.midAngle * Math.PI) / 180;
+      sec.x = cx + labelRadius * Math.cos(rad);
+      sec.y = cy - labelRadius * Math.sin(rad);
+    });
+
+    return sectors;
+  }, [mappedSeats, house]);
+
+  // Detailed info for hovered/selected UF
+  const activeUfData = useMemo(() => {
+    if (!hoveredUf && selectedUfFilter === 'TODAS') return null;
+    const targetUf = hoveredUf || selectedUfFilter;
+    const pathData = BRAZIL_MAP_PATHS.find(p => p.uf === targetUf);
+    const sector = ufSectors[targetUf];
+    return {
+      uf: targetUf,
+      nome: pathData?.nome || targetUf,
+      regiao: pathData?.regiao || 'norte',
+      capital: pathData?.capital || '',
+      deputadosCount: sector?.count || pathData?.deputadosCount || 8,
+      baseCount: sector?.baseCount || 0,
+      centraoCount: sector?.centraoCount || 0,
+      oposicaoCount: sector?.oposicaoCount || 0
+    };
+  }, [hoveredUf, selectedUfFilter, ufSectors]);
+
+  return (
+    <div className="bg-[#0c101d]/90 rounded-lg p-4 sm:p-6 border border-slate-800/80 shadow-2xl backdrop-blur-md space-y-5 select-none">
+      
+      {/* TOOLBAR HEADER */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-800/80 pb-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-bold text-slate-100 font-serif tracking-wider uppercase flex items-center gap-2">
+              <Building2 className="text-[#d4af37]" size={20} />
+              {house === 'camara' ? 'Plenário Ulysses Guimarães' : 'Plenário do Senado Federal'}
+            </h2>
+            <span className="text-xs bg-[#060911] text-[#d4af37] font-mono tabular-nums font-bold px-2 py-0.5 rounded-md border border-[#d4af37]/40 uppercase tracking-wide">
+              {totalSeats} Cadeiras
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 mt-1">
+            Arco de Assentos em Hemiciclo Concêntrico &bull; Distribuição oficial por Bancadas Estaduais (UF)
+          </p>
+        </div>
+
+        {/* CONTROLS */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* House Selector */}
+          <div className="flex bg-[#060911] p-1 rounded-md border border-slate-800 text-xs">
+            <button
+              onClick={() => setHouse('camara')}
+              className={`px-3 py-1.5 rounded-md font-serif tracking-wider uppercase text-[11px] font-semibold cursor-pointer transition-all flex items-center gap-1.5 ${
+                house === 'camara' ? 'bg-[#1d4ed8] text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Users size={13} />
+              Câmara (513)
+            </button>
+            <button
+              onClick={() => setHouse('senado')}
+              className={`px-3 py-1.5 rounded-md font-serif tracking-wider uppercase text-[11px] font-semibold cursor-pointer transition-all flex items-center gap-1.5 ${
+                house === 'senado' ? 'bg-[#d4af37] text-[#060911] shadow-md' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Crown size={13} />
+              Senado (81)
+            </button>
+          </div>
+
+          {/* Group Mode Toggle */}
+          <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+            <button
+              onClick={() => setGroupMode('estado')}
+              className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer transition-all flex items-center gap-1.5 ${
+                groupMode === 'estado' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="Agrupar parlamentares por Estado (UF)"
+            >
+              <MapPin size={13} />
+              Por Estado (UF)
+            </button>
+            <button
+              onClick={() => setGroupMode('partido')}
+              className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer transition-all flex items-center gap-1.5 ${
+                groupMode === 'partido' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Layers size={13} />
+              Partidos
+            </button>
+            <button
+              onClick={() => setGroupMode('bloco')}
+              className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer transition-all flex items-center gap-1.5 ${
+                groupMode === 'bloco' ? 'bg-rose-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <SlidersHorizontal size={13} />
+              Blocos
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* FILTER & SEARCH STRIP */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-950/70 p-3 rounded-xl border border-slate-800/80 text-xs">
+        {/* Quick Search */}
+        <div className="relative w-full sm:w-64">
+          <Search size={14} className="absolute left-3 top-2.5 text-slate-500" />
+          <input
+            type="text"
+            placeholder="Buscar por nome, partido ou UF..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-9 pr-3 py-1.5 bg-slate-900 border border-slate-700/80 rounded-lg text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+
+        {/* Region / UF Chips */}
+        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-end overflow-x-auto">
+          <span className="text-[11px] text-slate-400 font-semibold mr-1">Região:</span>
+          <button
+            onClick={() => { setSelectedRegionFilter('TODAS'); setSelectedUfFilter('TODAS'); }}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${
+              selectedRegionFilter === 'TODAS' && selectedUfFilter === 'TODAS'
+                ? 'bg-slate-200 text-slate-900 shadow'
+                : 'bg-slate-900 text-slate-400 hover:bg-slate-800'
+            }`}
+          >
+            Todas
+          </button>
+          {Object.entries(REGIONS_MAP).map(([key, reg]) => (
+            <button
+              key={key}
+              onClick={() => {
+                setSelectedRegionFilter(key);
+                setSelectedUfFilter('TODAS');
+              }}
+              style={{
+                borderColor: selectedRegionFilter === key ? reg.color : 'transparent',
+                backgroundColor: selectedRegionFilter === key ? `${reg.color}25` : undefined
+              }}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-all ${
+                selectedRegionFilter === key
+                  ? 'text-white shadow-sm'
+                  : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {reg.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* MAIN HEMICYCLE SVG GRAPHIC */}
+      <div className="relative w-full overflow-hidden bg-slate-950 rounded-2xl border border-slate-800/80 p-2 sm:p-4 flex flex-col items-center justify-center">
+        
+        {/* Active State Hover Banner */}
+        {activeUfData && (
+          <div className="absolute top-3 left-3 bg-slate-900/90 backdrop-blur-md p-3 rounded-xl border border-emerald-500/40 text-xs shadow-xl space-y-1 z-10 max-w-xs animate-fade-in">
+            <div className="flex items-center justify-between">
+              <span className="font-extrabold text-emerald-400 text-sm flex items-center gap-1.5">
+                <MapPin size={14} />
+                Bancada de {activeUfData.nome} ({activeUfData.uf})
+              </span>
+              <span className="font-mono text-slate-300 font-bold">{activeUfData.deputadosCount} Vagas</span>
+            </div>
+            <div className="flex items-center gap-2 text-[10px] text-slate-300 pt-1">
+              <span className="text-emerald-400 font-bold">{activeUfData.baseCount} Base</span> &bull;
+              <span className="text-amber-400 font-bold">{activeUfData.centraoCount} Centrão</span> &bull;
+              <span className="text-rose-400 font-bold">{activeUfData.oposicaoCount} Oposição</span>
+            </div>
+          </div>
+        )}
+
+        {/* Hover Floating Tooltip */}
+        {hoveredDeputy && (
+          <div
+            style={{
+              left: `${Math.min(Math.max(hoveredDeputy.x, 140), 760)}px`,
+              top: `${Math.max(hoveredDeputy.y - 85, 20)}px`
+            }}
+            className="absolute z-30 pointer-events-none transform -translate-x-1/2 bg-slate-900/95 backdrop-blur-lg border border-slate-700/90 text-slate-100 p-2.5 rounded-xl shadow-2xl min-w-[200px] text-xs space-y-1 font-sans transition-all"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-1">
+              <span className="font-black text-slate-100 text-xs truncate max-w-[140px]">
+                {hoveredDeputy.deputy.nome}
+              </span>
+              <span className="text-[10px] font-mono font-bold bg-indigo-950 text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-700">
+                {hoveredDeputy.deputy.estado || hoveredDeputy.deputy.uf}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[11px] pt-0.5">
+              <span className="text-slate-400 font-medium">Partido/UF:</span>
+              <strong className="text-amber-300 font-mono">
+                {hoveredDeputy.deputy.partido || hoveredDeputy.deputy.partidoId?.toUpperCase()} / {hoveredDeputy.deputy.estado || hoveredDeputy.deputy.uf}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="text-slate-400">Orientação:</span>
+              <span className={`font-bold ${
+                hoveredDeputy.deputy.bloco === 'base' ? 'text-emerald-400' :
+                hoveredDeputy.deputy.bloco === 'centrao' ? 'text-amber-400' : 'text-rose-400'
+              }`}>
+                {hoveredDeputy.deputy.bloco === 'base' ? '🟢 Base Governamental' :
+                 hoveredDeputy.deputy.bloco === 'centrao' ? '🟡 Centrão / Independente' : '🔴 Oposição'}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* SVG CONTAINER */}
+        <div className="w-full max-w-4xl aspect-[16/9.5]">
+          <svg
+            viewBox="0 0 900 480"
+            className="w-full h-full drop-shadow-lg overflow-visible"
+          >
+            <defs>
+              {/* Radial gradient glow for podium */}
+              <radialGradient id="podiumGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#d4af37" stopOpacity="0.35" />
+                <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.15" />
+                <stop offset="100%" stopColor="#020617" stopOpacity="0" />
+              </radialGradient>
+
+              {/* Chamber Spotlight Beam radiating from Mesa Diretora */}
+              <linearGradient id="chamberLightCone" x1="0%" y1="100%" x2="0%" y2="0%">
+                <stop offset="0%" stopColor="#d4af37" stopOpacity="0.18" />
+                <stop offset="60%" stopColor="#38bdf8" stopOpacity="0.06" />
+                <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+              </linearGradient>
+
+              {/* LED Voting Dot Glow Filter */}
+              <filter id="ledDotGlow" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation="1.2" result="blur" />
+                <feComposite in="SourceGraphic" in2="blur" operator="over" />
+              </filter>
+              
+              <filter id="ledActiveGlow" x="-100%" y="-100%" width="300%" height="300%">
+                <feGaussianBlur stdDeviation="3" result="blur" />
+                <feComposite in="SourceGraphic" in2="blur" operator="over" />
+              </filter>
+            </defs>
+
+            {/* BACKGROUND DIRECTIONAL SPOTLIGHT BEAM */}
+            <path
+              d="M 320 440 L 100 20 L 800 20 L 580 440 Z"
+              fill="url(#chamberLightCone)"
+              className="pointer-events-none"
+            />
+
+            {/* SUBTLE REPUBLICAN SHIELD WATERMARK AT CHAMBER BACKDROP */}
+            <g transform="translate(450, 180)" opacity="0.08" className="pointer-events-none select-none">
+              <circle r="120" fill="none" stroke="#d4af37" strokeWidth="2" strokeDasharray="4 4" />
+              <circle r="95" fill="none" stroke="#d4af37" strokeWidth="1.5" />
+              {/* 5-Pointed Republic Star */}
+              <polygon points="0,-70 20,-20 70,-20 30,10 45,60 0,30 -45,60 -30,10 -70,-20 -20,-20" fill="#d4af37" />
+              <circle r="25" fill="none" stroke="#000000" strokeWidth="3" />
+              <text x="0" y="5" textAnchor="middle" fill="#d4af37" fontSize="12" fontWeight="bold" fontFamily="serif">
+                BRASIL
+              </text>
+            </g>
+
+            {/* MESA DIRETORA (PODIUM / PRESIDÊNCIA ARQUITETÔNICA DO PLENÁRIO) */}
+            <g transform="translate(450, 410)" className="select-none">
+              <circle r="85" fill="url(#podiumGlow)" />
+              
+              {/* Lower Secretarial Desk Tier */}
+              <path
+                d="M -70 12 A 70 70 0 0 1 70 12 L 58 28 A 58 58 0 0 0 -58 28 Z"
+                fill="#0b1329"
+                stroke="#334155"
+                strokeWidth="1.5"
+              />
+              
+              {/* Main Presidium Desk Arc */}
+              <path
+                d="M -56 -2 A 56 56 0 0 1 56 -2 L 46 16 A 46 46 0 0 0 -46 16 Z"
+                fill="#1e293b"
+                stroke="#d4af37"
+                strokeWidth="1.5"
+              />
+
+              {/* Inner Desk Leather Inset */}
+              <path
+                d="M -40 -2 A 40 40 0 0 1 40 -2 L 32 10 A 32 32 0 0 0 -32 10 Z"
+                fill="#020617"
+                stroke="#475569"
+                strokeWidth="1"
+              />
+
+              {/* Gold Republican Seal on Podium Facade */}
+              <circle cx="0" cy="8" r="7" fill="#d4af37" stroke="#92400e" strokeWidth="1" />
+              <circle cx="0" cy="8" r="4" fill="#020617" />
+              <polygon points="0,5 1.5,7.5 4,7.5 2,9 3,11.5 0,10 -3,11.5 -2,9 -4,7.5 -1.5,7.5" fill="#d4af37" />
+
+              {/* Speaker's Microphones */}
+              <path d="M -12 -2 L -10 -12 L -6 -10" fill="none" stroke="#cbd5e1" strokeWidth="1" />
+              <circle cx="-6" cy="-10" r="1.5" fill="#94a3b8" />
+              <path d="M 12 -2 L 10 -12 L 6 -10" fill="none" stroke="#cbd5e1" strokeWidth="1" />
+              <circle cx="6" cy="-10" r="1.5" fill="#94a3b8" />
+
+              {/* Speaker Chair & Side Chairs */}
+              <rect x="-16" y="-24" width="8" height="8" rx="1.5" fill="#1e293b" stroke="#475569" strokeWidth="0.8" />
+              <rect x="8" y="-24" width="8" height="8" rx="1.5" fill="#1e293b" stroke="#475569" strokeWidth="0.8" />
+              <rect x="-7" y="-28" width="14" height="12" rx="2" fill="#78350f" stroke="#d4af37" strokeWidth="1.2" />
+
+              {/* Presidium Label */}
+              <text
+                x="0"
+                y="-33"
+                textAnchor="middle"
+                fill="#d4af37"
+                fontSize="9"
+                fontWeight="bold"
+                letterSpacing="1.5"
+                fontFamily="serif"
+              >
+                MESA DIRETORA
+              </text>
+              <text
+                x="0"
+                y="24"
+                textAnchor="middle"
+                fill="#94a3b8"
+                fontSize="7"
+                fontWeight="bold"
+                fontFamily="monospace"
+              >
+                {house === 'camara' ? 'PRESIDÊNCIA DA CÂMARA DOS DEPUTADOS' : 'PRESIDÊNCIA DO SENADO FEDERAL'}
+              </text>
+            </g>
+
+            {/* STATE SECTOR ARC LABELS (UF PERIMETER BADGES) */}
+            {groupMode === 'estado' && (Object.values(ufSectors) as UfSector[]).map((sector: UfSector) => {
+              const isHovered = hoveredUf === sector.uf;
+              const isSelected = selectedUfFilter === sector.uf;
+              const isDimmed = (selectedUfFilter !== 'TODAS' && !isSelected) || (hoveredUf && !isHovered);
+
+              return (
+                <g
+                  key={sector.uf}
+                  transform={`translate(${sector.x}, ${sector.y})`}
+                  className="cursor-pointer transition-all duration-200"
+                  onMouseEnter={() => setHoveredUf(sector.uf)}
+                  onMouseLeave={() => setHoveredUf(null)}
+                  onClick={() => setSelectedUfFilter(selectedUfFilter === sector.uf ? 'TODAS' : sector.uf)}
+                >
+                  <circle
+                    r={isSelected || isHovered ? "12" : "10"}
+                    fill={isSelected || isHovered ? "#3b82f6" : "#1e293b"}
+                    stroke={isSelected || isHovered ? "#60a5fa" : "#475569"}
+                    strokeWidth={isSelected || isHovered ? "2" : "1"}
+                    opacity={isDimmed ? "0.3" : "1"}
+                  />
+                  <text
+                    x="0"
+                    y="3.5"
+                    textAnchor="middle"
+                    fill={isSelected || isHovered ? "#ffffff" : "#cbd5e1"}
+                    fontSize="9"
+                    fontWeight="black"
+                    fontFamily="monospace"
+                    opacity={isDimmed ? "0.4" : "1"}
+                  >
+                    {sector.uf}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* PARLIAMENTARIAN SEAT DOTS (ELECTRONIC VOTING PANEL STYLE) */}
+            {mappedSeats.map((seat, idx) => {
+              const isHovered = hoveredDeputy?.deputy.id === seat.deputy.id;
+              const isDimmed = !seat.isHighlighted || (hoveredUf && seat.uf !== hoveredUf);
+              const dotRadius = house === 'senado' ? 7 : (isHovered ? 6.5 : 4.2);
+
+              return (
+                <g key={`${seat.deputy.id}_${idx}`}>
+                  {/* LED Ambient Halo */}
+                  {!isDimmed && (
+                    <circle
+                      cx={seat.x}
+                      cy={seat.y}
+                      r={dotRadius * 1.8}
+                      fill={seat.color}
+                      opacity={isHovered ? 0.7 : 0.3}
+                      filter="url(#ledDotGlow)"
+                      className="pointer-events-none"
+                    />
+                  )}
+                  {/* Main LED Dot */}
+                  <circle
+                    cx={seat.x}
+                    cy={seat.y}
+                    r={dotRadius}
+                    fill={seat.color}
+                    stroke={isHovered ? '#ffffff' : seat.isHighlighted ? '#060911' : 'none'}
+                    strokeWidth={isHovered ? 2 : 0.8}
+                    opacity={isDimmed ? 0.2 : 1}
+                    filter={isHovered ? "url(#ledActiveGlow)" : undefined}
+                    className="transition-all duration-150 cursor-pointer hover:scale-150"
+                    onMouseEnter={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const container = e.currentTarget.closest('.relative')?.getBoundingClientRect();
+                      if (container) {
+                        setHoveredDeputy({
+                          deputy: seat.deputy,
+                          x: rect.left - container.left + rect.width / 2,
+                          y: rect.top - container.top
+                        });
+                      }
+                    }}
+                    onMouseLeave={() => setHoveredDeputy(null)}
+                    onClick={() => {
+                      setSelectedDeputyModal(seat.deputy);
+                      if (onSelectDeputy) onSelectDeputy(seat.deputy);
+                    }}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        {/* BOTTOM UF SELECTOR BAR */}
+        <div className="w-full border-t border-slate-800 pt-3 mt-1 flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 text-xs">
+          <span className="text-[11px] text-slate-400 font-bold mr-1 flex items-center gap-1">
+            <MapPin size={12} className="text-indigo-400" /> UFs:
+          </span>
+          <button
+            onClick={() => setSelectedUfFilter('TODAS')}
+            className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono transition-all ${
+              selectedUfFilter === 'TODAS'
+                ? 'bg-indigo-600 text-white shadow'
+                : 'bg-slate-900 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            TODAS (27)
+          </button>
+          {BRAZIL_UFS.map(uf => {
+            const count = ufSectors[uf]?.count || 0;
+            const isSelected = selectedUfFilter === uf;
+            return (
+              <button
+                key={uf}
+                onClick={() => setSelectedUfFilter(isSelected ? 'TODAS' : uf)}
+                onMouseEnter={() => setHoveredUf(uf)}
+                onMouseLeave={() => setHoveredUf(null)}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold transition-all ${
+                  isSelected
+                    ? 'bg-emerald-500 text-slate-950 shadow-md font-black'
+                    : 'bg-slate-900/90 text-slate-300 hover:bg-slate-800 hover:text-white border border-slate-800'
+                }`}
+                title={`Bancada de ${uf}: ${count} cadeiras`}
+              >
+                {uf}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* LEGEND STRIP & BLOC SUMMARY */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
+        <div className="flex items-center gap-2">
+          <span className="w-3 h-3 rounded-full bg-emerald-500 shrink-0" />
+          <div className="flex flex-col">
+            <span className="font-bold text-slate-200">Base Governamental</span>
+            <span className="text-[10px] text-slate-400">
+              {state.congresso.deputadosBase} Deputados ({(state.congresso.deputadosBase / totalSeats * 100).toFixed(0)}%)
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="w-3 h-3 rounded-full bg-amber-400 shrink-0" />
+          <div className="flex flex-col">
+            <span className="font-bold text-slate-200">Centrão / Neutros</span>
+            <span className="text-[10px] text-slate-400">
+              {state.congresso.deputadosCentrao} Deputados ({(state.congresso.deputadosCentrao / totalSeats * 100).toFixed(0)}%)
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="w-3 h-3 rounded-full bg-rose-500 shrink-0" />
+          <div className="flex flex-col">
+            <span className="font-bold text-slate-200">Oposição</span>
+            <span className="text-[10px] text-slate-400">
+              {state.congresso.deputadosOposicao} Deputados ({(state.congresso.deputadosOposicao / totalSeats * 100).toFixed(0)}%)
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* MODAL DETAIL FOR CLICKED DEPUTY */}
+      {selectedDeputyModal && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl relative animate-scale-up">
+            <button
+              onClick={() => setSelectedDeputyModal(null)}
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-100 font-bold p-1 rounded-lg hover:bg-slate-800"
+            >
+              ✕
+            </button>
+
+            <div className="flex items-center gap-4">
+              <img
+                src={selectedDeputyModal.foto}
+                alt={selectedDeputyModal.nome}
+                className="w-16 h-20 rounded-xl object-cover border-2 border-indigo-500/60 shadow-md"
+                onError={(e) => {
+                  (e.target as HTMLElement).style.display = 'none';
+                }}
+              />
+              <div>
+                <span className="text-xs font-mono font-bold bg-indigo-950 text-indigo-300 px-2 py-0.5 rounded border border-indigo-800">
+                  {selectedDeputyModal.estado || selectedDeputyModal.uf} &bull; {selectedDeputyModal.partido || selectedDeputyModal.partidoId?.toUpperCase()}
+                </span>
+                <h3 className="text-base font-bold text-slate-100 mt-1">
+                  {selectedDeputyModal.nome}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {selectedDeputyModal.idade || 50} anos &bull; Experiência: {selectedDeputyModal.experiencia || 10} anos
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs bg-slate-950 p-3 rounded-xl border border-slate-800">
+              <div>
+                <span className="text-slate-400 block text-[10px]">Competência Política</span>
+                <strong className="text-emerald-400 font-mono text-sm">{selectedDeputyModal.competencia || 50}%</strong>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px]">Custo de Apoio (Emendas)</span>
+                <strong className="text-amber-400 font-mono text-sm">R$ {selectedDeputyModal.custoApoio || 20} Mi</strong>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px]">Lealdade ao Governo</span>
+                <strong className="text-indigo-400 font-mono text-sm">{selectedDeputyModal.fidelidadeGoverno ?? selectedDeputyModal.lealdade ?? 50}%</strong>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[10px]">Risco de Corrupção</span>
+                <strong className="text-rose-400 font-mono text-sm">{selectedDeputyModal.corrupcao ?? selectedDeputyModal.corrupcaoRisco ?? 20}%</strong>
+              </div>
+            </div>
+
+            {selectedDeputyModal.traits && selectedDeputyModal.traits.length > 0 && (
+              <div className="space-y-1">
+                <span className="text-xs text-slate-400 font-semibold block">Atributos e Perfil:</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedDeputyModal.traits.map((t, idx) => (
+                    <span key={idx} className="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full border border-slate-700">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={() => setSelectedDeputyModal(null)}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl cursor-pointer"
+              >
+                Fechar Ficha
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};

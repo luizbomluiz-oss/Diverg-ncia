@@ -7,10 +7,13 @@ import { BANCO_SUPLENTES_DATABASE } from './bancoSuplentes';
 import { CATALOG_LAWS } from './laws';
 import { POOL_DECISIONS } from './events';
 import { INITIAL_PARTIES } from './parties';
+import { INITIAL_COUNTRIES } from './countries';
 import { gerarBancoDeputados } from './deputados';
+import { INITIAL_ECONOMY_SEGMENTS } from './economySegmentsData';
 import { initAnnualBudgetPlan } from '../utils/annualBudgetLogic';
 import { calculateSocialClassesForSM } from '../utils/economySimulation';
 import { rollActions } from '../utils/actionLogic';
+import { getInitialPreexistingSlots } from '../utils/industrySlotLogic';
 
 export interface PresetScenario {
   id: string;
@@ -468,10 +471,7 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
       acoesPropostasSTFCount: 2
     },
     leis: JSON.parse(JSON.stringify(CATALOG_LAWS)),
-    decisoesPendentes: [
-      POOL_DECISIONS[0],
-      POOL_DECISIONS[1]
-    ],
+    decisoesPendentes: [],
     decisoesTomadas: [],
     feedSocial: [
       {
@@ -531,6 +531,12 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
     acordosBarganha: [],
     custoBarganhaMultiplicador: 1.0,
     historicoOrcamentosAnuais: [],
+    countries: JSON.parse(JSON.stringify(INITIAL_COUNTRIES)),
+    economiaSegmentos: JSON.parse(JSON.stringify(INITIAL_ECONOMY_SEGMENTS)),
+    construcoesEmAndamento: [],
+    slotsOcupados: getInitialPreexistingSlots(),
+    aprovacaoMunicipal: {},
+    pibRegional: {},
     statusJogo: 'jogando'
   };
 

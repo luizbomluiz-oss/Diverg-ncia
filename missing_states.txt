@@ -1,0 +1,548 @@
+  SC: [
+    {
+      id: 'sc_grande_florian_polis',
+      nome: 'Grande Florianópolis',
+      uf: 'SC',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'SC-0-0', nome: 'Florianópolis', uf: 'SC', microrregiaoId: 'sc_grande_florian_polis', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'SC-0-1', nome: 'São José', uf: 'SC', microrregiaoId: 'sc_grande_florian_polis', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'SC-0-2', nome: 'Palhoça', uf: 'SC', microrregiaoId: 'sc_grande_florian_polis', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'sc_vale_do_itaja_',
+      nome: 'Vale do Itajaí',
+      uf: 'SC',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'SC-1-0', nome: 'Itajaí', uf: 'SC', microrregiaoId: 'sc_vale_do_itaja_', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'SC-1-1', nome: 'Blumenau', uf: 'SC', microrregiaoId: 'sc_vale_do_itaja_', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'SC-1-2', nome: 'Navegantes', uf: 'SC', microrregiaoId: 'sc_vale_do_itaja_', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'sc_norte_catarinense',
+      nome: 'Norte Catarinense',
+      uf: 'SC',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'SC-2-0', nome: 'Joinville', uf: 'SC', microrregiaoId: 'sc_norte_catarinense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'SC-2-1', nome: 'Jaraguá do Sul', uf: 'SC', microrregiaoId: 'sc_norte_catarinense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'sc_oeste_catarinense',
+      nome: 'Oeste Catarinense',
+      uf: 'SC',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'SC-3-0', nome: 'Chapecó', uf: 'SC', microrregiaoId: 'sc_oeste_catarinense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'sc_sul_catarinense',
+      nome: 'Sul Catarinense',
+      uf: 'SC',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'SC-4-0', nome: 'Criciúma', uf: 'SC', microrregiaoId: 'sc_sul_catarinense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'sc_serrana',
+      nome: 'Serrana',
+      uf: 'SC',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'SC-5-0', nome: 'Lages', uf: 'SC', microrregiaoId: 'sc_serrana', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  ES: [
+    {
+      id: 'es_metropolitana_de_vit_ria',
+      nome: 'Metropolitana de Vitória',
+      uf: 'ES',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'ES-0-0', nome: 'Vitória', uf: 'ES', microrregiaoId: 'es_metropolitana_de_vit_ria', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'ES-0-1', nome: 'Vila Velha', uf: 'ES', microrregiaoId: 'es_metropolitana_de_vit_ria', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'ES-0-2', nome: 'Serra', uf: 'ES', microrregiaoId: 'es_metropolitana_de_vit_ria', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'ES-0-3', nome: 'Cariacica', uf: 'ES', microrregiaoId: 'es_metropolitana_de_vit_ria', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'es_litoral_sul',
+      nome: 'Litoral Sul',
+      uf: 'ES',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'ES-1-0', nome: 'Cachoeiro de Itapemirim', uf: 'ES', microrregiaoId: 'es_litoral_sul', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'ES-1-1', nome: 'Marataízes', uf: 'ES', microrregiaoId: 'es_litoral_sul', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'es_central_esp_rito_santense',
+      nome: 'Central Espírito-Santense',
+      uf: 'ES',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'ES-2-0', nome: 'Linhares', uf: 'ES', microrregiaoId: 'es_central_esp_rito_santense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'ES-2-1', nome: 'Colatina', uf: 'ES', microrregiaoId: 'es_central_esp_rito_santense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'es_noroeste_esp_rito_santense',
+      nome: 'Noroeste Espírito-Santense',
+      uf: 'ES',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'ES-3-0', nome: 'Barra de São Francisco', uf: 'ES', microrregiaoId: 'es_noroeste_esp_rito_santense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'ES-3-1', nome: 'Nova Venécia', uf: 'ES', microrregiaoId: 'es_noroeste_esp_rito_santense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  MA: [
+    {
+      id: 'ma_norte_maranhense',
+      nome: 'Norte Maranhense',
+      uf: 'MA',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'MA-0-0', nome: 'São Luís', uf: 'MA', microrregiaoId: 'ma_norte_maranhense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'MA-0-1', nome: 'São José de Ribamar', uf: 'MA', microrregiaoId: 'ma_norte_maranhense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'MA-0-2', nome: 'Paço do Lumiar', uf: 'MA', microrregiaoId: 'ma_norte_maranhense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'ma_oeste_maranhense',
+      nome: 'Oeste Maranhense',
+      uf: 'MA',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'MA-1-0', nome: 'Imperatriz', uf: 'MA', microrregiaoId: 'ma_oeste_maranhense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'MA-1-1', nome: 'Açailândia', uf: 'MA', microrregiaoId: 'ma_oeste_maranhense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'ma_centro_maranhense',
+      nome: 'Centro Maranhense',
+      uf: 'MA',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'MA-2-0', nome: 'Santa Inês', uf: 'MA', microrregiaoId: 'ma_centro_maranhense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'MA-2-1', nome: 'Bacabal', uf: 'MA', microrregiaoId: 'ma_centro_maranhense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'ma_leste_maranhense',
+      nome: 'Leste Maranhense',
+      uf: 'MA',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'MA-3-0', nome: 'Caxias', uf: 'MA', microrregiaoId: 'ma_leste_maranhense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'MA-3-1', nome: 'Timon', uf: 'MA', microrregiaoId: 'ma_leste_maranhense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'ma_sul_maranhense',
+      nome: 'Sul Maranhense',
+      uf: 'MA',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'MA-4-0', nome: 'Balsas', uf: 'MA', microrregiaoId: 'ma_sul_maranhense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  PB: [
+    {
+      id: 'pb_mata_paraibana',
+      nome: 'Mata Paraibana',
+      uf: 'PB',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'PB-0-0', nome: 'João Pessoa', uf: 'PB', microrregiaoId: 'pb_mata_paraibana', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'PB-0-1', nome: 'Santa Rita', uf: 'PB', microrregiaoId: 'pb_mata_paraibana', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'PB-0-2', nome: 'Cabedelo', uf: 'PB', microrregiaoId: 'pb_mata_paraibana', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'pb_agreste_paraibano',
+      nome: 'Agreste Paraibano',
+      uf: 'PB',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'PB-1-0', nome: 'Campina Grande', uf: 'PB', microrregiaoId: 'pb_agreste_paraibano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'PB-1-1', nome: 'Guarabira', uf: 'PB', microrregiaoId: 'pb_agreste_paraibano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'pb_borborema',
+      nome: 'Borborema',
+      uf: 'PB',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'PB-2-0', nome: 'Monteiro', uf: 'PB', microrregiaoId: 'pb_borborema', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'pb_sert_o_paraibano',
+      nome: 'Sertão Paraibano',
+      uf: 'PB',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'PB-3-0', nome: 'Patos', uf: 'PB', microrregiaoId: 'pb_sert_o_paraibano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'PB-3-1', nome: 'Sousa', uf: 'PB', microrregiaoId: 'pb_sert_o_paraibano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'PB-3-2', nome: 'Cajazeiras', uf: 'PB', microrregiaoId: 'pb_sert_o_paraibano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  RN: [
+    {
+      id: 'rn_leste_potiguar',
+      nome: 'Leste Potiguar',
+      uf: 'RN',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'RN-0-0', nome: 'Natal', uf: 'RN', microrregiaoId: 'rn_leste_potiguar', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'RN-0-1', nome: 'Parnamirim', uf: 'RN', microrregiaoId: 'rn_leste_potiguar', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'RN-0-2', nome: 'São Gonçalo do Amarante', uf: 'RN', microrregiaoId: 'rn_leste_potiguar', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'rn_oeste_potiguar',
+      nome: 'Oeste Potiguar',
+      uf: 'RN',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'RN-1-0', nome: 'Mossoró', uf: 'RN', microrregiaoId: 'rn_oeste_potiguar', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'RN-1-1', nome: 'Assu', uf: 'RN', microrregiaoId: 'rn_oeste_potiguar', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'rn_central_potiguar',
+      nome: 'Central Potiguar',
+      uf: 'RN',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'RN-2-0', nome: 'Caicó', uf: 'RN', microrregiaoId: 'rn_central_potiguar', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'RN-2-1', nome: 'Currais Novos', uf: 'RN', microrregiaoId: 'rn_central_potiguar', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'rn_agreste_potiguar',
+      nome: 'Agreste Potiguar',
+      uf: 'RN',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'RN-3-0', nome: 'Macaíba', uf: 'RN', microrregiaoId: 'rn_agreste_potiguar', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'RN-3-1', nome: 'Ceará-Mirim', uf: 'RN', microrregiaoId: 'rn_agreste_potiguar', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  AL: [
+    {
+      id: 'al_leste_alagoano',
+      nome: 'Leste Alagoano',
+      uf: 'AL',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'AL-0-0', nome: 'Maceió', uf: 'AL', microrregiaoId: 'al_leste_alagoano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'AL-0-1', nome: 'Rio Largo', uf: 'AL', microrregiaoId: 'al_leste_alagoano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'AL-0-2', nome: 'Marechal Deodoro', uf: 'AL', microrregiaoId: 'al_leste_alagoano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'al_agreste_alagoano',
+      nome: 'Agreste Alagoano',
+      uf: 'AL',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'AL-1-0', nome: 'Arapiraca', uf: 'AL', microrregiaoId: 'al_agreste_alagoano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'AL-1-1', nome: 'Palmeira dos Índios', uf: 'AL', microrregiaoId: 'al_agreste_alagoano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'al_sert_o_alagoano',
+      nome: 'Sertão Alagoano',
+      uf: 'AL',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'AL-2-0', nome: 'Delmiro Gouveia', uf: 'AL', microrregiaoId: 'al_sert_o_alagoano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'AL-2-1', nome: 'Santana do Ipanema', uf: 'AL', microrregiaoId: 'al_sert_o_alagoano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  SE: [
+    {
+      id: 'se_leste_sergipano',
+      nome: 'Leste Sergipano',
+      uf: 'SE',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'SE-0-0', nome: 'Aracaju', uf: 'SE', microrregiaoId: 'se_leste_sergipano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'SE-0-1', nome: 'Nossa Senhora do Socorro', uf: 'SE', microrregiaoId: 'se_leste_sergipano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'SE-0-2', nome: 'São Cristóvão', uf: 'SE', microrregiaoId: 'se_leste_sergipano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'se_agreste_sergipano',
+      nome: 'Agreste Sergipano',
+      uf: 'SE',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'SE-1-0', nome: 'Itabaiana', uf: 'SE', microrregiaoId: 'se_agreste_sergipano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'SE-1-1', nome: 'Lagarto', uf: 'SE', microrregiaoId: 'se_agreste_sergipano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'se_sert_o_sergipano',
+      nome: 'Sertão Sergipano',
+      uf: 'SE',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'SE-2-0', nome: 'Nossa Senhora da Glória', uf: 'SE', microrregiaoId: 'se_sert_o_sergipano', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  PI: [
+    {
+      id: 'pi_centro_norte_piauiense',
+      nome: 'Centro-Norte Piauiense',
+      uf: 'PI',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'PI-0-0', nome: 'Teresina', uf: 'PI', microrregiaoId: 'pi_centro_norte_piauiense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'PI-0-1', nome: 'Campo Maior', uf: 'PI', microrregiaoId: 'pi_centro_norte_piauiense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'pi_sudoeste_piauiense',
+      nome: 'Sudoeste Piauiense',
+      uf: 'PI',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'PI-1-0', nome: 'Floriano', uf: 'PI', microrregiaoId: 'pi_sudoeste_piauiense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'PI-1-1', nome: 'São Raimundo Nonato', uf: 'PI', microrregiaoId: 'pi_sudoeste_piauiense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'pi_sudeste_piauiense',
+      nome: 'Sudeste Piauiense',
+      uf: 'PI',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'PI-2-0', nome: 'Picos', uf: 'PI', microrregiaoId: 'pi_sudeste_piauiense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'pi_norte_piauiense',
+      nome: 'Norte Piauiense',
+      uf: 'PI',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'PI-3-0', nome: 'Parnaíba', uf: 'PI', microrregiaoId: 'pi_norte_piauiense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'PI-3-1', nome: 'Piripiri', uf: 'PI', microrregiaoId: 'pi_norte_piauiense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  TO: [
+    {
+      id: 'to_oriental_do_tocantins',
+      nome: 'Oriental do Tocantins',
+      uf: 'TO',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'TO-0-0', nome: 'Palmas', uf: 'TO', microrregiaoId: 'to_oriental_do_tocantins', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'TO-0-1', nome: 'Porto Nacional', uf: 'TO', microrregiaoId: 'to_oriental_do_tocantins', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'to_ocidental_do_tocantins',
+      nome: 'Ocidental do Tocantins',
+      uf: 'TO',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'TO-1-0', nome: 'Araguaína', uf: 'TO', microrregiaoId: 'to_ocidental_do_tocantins', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'TO-1-1', nome: 'Gurupi', uf: 'TO', microrregiaoId: 'to_ocidental_do_tocantins', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'TO-1-2', nome: 'Paraíso do Tocantins', uf: 'TO', microrregiaoId: 'to_ocidental_do_tocantins', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  RO: [
+    {
+      id: 'ro_leste_rondoniense',
+      nome: 'Leste Rondoniense',
+      uf: 'RO',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'RO-0-0', nome: 'Ji-Paraná', uf: 'RO', microrregiaoId: 'ro_leste_rondoniense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'RO-0-1', nome: 'Vilhena', uf: 'RO', microrregiaoId: 'ro_leste_rondoniense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'RO-0-2', nome: 'Ariquemes', uf: 'RO', microrregiaoId: 'ro_leste_rondoniense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'RO-0-3', nome: 'Cacoal', uf: 'RO', microrregiaoId: 'ro_leste_rondoniense', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'ro_madeira_guapor_',
+      nome: 'Madeira-Guaporé',
+      uf: 'RO',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'RO-1-0', nome: 'Porto Velho', uf: 'RO', microrregiaoId: 'ro_madeira_guapor_', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'RO-1-1', nome: 'Guajará-Mirim', uf: 'RO', microrregiaoId: 'ro_madeira_guapor_', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  AC: [
+    {
+      id: 'ac_vale_do_acre',
+      nome: 'Vale do Acre',
+      uf: 'AC',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'AC-0-0', nome: 'Rio Branco', uf: 'AC', microrregiaoId: 'ac_vale_do_acre', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'AC-0-1', nome: 'Sena Madureira', uf: 'AC', microrregiaoId: 'ac_vale_do_acre', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'ac_vale_do_juru_',
+      nome: 'Vale do Juruá',
+      uf: 'AC',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'AC-1-0', nome: 'Cruzeiro do Sul', uf: 'AC', microrregiaoId: 'ac_vale_do_juru_', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'AC-1-1', nome: 'Tarauacá', uf: 'AC', microrregiaoId: 'ac_vale_do_juru_', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  AP: [
+    {
+      id: 'ap_sul_do_amap_',
+      nome: 'Sul do Amapá',
+      uf: 'AP',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'AP-0-0', nome: 'Macapá', uf: 'AP', microrregiaoId: 'ap_sul_do_amap_', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'AP-0-1', nome: 'Santana', uf: 'AP', microrregiaoId: 'ap_sul_do_amap_', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'ap_norte_do_amap_',
+      nome: 'Norte do Amapá',
+      uf: 'AP',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'AP-1-0', nome: 'Oiapoque', uf: 'AP', microrregiaoId: 'ap_norte_do_amap_', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'AP-1-1', nome: 'Laranjal do Jari', uf: 'AP', microrregiaoId: 'ap_norte_do_amap_', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],
+  RR: [
+    {
+      id: 'rr_norte_de_roraima',
+      nome: 'Norte de Roraima',
+      uf: 'RR',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'RR-0-0', nome: 'Boa Vista', uf: 'RR', microrregiaoId: 'rr_norte_de_roraima', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'RR-0-1', nome: 'Pacaraima', uf: 'RR', microrregiaoId: 'rr_norte_de_roraima', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    },
+    {
+      id: 'rr_sul_de_roraima',
+      nome: 'Sul de Roraima',
+      uf: 'RR',
+      perfilEconomico: 'Polo diversificado.',
+      recursosLocais: ['Comércio', 'Serviços', 'Agropecuária'],
+      qualidadeLogistica: 'Média',
+      municipios: [
+        { id: 'RR-1-0', nome: 'Rorainópolis', uf: 'RR', microrregiaoId: 'rr_sul_de_roraima', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' },
+        { id: 'RR-1-1', nome: 'Caracaraí', uf: 'RR', microrregiaoId: 'rr_sul_de_roraima', populacao: '100 mil', pibBi: 1.0, prefeitoNome: 'Prefeito(a)', prefeitoPartido: 'MDB' }
+      ]
+    }
+  ],

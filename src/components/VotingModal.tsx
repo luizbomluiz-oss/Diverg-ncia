@@ -143,13 +143,16 @@ export const VotingModal: React.FC<VotingModalProps> = ({
       <div className="bg-slate-900 rounded-2xl border border-indigo-500/50 p-5 sm:p-7 max-w-2xl w-full shadow-2xl space-y-5 my-auto max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-full bg-indigo-950/90 border border-indigo-500/50 text-indigo-300 flex items-center justify-center mx-auto text-xl shadow">
+          <div className="inline-block">
+            <span className="stamp-deliberativa">🏛️ SESSÃO DELIBERATIVA NOMINAL</span>
+          </div>
+          <div className="w-12 h-12 rounded-md bg-[#060911] border border-[#d4af37]/50 text-[#d4af37] flex items-center justify-center mx-auto text-xl shadow">
             <Gavel size={24} />
           </div>
           <span className="text-xs uppercase tracking-widest font-mono text-indigo-400 font-bold block">
             Plenário Ulysses Guimarães &bull; Painel Eletrônico Nominal
           </span>
-          <h2 className="text-base sm:text-lg font-bold font-cinzel text-slate-100">
+          <h2 className="text-base sm:text-lg font-bold font-serif tracking-wider uppercase text-slate-100">
             {law.titulo}
           </h2>
           <p className="text-xs text-slate-400 max-w-lg mx-auto">
@@ -353,7 +356,7 @@ export const VotingModal: React.FC<VotingModalProps> = ({
                       onOpenBargain(firstCentraoOrOposicao.id, law.id);
                     }
                   }}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 hover:text-amber-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer border border-amber-500/30"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-sm bg-[#060911]/80 hover:bg-slate-800 text-[#d4af37] border border-[#d4af37]/40 uppercase tracking-wider text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
                 >
                   <Handshake size={15} />
                   <span>Negociar com Bancadas (Barganha)</span>
@@ -363,13 +366,13 @@ export const VotingModal: React.FC<VotingModalProps> = ({
               <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                 <button
                   onClick={onClose}
-                  className="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2.5 rounded-sm bg-[#060911]/80 hover:bg-slate-800 text-slate-300 border border-slate-700/60 uppercase tracking-wider text-xs font-semibold cursor-pointer transition-all"
                 >
                   Fechar
                 </button>
                 <button
                   onClick={startVoting}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm shadow-lg cursor-pointer transition-all"
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-sm bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 font-bold uppercase tracking-wider text-xs shadow-lg border border-amber-400/40 cursor-pointer transition-all active:scale-95"
                 >
                   <Gavel size={16} />
                   <span>Iniciar Votação Nominal</span>

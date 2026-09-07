@@ -27,7 +27,7 @@ export const BASE_COMMODITY_BASKET: CommodityBasketItem[] = [
     categoria: 'Alimentação & Agro',
     nome: 'Alimentos Básicos, Proteínas, Carnes, Grãos & Laticínios',
     icone: '🌾',
-    segmentoRefId: 'p02',
+    segmentoRefId: 'acougue',
     custoBasePorClasse: {
       classe_e: 480,
       classe_d: 740,
@@ -41,7 +41,7 @@ export const BASE_COMMODITY_BASKET: CommodityBasketItem[] = [
     categoria: 'Energia & Combustível',
     nome: 'Conta de Luz, Gás de Cozinha & Combustíveis',
     icone: '⚡',
-    segmentoRefId: 's06',
+    segmentoRefId: 'usinas_de_energia',
     custoBasePorClasse: {
       classe_e: 180,
       classe_d: 290,
@@ -53,9 +53,9 @@ export const BASE_COMMODITY_BASKET: CommodityBasketItem[] = [
   {
     id: 'transporte',
     categoria: 'Transporte Urbano & Mobilidade',
-    nome: 'Transporte Coletivo, Metrô, Ônibus & Manutenção',
+    nome: 'Transporte Coletivo, Rodovias, Ônibus & Manutenção',
     icone: '🚌',
-    segmentoRefId: 't04',
+    segmentoRefId: 'estradas',
     custoBasePorClasse: {
       classe_e: 140,
       classe_d: 260,
@@ -67,9 +67,9 @@ export const BASE_COMMODITY_BASKET: CommodityBasketItem[] = [
   {
     id: 'habitacao',
     categoria: 'Habitação & Saneamento',
-    nome: 'Moradia, Aluguel, Água Tratada & Saneamento',
+    nome: 'Moradia, Centro Urbano, Água Tratada & Saneamento',
     icone: '🏠',
-    segmentoRefId: 's03',
+    segmentoRefId: 'centro_da_cidade',
     custoBasePorClasse: {
       classe_e: 150,
       classe_d: 340,
@@ -81,9 +81,9 @@ export const BASE_COMMODITY_BASKET: CommodityBasketItem[] = [
   {
     id: 'saude',
     categoria: 'Saúde & Fármacos',
-    nome: 'Medicamentos, Farmácia, Higiene & Planos de Saúde',
+    nome: 'Medicamentos, Hospitais, Higiene & Planos de Saúde',
     icone: '💊',
-    segmentoRefId: 's08',
+    segmentoRefId: 'hospitais',
     custoBasePorClasse: {
       classe_e: 70,
       classe_d: 140,
@@ -97,7 +97,7 @@ export const BASE_COMMODITY_BASKET: CommodityBasketItem[] = [
     categoria: 'Indústria Têxtil & Bens de Consumo',
     nome: 'Vestuário, Calçados, Manufaturados & Eletros',
     icone: '👕',
-    segmentoRefId: 's04',
+    segmentoRefId: 'confeccoes',
     custoBasePorClasse: {
       classe_e: 50,
       classe_d: 120,
@@ -337,18 +337,18 @@ export function ensureEconomySegments(state: GameState): EconomySegment[] {
       ],
       impactosSetoriais: [
         {
-          segmentoId: 's15',
-          segmentoNome: 'Eletrônicos & Eletrodomésticos ZFM',
-          icone: '📺',
+          segmentoId: 'fabricas_de_ti',
+          segmentoNome: 'Fábricas de TI & Eletrônicos',
+          icone: '💻',
           categoria: 'Bens Duráveis',
           variacaoDemandaPct: 3.5,
           impactoFinanceiroBi: 2.8,
           tipoEfeito: 'aumento_demanda',
-          descricao: 'Ascensão à Classe C impulsiona procura por refrigeradores, TVs e celulares.'
+          descricao: 'Ascensão à Classe C impulsiona procura por eletrônicos, computadores e celulares.'
         },
         {
-          segmentoId: 's03',
-          segmentoNome: 'Indústria Automobilística & Motos',
+          segmentoId: 'fabricas_automotivas',
+          segmentoNome: 'Fábricas Automotivas',
           icone: '🚗',
           categoria: 'Mobilidade',
           variacaoDemandaPct: 2.8,
@@ -357,24 +357,24 @@ export function ensureEconomySegments(state: GameState): EconomySegment[] {
           descricao: 'Maior procura por motocicletas de baixa cilindrada e veículos de entrada.'
         },
         {
-          segmentoId: 's06',
-          segmentoNome: 'Construção Civil & Habitação (MCMV)',
-          icone: '🏗️',
+          segmentoId: 'centro_da_cidade',
+          segmentoNome: 'Centro da Cidade & Habitação',
+          icone: '🏛️',
           categoria: 'Moradia',
           variacaoDemandaPct: 2.2,
           impactoFinanceiroBi: 4.1,
           tipoEfeito: 'aumento_demanda',
-          descricao: 'Expansão de contratos no programa Minha Casa Minha Vida.'
+          descricao: 'Expansão de habitações urbanas e infraestrutura de serviços.'
         },
         {
-          segmentoId: 't06',
-          segmentoNome: 'SUS & Rede Pública Hospitalar',
+          segmentoId: 'hospitais',
+          segmentoNome: 'Hospitais & Saúde Pública',
           icone: '🏥',
           categoria: 'Saúde Pública',
           variacaoDemandaPct: 1.5,
           impactoFinanceiroBi: 1.2,
           tipoEfeito: 'sobrecarga_publica',
-          descricao: 'População de baixa renda mantém alta demanda por atendimentos ambulatoriais e medicamentos.'
+          descricao: 'População de baixa renda mantém alta demanda por atendimentos ambulatoriais e leitos.'
         }
       ],
       historico: [
@@ -445,8 +445,9 @@ export function ensureEconomySegments(state: GameState): EconomySegment[] {
     };
   }
 
-  if (!state.economiaSegmentos || state.economiaSegmentos.length === 0) {
-    return JSON.parse(JSON.stringify(INITIAL_ECONOMY_SEGMENTS));
+  if (!state.economiaSegmentos || !Array.isArray(state.economiaSegmentos) || state.economiaSegmentos.length !== 37 || (state.economiaSegmentos[0] && state.economiaSegmentos[0].id.startsWith('p0'))) {
+    state.economiaSegmentos = JSON.parse(JSON.stringify(INITIAL_ECONOMY_SEGMENTS));
+    return state.economiaSegmentos;
   }
   state.economiaSegmentos.forEach(seg => {
     if (seg.caixaBi === undefined) {
@@ -649,8 +650,10 @@ export function simulateMonthlyEconomySegments(nextState: GameState): GameState 
   const finalConsumerDemandMultiplier = populationRatio * purchasingPowerFactor;
 
   // -------------------------------------------------------------
-  // STEP 1: Compute Total Demand for each Segment's Output Product
-  // Linked directly to Social Classes Consumption Spending
+  // STEP 1: Compute Total Demand for each Segment from 3 Fronts
+  // Front 1: Consumo Populacional (Classes Sociais A-E)
+  // Front 2: Consumo Industrial (Demandas de Insumos de Fábricas Ativas)
+  // Front 3: Consumo da Fila de Construção / PAC (Aço, cimento, máquinas, energia, combustível)
   // -------------------------------------------------------------
   const calculatedProductsForDemand = getAllCalculatedProducts(segments, {
     aliquotaImposto: nextState.aliquotaImposto || 33.0,
@@ -668,11 +671,12 @@ export function simulateMonthlyEconomySegments(nextState: GameState): GameState 
     classe_a: nextState.economia.classesSociais?.classeA?.populacaoMilhoes ?? 10.0,
   };
 
-  const segmentConsumerDemandMap: { [segId: string]: number } = {};
+  // FRONT 1: Consumo Populacional por classe
+  const consumoPopulacionalMap: { [segId: string]: number } = {};
   calculatedProductsForDemand.forEach(item => {
     const segId = item.product.segmentoId;
-    if (!segmentConsumerDemandMap[segId]) {
-      segmentConsumerDemandMap[segId] = 0;
+    if (!consumoPopulacionalMap[segId]) {
+      consumoPopulacionalMap[segId] = 0;
     }
     const famE = classPopulations.classe_e * 0.30;
     const famD = classPopulations.classe_d * 0.30;
@@ -688,22 +692,49 @@ export function simulateMonthlyEconomySegments(nextState: GameState): GameState 
       (item.gastosMensaisPorClasse.classe_a * famA * 12)
     ) / 1_000_000_000;
 
-    segmentConsumerDemandMap[segId] += annualDemandBi;
+    consumoPopulacionalMap[segId] += annualDemandBi;
   });
 
+  // FRONT 2: Consumo Industrial (Insumos entre indústrias)
+  const consumoIndustrialMap: { [segId: string]: number } = {};
+  segments.forEach(seg => {
+    if (seg.insumoRequeridoId) {
+      if (!consumoIndustrialMap[seg.insumoRequeridoId]) {
+        consumoIndustrialMap[seg.insumoRequeridoId] = 0;
+      }
+      const ratioProducao = seg.capacidadeMaxBi > 0 ? (seg.producaoAnualBi / seg.capacidadeMaxBi) : 1.0;
+      const demandaEfetivaInsumo = (seg.demandaInsumoBi || 15) * Math.max(0.5, Math.min(1.5, ratioProducao));
+      consumoIndustrialMap[seg.insumoRequeridoId] += demandaEfetivaInsumo;
+    }
+  });
+
+  // FRONT 3: Consumo da Fila de Construção / Obras do PAC
+  const consumoObrasMap: { [segId: string]: number } = {};
+  const activeConstructionsCount = (nextState.construcoesEmAndamento || []).length;
+
+  if (activeConstructionsCount > 0) {
+    consumoObrasMap['centros_metalurgicos'] = activeConstructionsCount * 0.20; // Aço e liga
+    consumoObrasMap['campos_madeireiros'] = activeConstructionsCount * 0.12; // Madeira
+    consumoObrasMap['carpintarias'] = activeConstructionsCount * 0.10; // Materiais de obra
+    consumoObrasMap['fabrica_de_motores'] = activeConstructionsCount * 0.15; // Maquinário pesado
+    consumoObrasMap['fabricas_de_ferramentas'] = activeConstructionsCount * 0.12; // Ferramentas
+    consumoObrasMap['usinas_de_energia'] = activeConstructionsCount * 0.10; // Canteiros energizados
+    consumoObrasMap['refinamento_de_petroleo'] = activeConstructionsCount * 0.10; // Combustível / Asfalto
+    consumoObrasMap['estradas'] = activeConstructionsCount * 0.08; // Fretes e logística
+  }
+
+  // Consolidação da Demanda Total por Segmento
   const totalDemandMap: { [segmentId: string]: number } = {};
 
   segments.forEach(seg => {
-    const consumerDemand = segmentConsumerDemandMap[seg.id] ?? (seg.producaoAnualBi * 0.75);
-    const elasticity = seg.natureza === 'publico' ? 1.0 : 0.90;
-    totalDemandMap[seg.id] = Number((consumerDemand * elasticity).toFixed(1));
-  });
+    const popDemand = (consumoPopulacionalMap[seg.id] ?? (seg.producaoAnualBi * 0.65)) * finalConsumerDemandMultiplier;
+    const indDemand = consumoIndustrialMap[seg.id] || 0;
+    const obraDemand = consumoObrasMap[seg.id] || 0;
 
-  // Add input demand requested by dependent downstream segments
-  segments.forEach(seg => {
-    if (seg.insumoRequeridoId && totalDemandMap[seg.insumoRequeridoId] !== undefined) {
-      totalDemandMap[seg.insumoRequeridoId] += seg.demandaInsumoBi;
-    }
+    const elasticity = seg.natureza === 'publico' ? 1.0 : 0.95;
+    const totalDemand = (popDemand * elasticity) + indDemand + obraDemand;
+
+    totalDemandMap[seg.id] = Number(totalDemand.toFixed(1));
   });
 
   // -------------------------------------------------------------
@@ -921,18 +952,33 @@ export function simulateMonthlyEconomySegments(nextState: GameState): GameState 
       seg.caixaBi = Number((seg.caixaBi + 2.0).toFixed(2)); // slight relief
     }
 
-    const targetClass = seg.classeConsumidoraPrincipal || 'todas';
-    if (targetClass === 'classe_de' || targetClass === 'todas') {
-      sumAtendimentoDe += seg.nivelAtendimentoPopulacao;
-      countDe++;
-    }
-    if (targetClass === 'classe_c' || targetClass === 'todas') {
-      sumAtendimentoC += seg.nivelAtendimentoPopulacao;
-      countC++;
-    }
-    if (targetClass === 'classe_ab' || targetClass === 'todas') {
-      sumAtendimentoAB += seg.nivelAtendimentoPopulacao;
-      countAB++;
+    // Weight segment satisfaction according to perfilConsumo if available
+    if (seg.perfilConsumo) {
+      const p = seg.perfilConsumo;
+      const weightDE = p.classeE + p.classeD;
+      const weightC = p.classeC;
+      const weightAB = p.classeB + p.classeA;
+
+      sumAtendimentoDe += seg.nivelAtendimentoPopulacao * weightDE;
+      countDe += weightDE;
+      sumAtendimentoC += seg.nivelAtendimentoPopulacao * weightC;
+      countC += weightC;
+      sumAtendimentoAB += seg.nivelAtendimentoPopulacao * weightAB;
+      countAB += weightAB;
+    } else {
+      const targetClass = seg.classeConsumidoraPrincipal || 'todas';
+      if (targetClass === 'classe_de' || targetClass === 'todas') {
+        sumAtendimentoDe += seg.nivelAtendimentoPopulacao * 0.2;
+        countDe += 0.2;
+      }
+      if (targetClass === 'classe_c' || targetClass === 'todas') {
+        sumAtendimentoC += seg.nivelAtendimentoPopulacao * 0.2;
+        countC += 0.2;
+      }
+      if (targetClass === 'classe_ab' || targetClass === 'todas') {
+        sumAtendimentoAB += seg.nivelAtendimentoPopulacao * 0.2;
+        countAB += 0.2;
+      }
     }
   });
 
@@ -954,7 +1000,7 @@ export function simulateMonthlyEconomySegments(nextState: GameState): GameState 
     const unemp = nextState.economia.unemployment || 7.5;
     const pibGrowth = nextState.economia.pibGrowth || 2.0;
 
-    // 1. Calculate dynamic cost of manufactured products & commodity basket per class based on 60 industrial segments
+    // 1. Calculate dynamic cost of manufactured products & commodity basket per class based on industrial consumer goods
     const classIds: Array<'classe_e' | 'classe_d' | 'classe_c' | 'classe_b' | 'classe_a'> = [
       'classe_e', 'classe_d', 'classe_c', 'classe_b', 'classe_a'
     ];
@@ -984,12 +1030,12 @@ export function simulateMonthlyEconomySegments(nextState: GameState): GameState 
     const avgBasketPriceIndex = calculatedProducts.length > 0 ? totalBasketPriceIndexes / calculatedProducts.length : 100;
     const pressaoPrecosIndustriaPct = Number((avgBasketPriceIndex - 100).toFixed(1));
 
-    // Assign top consumed product IDs per class
-    cs.classeE.produtosMaisConsumidosIds = ['prod_arroz_feijao', 'prod_gas_cozinha', 'prod_transporte_coletivo', 'prod_energia_eletrica', 'prod_medicamentos_farmacia'];
-    cs.classeD.produtosMaisConsumidosIds = ['prod_arroz_feijao', 'prod_carne_bovina', 'prod_gas_cozinha', 'prod_transporte_coletivo', 'prod_energia_eletrica', 'prod_vestuario_textil'];
-    cs.classeC.produtosMaisConsumidosIds = ['prod_carne_bovina', 'prod_combustivel_auto', 'prod_energia_eletrica', 'prod_eletrodomesticos', 'prod_smartphones_ti', 'prod_cimento_materiais'];
-    cs.classeB.produtosMaisConsumidosIds = ['prod_combustivel_auto', 'prod_carne_bovina', 'prod_veiculo_automotivo', 'prod_eletrodomesticos', 'prod_smartphones_ti', 'prod_medicamentos_farmacia'];
-    cs.classeA.produtosMaisConsumidosIds = ['prod_veiculo_automotivo', 'prod_combustivel_auto', 'prod_energia_eletrica', 'prod_smartphones_ti', 'prod_vestuario_textil', 'prod_carne_bovina'];
+    // Assign top consumed product IDs per class matching the 15 final consumer products
+    cs.classeE.produtosMaisConsumidosIds = ['prod_alimentos_processados', 'prod_educacao', 'prod_saude', 'prod_roupas', 'prod_transporte'];
+    cs.classeD.produtosMaisConsumidosIds = ['prod_alimentos_processados', 'prod_roupas', 'prod_transporte', 'prod_alcool', 'prod_saude'];
+    cs.classeC.produtosMaisConsumidosIds = ['prod_veiculos', 'prod_eletronicos', 'prod_mobilia', 'prod_lazer', 'prod_transacoes'];
+    cs.classeB.produtosMaisConsumidosIds = ['prod_veiculos', 'prod_eletronicos', 'prod_roupas_luxo', 'prod_lazer', 'prod_transacoes'];
+    cs.classeA.produtosMaisConsumidosIds = ['prod_roupas_luxo', 'prod_veiculos', 'prod_eletronicos', 'prod_transacoes', 'prod_lazer'];
 
     // 2. Update dynamic unemployment rates per class
     cs.classeE.taxaDesempregoPct = Number(Math.max(4.5, Math.min(28.0, unemp * 1.85)).toFixed(1));
@@ -1252,52 +1298,52 @@ export function simulateMonthlyEconomySegments(nextState: GameState): GameState 
 
     // If Class C is expanding:
     if (netClasseCDelta > 0.05) {
-      // 1. Linha Branca & Eletrônicos (s15)
-      const segS15 = segments.find(s => s.id === 's15');
-      if (segS15) {
+      // 1. Linha Branca & Eletrônicos (fabricas_de_ti)
+      const segTI = segments.find(s => s.id === 'fabricas_de_ti');
+      if (segTI) {
         const boost = Math.min(8.0, Number((netClasseCDelta * 6.5).toFixed(1)));
-        segS15.demandaNacionalBi = Number((segS15.demandaNacionalBi * (1 + boost / 100)).toFixed(1));
+        segTI.demandaNacionalBi = Number((segTI.demandaNacionalBi * (1 + boost / 100)).toFixed(1));
         impactosSetoriais.push({
-          segmentoId: 's15',
-          segmentoNome: 'Eletrônicos & Eletrodomésticos ZFM',
-          icone: '📺',
+          segmentoId: 'fabricas_de_ti',
+          segmentoNome: 'Fábricas de TI & Eletrônicos',
+          icone: '💻',
           categoria: 'Bens Duráveis',
           variacaoDemandaPct: boost,
-          impactoFinanceiroBi: Number((segS15.demandaNacionalBi * (boost / 100)).toFixed(1)),
+          impactoFinanceiroBi: Number((segTI.demandaNacionalBi * (boost / 100)).toFixed(1)),
           tipoEfeito: 'aumento_demanda',
-          descricao: `+${netClasseCDelta}M na Classe C impulsiona as vendas de geladeiras, smart TVs e smartphones em carnês.`
+          descricao: `+${netClasseCDelta}M na Classe C impulsiona as vendas de computadores, TVs e smartphones em carnês.`
         });
       }
 
-      // 2. Automóveis & Motos (s03)
-      const segS03 = segments.find(s => s.id === 's03');
-      if (segS03) {
+      // 2. Automóveis & Motos (fabricas_automotivas)
+      const segAuto = segments.find(s => s.id === 'fabricas_automotivas');
+      if (segAuto) {
         const boost = Math.min(6.0, Number((netClasseCDelta * 4.8).toFixed(1)));
-        segS03.demandaNacionalBi = Number((segS03.demandaNacionalBi * (1 + boost / 100)).toFixed(1));
+        segAuto.demandaNacionalBi = Number((segAuto.demandaNacionalBi * (1 + boost / 100)).toFixed(1));
         impactosSetoriais.push({
-          segmentoId: 's03',
-          segmentoNome: 'Indústria Automobilística & Motos',
+          segmentoId: 'fabricas_automotivas',
+          segmentoNome: 'Fábricas Automotivas',
           icone: '🚗',
           categoria: 'Mobilidade',
           variacaoDemandaPct: boost,
-          impactoFinanceiroBi: Number((segS03.demandaNacionalBi * (boost / 100)).toFixed(1)),
+          impactoFinanceiroBi: Number((segAuto.demandaNacionalBi * (boost / 100)).toFixed(1)),
           tipoEfeito: 'aumento_demanda',
-          descricao: `Aquecimento da procura por motos 125/150cc e carros populares 1.0 financiados.`
+          descricao: `Aquecimento da procura por motos de baixa cilindrada e veículos de entrada financiados.`
         });
       }
 
-      // 3. Habitação & MCMV (s06)
-      const segS06 = segments.find(s => s.id === 's06');
-      if (segS06) {
+      // 3. Habitação & Cidade (centro_da_cidade)
+      const segCidade = segments.find(s => s.id === 'centro_da_cidade');
+      if (segCidade) {
         const boost = Math.min(5.5, Number((netClasseCDelta * 4.0).toFixed(1)));
-        segS06.demandaNacionalBi = Number((segS06.demandaNacionalBi * (1 + boost / 100)).toFixed(1));
+        segCidade.demandaNacionalBi = Number((segCidade.demandaNacionalBi * (1 + boost / 100)).toFixed(1));
         impactosSetoriais.push({
-          segmentoId: 's06',
-          segmentoNome: 'Construção Civil & Habitação (MCMV)',
-          icone: '🏗️',
+          segmentoId: 'centro_da_cidade',
+          segmentoNome: 'Centro da Cidade & Habitação',
+          icone: '🏛️',
           categoria: 'Moradia',
           variacaoDemandaPct: boost,
-          impactoFinanceiroBi: Number((segS06.demandaNacionalBi * (boost / 100)).toFixed(1)),
+          impactoFinanceiroBi: Number((segCidade.demandaNacionalBi * (boost / 100)).toFixed(1)),
           tipoEfeito: 'aumento_demanda',
           descricao: `Novas famílias da Classe C contratando financiamentos habitacionais da casa própria.`
         });
@@ -1306,55 +1352,54 @@ export function simulateMonthlyEconomySegments(nextState: GameState): GameState 
 
     // If Class D/E is expanding or suffering stress (e.g. from demotions or poverty pressure):
     if (netClasseDEDelta > 0.05 || rebaixamentosClasseC > 0.05) {
-      // 1. Sobrecarga no SUS (t06)
-      const segT06 = segments.find(s => s.id === 't06');
-      if (segT06) {
+      // 1. Sobrecarga no SUS & Hospitais (hospitais)
+      const segHosp = segments.find(s => s.id === 'hospitais');
+      if (segHosp) {
         const overload = Math.min(10.0, Number(((rebaixamentosClasseC * 8.0) + (netClasseDEDelta * 3.5)).toFixed(1)));
-        // Escalates maintenance demand / public cost
-        segT06.custoManutencaoUniaoBi = Number(((segT06.custoManutencaoUniaoBi || 45) * (1 + overload / 100)).toFixed(1));
+        segHosp.custoManutencaoUniaoBi = Number(((segHosp.custoManutencaoUniaoBi || 45) * (1 + overload / 100)).toFixed(1));
         impactosSetoriais.push({
-          segmentoId: 't06',
-          segmentoNome: 'SUS & Rede Pública Hospitalar',
+          segmentoId: 'hospitais',
+          segmentoNome: 'Hospitais & Saúde Pública',
           icone: '🏥',
           categoria: 'Saúde Pública',
           variacaoDemandaPct: overload,
-          impactoFinanceiroBi: Number(((segT06.custoManutencaoUniaoBi || 45) * (overload / 100)).toFixed(1)),
+          impactoFinanceiroBi: Number(((segHosp.custoManutencaoUniaoBi || 45) * (overload / 100)).toFixed(1)),
           tipoEfeito: 'sobrecarga_publica',
           descricao: `Famílias que perderam planos de saúde privados migram para o SUS, elevando o custo de leitos e consultas.`
         });
       }
 
-      // 2. Sobrecarga no Transporte Público Urbano (t04)
-      const segT04 = segments.find(s => s.id === 't04');
-      if (segT04) {
+      // 2. Sobrecarga nas Estradas & Transporte (estradas)
+      const segEstradas = segments.find(s => s.id === 'estradas');
+      if (segEstradas) {
         const transitDemand = Math.min(7.5, Number((netClasseDEDelta * 5.0).toFixed(1)));
-        segT04.demandaNacionalBi = Number((segT04.demandaNacionalBi * (1 + transitDemand / 100)).toFixed(1));
+        segEstradas.demandaNacionalBi = Number((segEstradas.demandaNacionalBi * (1 + transitDemand / 100)).toFixed(1));
         impactosSetoriais.push({
-          segmentoId: 't04',
-          segmentoNome: 'Transporte Público Coletivo (Ônibus & Metrô)',
+          segmentoId: 'estradas',
+          segmentoNome: 'Estradas & Transporte Coletivo',
           icone: '🚌',
           categoria: 'Mobilidade Urbana',
           variacaoDemandaPct: transitDemand,
-          impactoFinanceiroBi: Number((segT04.demandaNacionalBi * (transitDemand / 100)).toFixed(1)),
+          impactoFinanceiroBi: Number((segEstradas.demandaNacionalBi * (transitDemand / 100)).toFixed(1)),
           tipoEfeito: 'sobrecarga_publica',
-          descricao: `Maior lotação e pressão sobre as frotas de ônibus municipais e linhas de metrô nas periferias.`
+          descricao: `Maior lotação e pressão sobre as frotas de ônibus e malha de transporte.`
         });
       }
 
-      // 3. Procura por Proteína Básica (Frango & Ovos p09)
-      const segP09 = segments.find(s => s.id === 'p09');
-      if (segP09) {
+      // 3. Procura por Proteína Básica (acougue)
+      const segAcougue = segments.find(s => s.id === 'acougue');
+      if (segAcougue) {
         const eggPoultryDemand = Math.min(6.0, Number((netClasseDEDelta * 4.2).toFixed(1)));
-        segP09.demandaNacionalBi = Number((segP09.demandaNacionalBi * (1 + eggPoultryDemand / 100)).toFixed(1));
+        segAcougue.demandaNacionalBi = Number((segAcougue.demandaNacionalBi * (1 + eggPoultryDemand / 100)).toFixed(1));
         impactosSetoriais.push({
-          segmentoId: 'p09',
-          segmentoNome: 'Avicultura & Suinocultura (Frango & Ovos)',
-          icone: '🍗',
+          segmentoId: 'acougue',
+          segmentoNome: 'Açougue & Proteínas Animais',
+          icone: '🥩',
           categoria: 'Alimentação Básica',
           variacaoDemandaPct: eggPoultryDemand,
-          impactoFinanceiroBi: Number((segP09.demandaNacionalBi * (eggPoultryDemand / 100)).toFixed(1)),
+          impactoFinanceiroBi: Number((segAcougue.demandaNacionalBi * (eggPoultryDemand / 100)).toFixed(1)),
           tipoEfeito: 'aumento_demanda',
-          descricao: `Substituição de carne bovina por frango e ovos para conter o gasto com supermercado.`
+          descricao: `Substituição de cortes nobres por proteínas e embutidos acessíveis para conter o gasto com supermercado.`
         });
       }
     }

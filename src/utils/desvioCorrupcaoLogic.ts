@@ -91,10 +91,20 @@ export function simularDesviosMensais(state: GameState): {
     if (rollDesvio < chanceDesvio) {
       // OCORREU DESVIO NO MINISTÉRIO - proporcional ao Orçamento da Pasta (LOA)
       const minBudget = m.orcamentoMinisterioMi || 5000;
-      const desvioTotalMi = Math.floor(minBudget * 0.005) + Math.floor(Math.random() * 25) + 10;
       
-      // Se o ministro tem baixa lealdade ao Presidente, destina maior fatia ao caixa paralelo do partido (75%)
-      const pctPartido = (m.lealdade || 50) <= 40 ? 0.75 : 0.60;
+      // Combina dotação (LOA) com baixa lealdade presidencial e alta lealdade partidária do titular
+      const lealdadePres = m.lealdadePresidencial ?? m.lealdade ?? 50;
+      const lealdadePart = m.lealdadePartidaria ?? (100 - lealdadePres) ?? 50;
+      
+      const presFactor = (100 - lealdadePres) / 100; // maior se lealdade presidencial for baixa
+      const partFactor = lealdadePart / 100;         // maior se lealdade partidária for alta
+      
+      const baseDesvio = minBudget * 0.005; // 0.5% do orçamento da pasta
+      const fatorCombinado = 0.5 + (presFactor * 0.75) + (partFactor * 0.75); // fator multiplicador dinâmico
+      const desvioTotalMi = Math.floor(baseDesvio * fatorCombinado) + Math.floor(Math.random() * 20) + 5;
+      
+      // Direcionar proporcionalmente para o Caixa Paralelo da legenda de acordo com a lealdade partidária do ministro
+      const pctPartido = Math.max(0.60, Math.min(0.90, lealdadePart / 100)); // 60% a 90% vai para o partido
       const desvioPartido = Math.round(desvioTotalMi * pctPartido);
       const desvioMinistro = desvioTotalMi - desvioPartido;
 
@@ -151,7 +161,13 @@ export function simularDesviosMensais(state: GameState): {
       // Teto de inquéritos ativos simultâneos (máximo 1, ou 2 se PGR tiver autonomia extrema > 80)
       const tetoMaxInqueritos = autonomiaPGR > 80 ? 2 : 1;
 
-      if (rollDeteccao < chanceDeteccaoMPF && !jaInvestigado && inqueritosAtivosCount < tetoMaxInqueritos) {
+      // Critério PGR Autônoma: Se autonomia for alta (> 70) ou alinhamento com o governo for baixo (< 40), abre inquérito formal automaticamente!
+      const pgrAutonomoAberturaAutomatica = (autonomiaPGR > 70 || alinhamentoPGR < 40);
+      const deveAbrirInquerito = (rollDeteccao < chanceDeteccaoMPF || pgrAutonomoAberturaAutomatica) && 
+                                 !jaInvestigado && 
+                                 inqueritosAtivosCount < tetoMaxInqueritos;
+
+      if (deveAbrirInquerito) {
         // MPF ABRE INQUÉRITO COM ROLAGEM 1d20 DE MESES!
         const d20Meses = Math.floor(Math.random() * 20) + 1;
 
@@ -190,11 +206,19 @@ export function simularDesviosMensais(state: GameState): {
         next.popularidade.geral = Math.max(5, Number((next.popularidade.geral - penalidadeInicial).toFixed(1)));
         next.popularidade.rejeicao = Math.min(95, Number((next.popularidade.rejeicao + penalidadeInicial).toFixed(1)));
 
-        noticias.push({
-          manchete: `🚨 OPERAÇÃO DO MPF: Ministério Público Federal abre inquérito para investigar esquema de desvios no ${m.pasta} (${party.sigla}). ${isMesmoPartidoPres ? '🔴 MINISTRO DO PARTIDO DO PRESIDENTE: Desgaste dobra (-6% Popularidade)!' : 'Desgaste no Planalto (-3% Popularidade)!'} D20 rolado: prazo de ${d20Meses} meses de apuração!`,
-          jornal: 'Folha de Brasília',
-          tipo: 'ruim'
-        });
+        if (pgrAutonomoAberturaAutomatica && !(rollDeteccao < chanceDeteccaoMPF)) {
+          noticias.push({
+            manchete: `🚨 INQUÉRITO AUTOMÁTICO DA PGR: Em razão da alta autonomia / baixo alinhamento (Autonomia: ${autonomiaPGR}% / Alinhamento: ${alinhamentoPGR}%), o PGR ${next.pgr?.nome || 'PGR'} determinou a abertura de Inquérito Criminal no ${m.pasta} (${party.sigla})!`,
+            jornal: 'O Globo',
+            tipo: 'ruim'
+          });
+        } else {
+          noticias.push({
+            manchete: `🚨 OPERAÇÃO DO MPF: Ministério Público Federal abre inquérito para investigar esquema de desvios no ${m.pasta} (${party.sigla}). ${isMesmoPartidoPres ? '🔴 MINISTRO DO PARTIDO DO PRESIDENTE: Desgaste dobra (-6% Popularidade)!' : 'Desgaste no Planalto (-3% Popularidade)!'} D20 rolado: prazo de ${d20Meses} meses de apuração!`,
+            jornal: 'Folha de Brasília',
+            tipo: 'ruim'
+          });
+        }
       }
     }
   });
@@ -281,8 +305,9 @@ export function processarInqueritosMensais(state: GameState): {
       const autonomiaPGR = next.pgr?.autonomia || 50;
       const alinhamentoPGR = next.pgr?.alinhamentoGoverno || 50;
 
-      // Fator de arquivamento: Sem provas colhidas OU se PGR for muito alinhado e sem autonomia suficiente
-      const deveArquivar = !temProvas || (alinhamentoPGR > 65 && autonomiaPGR < 45 && Math.random() < 0.65);
+      // PGR Autônomo - Decisão Determinística:
+      // Se não houver provas, arquiva. Se houver provas mas o PGR for muito governista/alinhado e de baixa autonomia, ele engaveta (arquiva). Caso contrário, envia a denúncia para o STF.
+      const deveArquivar = !temProvas || (alinhamentoPGR > 60 && autonomiaPGR < 50);
 
       if (deveArquivar) {
         // ARQUIVADO NA PGR: Fica guardado no arquivo da PGR
@@ -352,7 +377,7 @@ export function julgarDenunciaNoSTF(
   ministrosSTF.forEach(just => {
     let propensaoCondena = 50;
 
-    // 1. Pilar Ideológico do Ministro
+    // 1. Pilar Ideológico do Ministro (Garantismo vs Punitivismo)
     if (just.perfil === 'punibilista') propensaoCondena += 25;
     else if (just.perfil === 'garantista') propensaoCondena -= 20;
     else if (just.perfil === 'progressista') propensaoCondena += 5;
@@ -367,7 +392,6 @@ export function julgarDenunciaNoSTF(
     else propensaoCondena -= 10;
 
     // 3. Pilar Aprovação Popular do Governo
-    // Governo com alta aprovação (> 60%) ganha capital político e estabilidade; se em crise (< 35%), ministros sofrem maior rigor
     const impactoPopularidade = (popularidade - 50) * 0.3; // [-15 a +15]
     propensaoCondena -= impactoPopularidade;
 
@@ -377,10 +401,10 @@ export function julgarDenunciaNoSTF(
     propensaoCondena -= impactoAlinhamento;
 
     // Limites constitucionais orgânicos
-    propensaoCondena = Math.max(12, Math.min(88, Math.round(propensaoCondena)));
+    propensaoCondena = Math.max(0, Math.min(100, Math.round(propensaoCondena)));
 
-    const roll = Math.random() * 100;
-    const condena = roll < propensaoCondena;
+    // Decisão determinística: condena se a pontuação final de propensão for >= 50
+    const condena = propensaoCondena >= 50;
 
     if (condena) {
       votosCondena += 1;

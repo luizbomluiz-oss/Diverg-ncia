@@ -9,6 +9,7 @@ import {
 } from '../data/politicalProfiles';
 import { PresidentialBuffsCard } from './PresidentialBuffsCard';
 import { sound } from '../utils/audio';
+import { parseToStatPill } from '../utils/statPills';
 import { 
   Play, 
   User, 
@@ -918,35 +919,49 @@ const handleStart = () => {
                       </p>
 
                       {/* Buffs & Debuffs */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                         {/* Buffs */}
-                        <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-800/50 space-y-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1">
+                        <div className="p-2.5 rounded bg-emerald-950/20 border border-emerald-900/60 space-y-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1 font-mono">
                             <ArrowUpRight size={12} /> Bônus (Buffs)
                           </span>
-                          <ul className="space-y-0.5">
-                            {promise.buffs.map((b, i) => (
-                              <li key={i} className="text-[11px] text-emerald-200 flex items-start gap-1 leading-tight">
-                                <span className="text-emerald-400 font-bold shrink-0">+</span>
-                                <span>{b}</span>
-                              </li>
-                            ))}
-                          </ul>
+                          <div className="flex flex-wrap gap-1.5">
+                            {promise.buffs.map((b, i) => {
+                              const pill = parseToStatPill(b, 'buff');
+                              return (
+                                <span
+                                  key={i}
+                                  title={pill.original}
+                                  className="bg-emerald-950/40 border border-emerald-500/30 text-emerald-400 font-mono text-xs px-2.5 py-1 rounded cursor-help flex items-center gap-1 hover:bg-emerald-900/40 transition-colors select-none"
+                                >
+                                  {pill.icon && <span>{pill.icon}</span>}
+                                  <span>{pill.label}</span>
+                                </span>
+                              );
+                            })}
+                          </div>
                         </div>
 
                         {/* Debuffs */}
-                        <div className="p-2 rounded-lg bg-rose-950/30 border border-rose-800/50 space-y-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1">
+                        <div className="p-2.5 rounded bg-rose-950/20 border border-rose-900/60 space-y-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1 font-mono">
                             <ArrowDownRight size={12} /> Preço Político (Debuffs)
                           </span>
-                          <ul className="space-y-0.5">
-                            {promise.debuffs.map((d, i) => (
-                              <li key={i} className="text-[11px] text-rose-200 flex items-start gap-1 leading-tight">
-                                <span className="text-rose-400 font-bold shrink-0">-</span>
-                                <span>{d}</span>
-                              </li>
-                            ))}
-                          </ul>
+                          <div className="flex flex-wrap gap-1.5">
+                            {promise.debuffs.map((d, i) => {
+                              const pill = parseToStatPill(d, 'debuff');
+                              return (
+                                <span
+                                  key={i}
+                                  title={pill.original}
+                                  className="bg-rose-950/40 border border-rose-500/30 text-rose-400 font-mono text-xs px-2.5 py-1 rounded cursor-help flex items-center gap-1 hover:bg-rose-900/40 transition-colors select-none"
+                                >
+                                  {pill.icon && <span>{pill.icon}</span>}
+                                  <span>{pill.label}</span>
+                                </span>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
 

@@ -659,28 +659,28 @@ export const SocialTab: React.FC<SocialTabProps> = ({
             </div>
 
             <div className="text-xs text-slate-300">
-              Renda Familiar: <strong className="text-rose-200">Até R$ {salarioMinimo.toLocaleString('pt-BR')}</strong>
+              Renda Familiar: <strong className="text-rose-200">Até R$ {(salarioMinimo || 1518).toLocaleString('pt-BR')}</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Renda Média: <strong className="text-slate-200">R$ {classes.classeE.rendaMediaMensal.toLocaleString('pt-BR')}/mês</strong>
+              Renda Média: <strong className="text-slate-200">R$ {(classes.classeE?.rendaMediaMensal ?? 1184).toLocaleString('pt-BR')}/mês</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Cesta Consumo: <strong className="text-amber-300">R$ {(classes.classeE.custoCestaConsumoAtual || 0).toLocaleString('pt-BR')}</strong>
+              Cesta Consumo: <strong className="text-amber-300">R$ {(classes.classeE?.custoCestaConsumoAtual || 0).toLocaleString('pt-BR')}</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Poupança Total: <strong className="text-slate-200">R$ {classes.classeE.poupancaAcumuladaBi.toFixed(1)} Bi</strong>
+              Poupança Total: <strong className="text-slate-200">R$ {(classes.classeE?.poupancaAcumuladaBi ?? 8.5).toFixed(1)} Bi</strong>
             </div>
 
             <div className="pt-2 border-t border-slate-900 text-[11px] text-slate-400">
-              Desemprego: <strong className="text-rose-400 font-mono">{classes.classeE.taxaDesempregoPct}%</strong>
+              Desemprego: <strong className="text-rose-400 font-mono">{classes.classeE?.taxaDesempregoPct ?? 14.2}%</strong>
             </div>
 
             <div className="text-[11px] text-slate-400">
-              Saldo Familiar: <strong className={`font-mono ${(classes.classeE.saldoMensalFamiliar || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {(classes.classeE.saldoMensalFamiliar || 0) >= 0 ? '+' : ''}R$ {classes.classeE.saldoMensalFamiliar || 0}
+              Saldo Familiar: <strong className={`font-mono ${(classes.classeE?.saldoMensalFamiliar || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {(classes.classeE?.saldoMensalFamiliar || 0) >= 0 ? '+' : ''}R$ {classes.classeE?.saldoMensalFamiliar || 0}
               </strong>
             </div>
 
@@ -697,7 +697,7 @@ export const SocialTab: React.FC<SocialTabProps> = ({
           <div className="bg-slate-950 p-4 rounded-xl border border-amber-900/40 space-y-2.5 hover:border-amber-700/80 transition-colors shadow-sm">
             <div className="flex items-center justify-between">
               <span className="font-bold text-amber-400 text-sm">{classes.classeD.nome}</span>
-              <span className="text-xs font-mono font-bold text-slate-200">{classes.classeD.populacaoMilhoes.toFixed(1)}M</span>
+              <span className="text-xs font-mono font-bold text-slate-200">{(classes.classeD?.populacaoMilhoes ?? 68.0).toFixed(1)}M</span>
             </div>
 
             {/* Faixa SM Badge */}
@@ -706,33 +706,33 @@ export const SocialTab: React.FC<SocialTabProps> = ({
             </div>
 
             <div className="text-xs text-slate-300">
-              Renda Familiar: <strong className="text-amber-200">R$ {salarioMinimo.toLocaleString('pt-BR')} a R$ {(salarioMinimo * 2).toLocaleString('pt-BR')}</strong>
+              Renda Familiar: <strong className="text-amber-200">R$ {(salarioMinimo || 1518).toLocaleString('pt-BR')} a R$ {((salarioMinimo || 1518) * 2).toLocaleString('pt-BR')}</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Renda Média: <strong className="text-slate-200">R$ {classes.classeD.rendaMediaMensal.toLocaleString('pt-BR')}/mês</strong>
+              Renda Média: <strong className="text-slate-200">R$ {(classes.classeD?.rendaMediaMensal ?? 2277).toLocaleString('pt-BR')}/mês</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Cesta Consumo: <strong className="text-amber-300">R$ {(classes.classeD.custoCestaConsumoAtual || 0).toLocaleString('pt-BR')}</strong>
+              Cesta Consumo: <strong className="text-amber-300">R$ {(classes.classeD?.custoCestaConsumoAtual || 0).toLocaleString('pt-BR')}</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Poupança Total: <strong className="text-slate-200">R$ {classes.classeD.poupancaAcumuladaBi.toFixed(1)} Bi</strong>
+              Poupança Total: <strong className="text-slate-200">R$ {(classes.classeD?.poupancaAcumuladaBi ?? 42.0).toFixed(1)} Bi</strong>
             </div>
 
             <div className="pt-2 border-t border-slate-900 text-[11px] text-slate-400">
-              Desemprego: <strong className="text-amber-400 font-mono">{classes.classeD.taxaDesempregoPct}%</strong>
+              Desemprego: <strong className="text-amber-400 font-mono">{classes.classeD?.taxaDesempregoPct ?? 9.5}%</strong>
             </div>
 
             <div className="text-[11px] text-slate-400">
-              Saldo Familiar: <strong className={`font-mono ${(classes.classeD.saldoMensalFamiliar || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {(classes.classeD.saldoMensalFamiliar || 0) >= 0 ? '+' : ''}R$ {classes.classeD.saldoMensalFamiliar || 0}
+              Saldo Familiar: <strong className={`font-mono ${(classes.classeD?.saldoMensalFamiliar || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {(classes.classeD?.saldoMensalFamiliar || 0) >= 0 ? '+' : ''}R$ {classes.classeD?.saldoMensalFamiliar || 0}
               </strong>
             </div>
 
             <div className="text-[11px] text-slate-400">
-              Escolaridade: <span className="text-amber-300 font-semibold">Ensino Médio</span>
+              Escolaridade: <span className="text-amber-300 font-semibold">Ensino Médio Incompleto</span>
             </div>
 
             <div className="text-[10px] text-slate-500 italic pt-1 border-t border-slate-900">
@@ -744,7 +744,7 @@ export const SocialTab: React.FC<SocialTabProps> = ({
           <div className="bg-slate-950 p-4 rounded-xl border border-sky-900/40 space-y-2.5 hover:border-sky-700/80 transition-colors shadow-sm">
             <div className="flex items-center justify-between">
               <span className="font-bold text-sky-400 text-sm">{classes.classeC.nome}</span>
-              <span className="text-xs font-mono font-bold text-slate-200">{classes.classeC.populacaoMilhoes.toFixed(1)}M</span>
+              <span className="text-xs font-mono font-bold text-slate-200">{(classes.classeC?.populacaoMilhoes ?? 75.0).toFixed(1)}M</span>
             </div>
 
             {/* Faixa SM Badge */}
@@ -753,28 +753,28 @@ export const SocialTab: React.FC<SocialTabProps> = ({
             </div>
 
             <div className="text-xs text-slate-300">
-              Renda Familiar: <strong className="text-sky-200">R$ {(salarioMinimo * 2).toLocaleString('pt-BR')} a R$ {(salarioMinimo * 5).toLocaleString('pt-BR')}</strong>
+              Renda Familiar: <strong className="text-sky-200">R$ {((salarioMinimo || 1518) * 2).toLocaleString('pt-BR')} a R$ {((salarioMinimo || 1518) * 5).toLocaleString('pt-BR')}</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Renda Média: <strong className="text-slate-200">R$ {classes.classeC.rendaMediaMensal.toLocaleString('pt-BR')}/mês</strong>
+              Renda Média: <strong className="text-slate-200">R$ {(classes.classeC?.rendaMediaMensal ?? 5313).toLocaleString('pt-BR')}/mês</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Cesta Consumo: <strong className="text-amber-300">R$ {(classes.classeC.custoCestaConsumoAtual || 0).toLocaleString('pt-BR')}</strong>
+              Cesta Consumo: <strong className="text-amber-300">R$ {(classes.classeC?.custoCestaConsumoAtual || 0).toLocaleString('pt-BR')}</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Poupança Total: <strong className="text-slate-200">R$ {classes.classeC.poupancaAcumuladaBi.toFixed(1)} Bi</strong>
+              Poupança Total: <strong className="text-slate-200">R$ {(classes.classeC?.poupancaAcumuladaBi ?? 185.0).toFixed(1)} Bi</strong>
             </div>
 
             <div className="pt-2 border-t border-slate-900 text-[11px] text-slate-400">
-              Desemprego: <strong className="text-sky-400 font-mono">{classes.classeC.taxaDesempregoPct}%</strong>
+              Desemprego: <strong className="text-sky-400 font-mono">{classes.classeC?.taxaDesempregoPct ?? 6.2}%</strong>
             </div>
 
             <div className="text-[11px] text-slate-400">
-              Saldo Familiar: <strong className={`font-mono ${(classes.classeC.saldoMensalFamiliar || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {(classes.classeC.saldoMensalFamiliar || 0) >= 0 ? '+' : ''}R$ {classes.classeC.saldoMensalFamiliar || 0}
+              Saldo Familiar: <strong className={`font-mono ${(classes.classeC?.saldoMensalFamiliar || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {(classes.classeC?.saldoMensalFamiliar || 0) >= 0 ? '+' : ''}R$ {classes.classeC?.saldoMensalFamiliar || 0}
               </strong>
             </div>
 
@@ -791,7 +791,7 @@ export const SocialTab: React.FC<SocialTabProps> = ({
           <div className="bg-slate-950 p-4 rounded-xl border border-emerald-900/40 space-y-2.5 hover:border-emerald-700/80 transition-colors shadow-sm">
             <div className="flex items-center justify-between">
               <span className="font-bold text-emerald-400 text-sm">{classes.classeB.nome}</span>
-              <span className="text-xs font-mono font-bold text-slate-200">{classes.classeB.populacaoMilhoes.toFixed(1)}M</span>
+              <span className="text-xs font-mono font-bold text-slate-200">{(classes.classeB?.populacaoMilhoes ?? 30.0).toFixed(1)}M</span>
             </div>
 
             {/* Faixa SM Badge */}
@@ -800,28 +800,28 @@ export const SocialTab: React.FC<SocialTabProps> = ({
             </div>
 
             <div className="text-xs text-slate-300">
-              Renda Familiar: <strong className="text-emerald-200">R$ {(salarioMinimo * 5).toLocaleString('pt-BR')} a R$ {(salarioMinimo * 10).toLocaleString('pt-BR')}</strong>
+              Renda Familiar: <strong className="text-emerald-200">R$ {((salarioMinimo || 1518) * 5).toLocaleString('pt-BR')} a R$ {((salarioMinimo || 1518) * 10).toLocaleString('pt-BR')}</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Renda Média: <strong className="text-slate-200">R$ {classes.classeB.rendaMediaMensal.toLocaleString('pt-BR')}/mês</strong>
+              Renda Média: <strong className="text-slate-200">R$ {(classes.classeB?.rendaMediaMensal ?? 11385).toLocaleString('pt-BR')}/mês</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Cesta Consumo: <strong className="text-amber-300">R$ {(classes.classeB.custoCestaConsumoAtual || 0).toLocaleString('pt-BR')}</strong>
+              Cesta Consumo: <strong className="text-amber-300">R$ {(classes.classeB?.custoCestaConsumoAtual || 0).toLocaleString('pt-BR')}</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Poupança Total: <strong className="text-slate-200">R$ {classes.classeB.poupancaAcumuladaBi.toFixed(1)} Bi</strong>
+              Poupança Total: <strong className="text-slate-200">R$ {(classes.classeB?.poupancaAcumuladaBi ?? 340.0).toFixed(1)} Bi</strong>
             </div>
 
             <div className="pt-2 border-t border-slate-900 text-[11px] text-slate-400">
-              Desemprego: <strong className="text-emerald-400 font-mono">{classes.classeB.taxaDesempregoPct}%</strong>
+              Desemprego: <strong className="text-emerald-400 font-mono">{classes.classeB?.taxaDesempregoPct ?? 3.8}%</strong>
             </div>
 
             <div className="text-[11px] text-slate-400">
-              Saldo Familiar: <strong className={`font-mono ${(classes.classeB.saldoMensalFamiliar || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {(classes.classeB.saldoMensalFamiliar || 0) >= 0 ? '+' : ''}R$ {classes.classeB.saldoMensalFamiliar || 0}
+              Saldo Familiar: <strong className={`font-mono ${(classes.classeB?.saldoMensalFamiliar || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {(classes.classeB?.saldoMensalFamiliar || 0) >= 0 ? '+' : ''}R$ {classes.classeB?.saldoMensalFamiliar || 0}
               </strong>
             </div>
 
@@ -838,7 +838,7 @@ export const SocialTab: React.FC<SocialTabProps> = ({
           <div className="bg-slate-950 p-4 rounded-xl border border-purple-900/40 space-y-2.5 hover:border-purple-700/80 transition-colors shadow-sm">
             <div className="flex items-center justify-between">
               <span className="font-bold text-purple-400 text-sm">{classes.classeA.nome}</span>
-              <span className="text-xs font-mono font-bold text-slate-200">{classes.classeA.populacaoMilhoes.toFixed(1)}M</span>
+              <span className="text-xs font-mono font-bold text-slate-200">{(classes.classeA?.populacaoMilhoes ?? 12.0).toFixed(1)}M</span>
             </div>
 
             {/* Faixa SM Badge */}
@@ -847,23 +847,23 @@ export const SocialTab: React.FC<SocialTabProps> = ({
             </div>
 
             <div className="text-xs text-slate-300">
-              Renda Familiar: <strong className="text-purple-200">Acima de R$ {(salarioMinimo * 10).toLocaleString('pt-BR')}</strong>
+              Renda Familiar: <strong className="text-purple-200">Acima de R$ {((salarioMinimo || 1518) * 10).toLocaleString('pt-BR')}</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Renda Média: <strong className="text-slate-200">R$ {classes.classeA.rendaMediaMensal.toLocaleString('pt-BR')}/mês</strong>
+              Renda Média: <strong className="text-slate-200">R$ {(classes.classeA?.rendaMediaMensal ?? 27324).toLocaleString('pt-BR')}/mês</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Cesta Consumo: <strong className="text-amber-300">R$ {(classes.classeA.custoCestaConsumoAtual || 0).toLocaleString('pt-BR')}</strong>
+              Cesta Consumo: <strong className="text-amber-300">R$ {(classes.classeA?.custoCestaConsumoAtual || 0).toLocaleString('pt-BR')}</strong>
             </div>
 
             <div className="text-xs text-slate-400">
-              Poupança Total: <strong className="text-slate-200">R$ {classes.classeA.poupancaAcumuladaBi.toFixed(1)} Bi</strong>
+              Poupança Total: <strong className="text-slate-200">R$ {(classes.classeA?.poupancaAcumuladaBi ?? 620.0).toFixed(1)} Bi</strong>
             </div>
 
             <div className="pt-2 border-t border-slate-900 text-[11px] text-slate-400">
-              Desemprego: <strong className="text-purple-400 font-mono">{classes.classeA.taxaDesempregoPct}%</strong>
+              Desemprego: <strong className="text-purple-400 font-mono">{classes.classeA?.taxaDesempregoPct ?? 2.1}%</strong>
             </div>
 
             <div className="text-[11px] text-slate-400">

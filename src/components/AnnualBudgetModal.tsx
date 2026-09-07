@@ -350,19 +350,22 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
         {/* Modal Header */}
         <div className="p-4 sm:p-5 bg-gradient-to-r from-slate-900 via-amber-950/30 to-slate-900 border-b border-amber-500/30 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-amber-500/20 border border-amber-500/40 rounded-xl text-amber-400">
+            <div className="p-2.5 bg-[#060911] border border-[#d4af37]/50 rounded-md text-[#d4af37]">
               <Landmark size={24} />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-black text-slate-100 tracking-tight">
+                <span className="stamp-official">🏛️ EXERCÍCIO ORÇAMENTÁRIO OFICIAL</span>
+              </div>
+              <div className="flex items-center gap-2 mt-1">
+                <h2 className="text-lg sm:text-xl font-bold font-serif tracking-wider uppercase text-slate-100">
                   Plano Orçamentário Anual (PLOA / LOA)
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                <span className="badge-executive">
                   Exercício Ano {currentAno}
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 mt-0.5">
                 Diretrizes Fiscais, Gastos Públicos, Emendas Parlamentares e Repasses Partidários (Art. 165 CF/88)
               </p>
             </div>
@@ -834,6 +837,13 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                             {service.desc}
                           </p>
 
+                          <div className="flex items-center justify-between text-[11px] bg-slate-950/50 p-2 rounded-lg border border-slate-800/60 mt-1">
+                            <span className="text-slate-400">⚡ Teto de Desempenho:</span>
+                            <strong className={`font-mono ${Math.min(100, Math.round((val / 10000) * 100)) >= 100 ? 'text-emerald-400 font-bold' : Math.min(100, Math.round((val / 10000) * 100)) >= 50 ? 'text-amber-400' : 'text-rose-400'}`}>
+                              {Math.min(100, Math.round((val / 10000) * 100))}% de capacidade
+                            </strong>
+                          </div>
+
                           {isFachada && (
                             <div className="text-[11px] text-rose-300 bg-rose-950/50 p-2 rounded-lg border border-rose-800/50 font-medium leading-tight">
                               ⚡ <strong>Ciúme Orçamentário:</strong> O {partidoSigla} considera este valor irrisório. A bancada encarará como "pasta de fachada" e retirará o apoio ao governo!
@@ -866,7 +876,7 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
               <div className="pt-2 flex justify-end">
                 <button
                   onClick={handleSubmitToCongress}
-                  className="px-6 py-3.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black rounded-xl shadow-lg hover:shadow-amber-500/20 flex items-center gap-2 cursor-pointer transition-all text-sm sm:text-base"
+                  className="px-6 py-3.5 bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 font-bold uppercase tracking-wider text-xs sm:text-sm rounded-sm border border-amber-400/40 shadow-lg flex items-center gap-2 cursor-pointer transition-all active:scale-95"
                 >
                   <Landmark size={20} />
                   <span>Enviar PLOA para a Comissão Mista de Orçamento (CMO)</span>

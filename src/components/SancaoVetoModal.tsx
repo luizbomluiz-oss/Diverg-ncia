@@ -62,7 +62,10 @@ export const SancaoVetoModal: React.FC<SancaoVetoModalProps> = ({
       <div className="bg-slate-900 rounded-2xl border border-amber-500/40 p-5 sm:p-7 max-w-3xl w-full shadow-2xl space-y-6 my-auto max-h-[94vh] overflow-y-auto">
         {/* Header Oficial da Presidência */}
         <div className="text-center space-y-2 border-b border-slate-800 pb-4">
-          <div className="w-14 h-14 rounded-full bg-amber-950/70 border border-amber-500/50 text-amber-300 flex items-center justify-center mx-auto text-2xl shadow-lg">
+          <div className="inline-block">
+            <span className="stamp-official">✍️ DESPACHO PRESIDENCIAL DO PLANALTO</span>
+          </div>
+          <div className="w-14 h-14 rounded-md bg-[#060911] border border-[#d4af37]/50 text-[#d4af37] flex items-center justify-center mx-auto text-2xl shadow-lg">
             <PenTool size={26} />
           </div>
           <div className="space-y-0.5">
@@ -73,7 +76,7 @@ export const SancaoVetoModal: React.FC<SancaoVetoModalProps> = ({
               Autógrafo de Lei nº {law.id.slice(0, 8).toUpperCase()} / {state.ano + 2026} &bull; Aguardando Deliberação do Chefe do Executivo
             </span>
           </div>
-          <h2 className="text-lg sm:text-xl font-bold font-cinzel text-slate-100 pt-1">
+          <h2 className="text-lg sm:text-xl font-bold font-serif tracking-wider uppercase text-slate-100 pt-1">
             {law.titulo}
           </h2>
         </div>
@@ -250,7 +253,7 @@ export const SancaoVetoModal: React.FC<SancaoVetoModalProps> = ({
         <div className="flex items-center justify-between gap-3 border-t border-slate-800 pt-4">
           <button
             onClick={onClose}
-            className="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+            className="px-4 py-2.5 rounded-sm bg-[#060911]/80 hover:bg-slate-800 text-slate-300 border border-slate-700/60 text-xs font-semibold uppercase tracking-wider cursor-pointer transition-all"
           >
             Decidir Mais Tarde
           </button>
@@ -258,16 +261,16 @@ export const SancaoVetoModal: React.FC<SancaoVetoModalProps> = ({
           <button
             disabled={selectedAction === 'none'}
             onClick={handleConfirmAction}
-            className={`px-6 py-2.5 rounded-lg font-bold text-xs sm:text-sm shadow-lg flex items-center gap-2 transition-all cursor-pointer ${
+            className={`px-6 py-2.5 rounded-sm font-bold text-xs sm:text-sm uppercase tracking-wider shadow-lg flex items-center gap-2 transition-all cursor-pointer ${
               selectedAction === 'sancionar'
-                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                ? 'bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 border border-amber-400/40'
                 : selectedAction === 'veto_parcial'
-                ? 'bg-amber-600 hover:bg-amber-500 text-white'
+                ? 'bg-amber-700 hover:bg-amber-600 text-slate-950 border border-amber-400/40'
                 : selectedAction === 'veto_total'
-                ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                ? 'bg-rose-700 hover:bg-rose-600 text-white border border-rose-500/40'
                 : selectedAction === 'veto_judicializar'
-                ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
-                : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                ? 'bg-indigo-700 hover:bg-indigo-600 text-white border border-indigo-400/40'
+                : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/40'
             }`}
           >
             <PenTool size={16} />

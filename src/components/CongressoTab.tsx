@@ -2,9 +2,11 @@ import React, { useState, useMemo } from 'react';
 import { GameState, PoliticalParty, SpecialGroup, BargainAgreement, LawProject, Deputado, Suplente } from '../types';
 import { BANCO_SUPLENTES_DATABASE } from '../data/bancoSuplentes';
 import { SuplentesDatabaseModal } from './SuplentesDatabaseModal';
+import { PlenarioHemiciclo } from './PlenarioHemiciclo';
 import { sound } from '../utils/audio';
 import { calculateLawVoteEstimate } from '../utils/legislative';
 import { distribuirFundoParaDeputado } from '../utils/desvioCorrupcaoLogic';
+import { allocateIndividualAmendment } from '../utils/simulationEngine';
 import { COMISSOES_PERMANENTES, getComissaoBySigla } from '../data/commissions';
 import { AgendaCongressoBanner } from './AgendaCongressoBanner';
 import { MesaDiretoraModal } from './MesaDiretoraModal';
@@ -103,6 +105,7 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
   const [depTraitFilter, setDepTraitFilter] = useState<string>('todos');
   const [depStatusFilter, setDepStatusFilter] = useState<'todos' | 'suplentes' | 'acusados' | 'comprados' | 'investigados'>('todos');
   const [depSortBy, setDepSortBy] = useState<'competencia' | 'cadeiras' | 'nome' | 'idade'>('competencia');
+  const [showCongressHelp, setShowCongressHelp] = useState(false);
 
   // Suplentes Database search states
   const [suplenteSearchTerm, setSuplenteSearchTerm] = useState<string>('');
@@ -297,13 +300,29 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
         <div>
           <div className="flex items-center gap-2">
             <Landmark className="text-indigo-400" size={24} />
-            <h1 className="text-xl font-bold font-cinzel text-slate-100">
-              Congresso Nacional &bull; Composição Partidária e Processo Legislativo
+            <h1 className="text-xl font-bold font-cinzel text-slate-100 flex items-center gap-2">
+              <span>Congresso Nacional &bull; Composição Partidária e Processo Legislativo</span>
+              <button
+                onClick={() => {
+                  sound.playClick();
+                  setShowCongressHelp(!showCongressHelp);
+                }}
+                className="text-slate-400 hover:text-slate-200 transition-colors p-1 rounded-full hover:bg-slate-800 cursor-pointer"
+                title="Ajuda do Congresso"
+              >
+                <HelpCircle size={15} />
+              </button>
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1">
             Gestão das 513 cadeiras da Câmara, 30 Comissões Permanentes (Art. 58 da CRFB/88) e Deliberação em Plenário (1 pauta por mês).
           </p>
+          {showCongressHelp && (
+            <div className="mt-2.5 p-3 rounded-lg bg-slate-950/90 border border-slate-800 text-xs text-slate-300 leading-relaxed max-w-2xl animate-in fade-in duration-150">
+              <span className="font-bold text-amber-400 block mb-1">Mecânica do Congresso Nacional:</span>
+              O parlamento federal decide a aprovação das matérias legislativas com base no alinhamento das bancadas partidárias e estaduais. Use as negociações de emendas, emendas de comissão e cargos na Esplanada para obter os 257 votos necessários (ou 308 para PECs).
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -408,115 +427,47 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
       </div>
 
       {/* HEMICICLE & PARTIES SECTION */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Plenário Hemicycle */}
-        <div className="lg:col-span-7 bg-slate-900 rounded-xl p-5 border border-slate-800 flex flex-col justify-between">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <div>
-              <h2 className="text-base font-bold text-slate-100 font-cinzel">
-                Plenário Ulysses Guimarães &bull; 513 Deputados
-              </h2>
-              <span className="text-xs text-slate-400">Distribuição proporcional por forças políticas</span>
-            </div>
+      <div className="space-y-6">
+        {/* Full Interactive Semi-Oval Plenário Hemicycle */}
+        <PlenarioHemiciclo state={state} />
 
-            {/* View Mode Toggle */}
-            <div className="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs">
-              <button
-                onClick={() => setViewMode('partido')}
-                className={`px-3 py-1 rounded font-semibold cursor-pointer transition-colors ${
-                  viewMode === 'partido' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Partidos
-              </button>
-              <button
-                onClick={() => setViewMode('bloco')}
-                className={`px-3 py-1 rounded font-semibold cursor-pointer transition-colors ${
-                  viewMode === 'bloco' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Blocos
-              </button>
-            </div>
-          </div>
-
-          {/* Hemicycle Visualization */}
-          <div className="my-5 flex flex-col items-center">
-            <div className="flex flex-wrap justify-center gap-1 max-w-xl p-4 bg-slate-950/60 rounded-2xl border border-slate-800/80">
-              {dots.map((dot, idx) => (
-                <div
-                  key={idx}
-                  title={dot.tooltip}
-                  style={viewMode === 'partido' ? { backgroundColor: dot.color } : {}}
-                  className={`w-2.5 h-2.5 rounded-full transition-transform hover:scale-150 cursor-pointer ${
-                    viewMode === 'bloco' ? dot.color : ''
-                  }`}
-                />
-              ))}
-            </div>
-
-            {/* Legend */}
-            <div className="flex flex-wrap items-center justify-center gap-4 mt-3 text-xs">
-              {viewMode === 'bloco' ? (
-                <>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-full bg-emerald-500 inline-block" />
-                    <span className="text-slate-300">Base Governamental ({state.congresso.deputadosBase})</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-full bg-amber-400 inline-block" />
-                    <span className="text-slate-300">Centrão ({state.congresso.deputadosCentrao})</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-full bg-rose-500 inline-block" />
-                    <span className="text-slate-300">Oposição ({state.congresso.deputadosOposicao})</span>
-                  </div>
-                </>
-              ) : (
-                parties.slice(0, 7).map(p => (
-                  <div key={p.id} className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-full inline-block" style={{ backgroundColor: p.cor }} />
-                    <span className="text-slate-300">{p.sigla} ({p.deputados})</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Quick Emendas Release */}
-          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-300 flex items-center gap-1.5">
-                <Coins size={14} className="text-amber-400" />
-                Liberação de Emendas Parlamentares
-              </span>
-              <span className="text-slate-400">
-                Orçamento Livre: <strong className="text-emerald-400 font-mono">R$ {state.economia.orcamentoLivre} Bi</strong>
-              </span>
-            </div>
+          <div className="lg:col-span-12 bg-slate-900 rounded-xl p-5 border border-slate-800">
+            <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-300 flex items-center gap-1.5">
+                  <Coins size={14} className="text-amber-400" />
+                  Liberação de Emendas Parlamentares
+                </span>
+                <span className="text-slate-400">
+                  Orçamento Livre: <strong className="text-emerald-400 font-mono">R$ {state.economia.orcamentoLivre} Bi</strong>
+                </span>
+              </div>
 
-            <div className="flex items-center gap-3">
-              <input
-                type="range"
-                min="1"
-                max={Math.max(1, Math.min(30, state.economia.orcamentoLivre))}
-                value={emendaInput}
-                onChange={(e) => setEmendaInput(Number(e.target.value))}
-                className="flex-1 accent-amber-500 cursor-pointer"
-              />
-              <span className="font-mono text-amber-400 font-bold text-xs w-16 text-right">
-                R$ {emendaInput} Bi
-              </span>
-              <button
-                onClick={() => {
-                  sound.playCoin();
-                  onLiberarEmendas(emendaInput);
-                }}
-                disabled={state.economia.orcamentoLivre < emendaInput}
-                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-slate-950 font-bold text-xs cursor-pointer shadow transition-all"
-              >
-                Empenhar
-              </button>
+              <div className="flex items-center gap-3">
+                <input
+                  type="range"
+                  min="1"
+                  max={Math.max(1, Math.min(30, state.economia.orcamentoLivre))}
+                  value={emendaInput}
+                  onChange={(e) => setEmendaInput(Number(e.target.value))}
+                  className="flex-1 accent-amber-500 cursor-pointer"
+                />
+                <span className="font-mono text-amber-400 font-bold text-xs w-16 text-right">
+                  R$ {emendaInput} Bi
+                </span>
+                <button
+                  onClick={() => {
+                    sound.playCoin();
+                    onLiberarEmendas(emendaInput);
+                  }}
+                  disabled={state.economia.orcamentoLivre < emendaInput}
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-slate-950 font-bold text-xs cursor-pointer shadow transition-all"
+                >
+                  Empenhar
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -2027,16 +1978,38 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
 
                           <div className="space-y-1.5 text-[11px] pt-2 border-t border-slate-800/80 font-mono">
                             <div className="flex justify-between items-center text-slate-300">
+                              <span className="text-slate-400">Ideologia:</span>
+                              <strong className="text-purple-400 uppercase text-[10px]">
+                                {dep.ideology || (dep.traits.includes('conservador') ? 'Conservador' : dep.traits.includes('progressista') ? 'Progressista' : 'Centro')}
+                              </strong>
+                            </div>
+                            <div className="flex justify-between items-center text-slate-300">
+                              <span className="text-slate-400">Lealdade Gov:</span>
+                              <strong className="text-emerald-400">
+                                {dep.fidelidadeGoverno ?? dep.lealdade ?? 50}%
+                              </strong>
+                            </div>
+                            <div className="flex justify-between items-center text-slate-300">
+                              <span className="text-slate-400">Fid. Partidária:</span>
+                              <strong className="text-blue-400">
+                                {dep.opiniaoPresidente ?? dep.lealdade ?? 50}%
+                              </strong>
+                            </div>
+                            <div className="flex justify-between items-center text-slate-300">
+                              <span className="text-slate-400">Corrupção:</span>
+                              <strong className="text-rose-400">
+                                {dep.corrupcao ?? dep.corrupcaoRisco ?? 10}%
+                              </strong>
+                            </div>
+                            <div className="flex justify-between items-center text-slate-300">
+                              <span className="text-slate-400">Emendas Recebidas:</span>
+                              <strong className="text-amber-400">
+                                R$ {dep.emendasRecebidas || 0} Bi
+                              </strong>
+                            </div>
+                            <div className="flex justify-between items-center text-slate-300">
                               <span className="text-slate-400">Competência:</span>
-                              <strong className="text-emerald-400">{dep.competencia}%</strong>
-                            </div>
-                            <div className="flex justify-between items-center text-slate-300">
-                              <span className="text-slate-400">Influência / Votos:</span>
-                              <strong className="text-indigo-400">+{dep.cadeirasControle} cadeiras</strong>
-                            </div>
-                            <div className="flex justify-between items-center text-slate-300">
-                              <span className="text-slate-400">Caixa Pessoal:</span>
-                              <strong className="text-amber-400">R$ {dep.caixaPessoal || 0} Mi</strong>
+                              <strong className="text-slate-300">{dep.competencia}%</strong>
                             </div>
                           </div>
 
@@ -2085,23 +2058,40 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                             </div>
                           )}
 
-                          {/* Botão de Repasse do Fundo Partidário para Comprar Fidelidade */}
-                          {onUpdateState && party && (party.caixaParalelo || 0) >= 5 && !dep.lealdadeComprada && !dep.cassadoPeloSTF && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                sound.playCoin();
-                                const res = distribuirFundoParaDeputado(state, party.id, dep.id, 5);
-                                if (res.success) {
-                                  onUpdateState(res.state);
-                                }
-                              }}
-                              className="w-full mt-1 py-1 rounded bg-amber-600 hover:bg-amber-500 text-slate-950 text-[10px] font-bold cursor-pointer transition-all flex items-center justify-center gap-1"
-                            >
-                              <Coins size={11} />
-                              <span>Garantir Fidelidade (R$ 5 Mi Caixa)</span>
-                            </button>
-                          )}
+                          {/* Botões de Articulação Individual */}
+                          <div className="space-y-1 mt-1">
+                            {onUpdateState && party && (party.caixaParalelo || 0) >= 5 && !dep.lealdadeComprada && !dep.cassadoPeloSTF && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  sound.playCoin();
+                                  const res = distribuirFundoParaDeputado(state, party.id, dep.id, 5);
+                                  if (res.success) {
+                                    onUpdateState(res.state);
+                                  }
+                                }}
+                                className="w-full py-1 rounded bg-amber-600 hover:bg-amber-500 text-slate-950 text-[10px] font-bold cursor-pointer transition-all flex items-center justify-center gap-1"
+                              >
+                                <Coins size={11} />
+                                <span>Garantir Fidelidade (R$ 5 Mi Caixa)</span>
+                              </button>
+                            )}
+
+                            {onUpdateState && state.economia.orcamentoLivre >= 0.1 && !dep.cassadoPeloSTF && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  sound.playCoin();
+                                  const nextState = allocateIndividualAmendment(state, dep.id, 0.1);
+                                  onUpdateState(nextState);
+                                }}
+                                className="w-full py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer transition-all flex items-center justify-center gap-1"
+                              >
+                                <Coins size={11} />
+                                <span>Enviar Emenda Individual (R$ 0.1 Bi)</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       );
                     })}

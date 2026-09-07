@@ -195,22 +195,24 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ isOpen, onClose })
             <p className="text-xs text-slate-300 leading-relaxed">
               O Brasil é regido pelo <strong>Presidencialismo de Coalizão</strong>. Sem maioria na Câmara dos Deputados, o governo fica paralisado e vulnerável:
             </p>
-            <div className="space-y-2 text-[11px] text-slate-300">
+            <div className="space-y-2.5 text-[11px] text-slate-300">
+              {/* Card 1 - Governança & Congresso */}
+              <div className="bg-[#060911]/90 border border-slate-850 p-3 rounded-lg space-y-2">
+                <strong className="text-[#d4af37] block text-xs">🏛️ Card 1 - Governança & Hemiciclo por Bancada Estadual:</strong>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  No novo painel constitucional, os <strong>513 Deputados e 81 Senadores</strong> são distribuídos e ordenados visualmente por suas respectivas <strong>bancadas estaduais (conforme o pacto federativo da CF/88)</strong>.
+                </p>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  A aprovação de leis, reformas tributárias e emendas à constituição depende diretamente de como você cultiva as alianças com governadores e líderes regionais de cada estado. Além disso, a sua <strong>Chapa Presidencial</strong> concede modificadores contínuos através de <strong>Stat Pills compactas de Buffs e Debuffs</strong> que reduzem custos de emendas ou aumentam a lealdade partidária nativa.
+                </p>
+              </div>
+
               <div className="bg-slate-900/80 p-3 rounded-lg border border-slate-800">
                 <strong className="text-amber-400 block mb-0.5">Quóruns Constitucionais Decisivos:</strong>
                 <ul className="space-y-1 text-slate-300 mt-1">
                   <li>&bull; <span className="text-rose-400 font-bold">171 Deputados (1/3):</span> O escudo contra o Impeachment! Se a oposição tiver mais de 342 votos, seu mandato pode ser cassado.</li>
                   <li>&bull; <span className="text-amber-400 font-bold">257 Deputados (Maioria Simples):</span> Necessários para aprovar Leis Ordinárias e orçamentos gerais.</li>
                   <li>&bull; <span className="text-emerald-400 font-bold">308 Deputados (3/5):</span> Maioria qualificada para aprovar Emendas Constitucionais (PECs).</li>
-                </ul>
-              </div>
-
-              <div className="bg-slate-900/80 p-3 rounded-lg border border-slate-800">
-                <strong className="text-amber-400 block mb-0.5">O que você pode fazer nesta aba:</strong>
-                <ul className="list-disc pl-5 mt-1 space-y-1 text-slate-400">
-                  <li><strong>Pautar e Votar Leis:</strong> Envie projetos prioritários do governo para votação nominal (roll-call) em plenário.</li>
-                  <li><strong>Modal de Barganha Política:</strong> Negocie individualmente com líderes partidários oferecendo Emendas Parlamentares ou cargos na Esplanada para virar votos.</li>
-                  <li><strong>Monitorar o Caixa Paralelo das Legendas:</strong> Partidos com cofres cheios compram a lealdade de deputados rebeldes de maneira autônoma!</li>
                 </ul>
               </div>
             </div>
@@ -227,13 +229,23 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ isOpen, onClose })
               Todo ano, o governo submete o <strong>Plano Orçamentário Anual (LOA)</strong> ao Congresso. Esta lei define os limites de gastos e a sobrevivência financeira do país:
             </p>
             <div className="space-y-2.5 text-[11px] text-slate-300">
+              {/* Card 3 - Gestão da LOA e PAC */}
+              <div className="bg-[#060911]/90 border border-slate-850 p-3 rounded-lg space-y-2">
+                <strong className="text-[#d4af37] block text-xs">💼 Card 3 - Gestão da LOA e PAC:</strong>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  A <strong>LOA (Lei Orçamentária Anual)</strong> impõe uma trava orçamentária rígida aos gastos do governo federal. Você deve destinar verbas de forma equilibrada para não romper a Lei de Responsabilidade Fiscal.
+                </p>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Para os investimentos de infraestrutura do <strong>PAC (Programa de Aceleração do Crescimento)</strong>, utilize a ferramenta de <strong>'Expansão Automática'</strong>. Ela distribui os recursos do tesouro de maneira ultraveloz e otimizada diretamente para as microrregiões de maior potencial produtivo do país, maximizando o retorno de PIB por real investido sem burocracia.
+                </p>
+              </div>
+
               <div className="bg-slate-900/80 p-3 rounded-lg border border-slate-800">
                 <strong className="text-emerald-400 block mb-0.5">Ações que você pode realizar:</strong>
                 <ul className="list-disc pl-5 mt-1 space-y-1 text-slate-400">
                   <li><strong>Definir Alíquotas de Impostos:</strong> Aumentar impostos gera receita pública, mas penaliza o consumo e irrita classes de maior renda.</li>
                   <li><strong>Fixar o Montante de Emendas Parlamentares:</strong> Emendas saciam a fome do Congresso e reduzem o custo de barganha, mas diminuem o investimento social direto.</li>
                   <li><strong>Ajustar o Salário Mínimo Nacional:</strong> Aumentos reais combatem a pobreza e impulsionam o comércio, porém pressionam os gastos previdenciários e a inflação.</li>
-                  <li><strong>Acompanhar o Fundo Partidário e Eleitoral:</strong> Veja a divisão de recursos públicos entre os partidos do Congresso.</li>
                 </ul>
               </div>
             </div>
@@ -249,7 +261,29 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ isOpen, onClose })
             <p className="text-xs text-slate-300 leading-relaxed">
               A aprovação popular caminha de mãos dadas com a economia. Se o poder de compra da população cair, a crise política é inevitável:
             </p>
-            <div className="space-y-2 text-[11px] text-slate-300">
+            <div className="space-y-2.5 text-[11px] text-slate-300">
+              {/* Card 2 - Cadeia Produtiva */}
+              <div className="bg-[#060911]/90 border border-slate-850 p-3 rounded-lg space-y-1.5">
+                <strong className="text-[#d4af37] block text-xs">🏭 Card 2 - Cadeia Produtiva & Microrregiões:</strong>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  O território nacional é estruturado em Microrregiões produtivas. Cada município individual representa exatamente <strong>1 slot de expansão</strong> dentro de sua respectiva Microrregião.
+                </p>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Atenção ao planejamento urbano-industrial: cada Microrregião possui restrições de concorrência e <strong>aceita apenas 1 fábrica do mesmo tipo</strong> operacional. Diversifique a cadeia produtiva regional para evitar sobreposição desnecessária e gargalos de logística!
+                </p>
+              </div>
+
+              {/* Card 4 - Responsabilidade Fiscal */}
+              <div className="bg-[#060911]/90 border border-slate-850 p-3 rounded-lg space-y-1.5">
+                <strong className="text-[#d4af37] block text-xs">💸 Card 4 - Responsabilidade Fiscal & Balança Comercial:</strong>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  A saúde fiscal dos entes federativos é monitorada de perto. O endividamento excessivo de um estado ou município gera uma <strong>dívida local que reduz diretamente sua eficiência de arrecadação de impostos</strong> tributários, prejudicando o desenvolvimento local mas mantendo a operacionalidade (sem zerar o caixa).
+                </p>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Na balança comercial, o <strong>déficit de insumos essenciais</strong> (Fertilizantes, semicondutores de TI e refino de combustíveis) obriga a indústria nacional a importar esses materiais básicos. Isso consome agressivamente as reservas de dólares do país, valoriza a moeda estrangeira e pressiona brutalmente o índice de preços ao consumidor (inflação do IPCA).
+                </p>
+              </div>
+
               <div className="bg-slate-900/80 p-3 rounded-lg border border-slate-800">
                 <strong className="text-amber-400 block mb-0.5">Indicadores Macroeconômicos Monitorados:</strong>
                 <ul className="space-y-0.5 text-slate-300 mt-1">
@@ -258,10 +292,6 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ isOpen, onClose })
                   <li>&bull; <strong>Dólar (Câmbio):</strong> Dólar alto encarece combustíveis e alimentos, mas beneficia exportadores de commodities.</li>
                   <li>&bull; <strong>Caixa Livre da União:</strong> Recursos em caixa para investimentos e emergências fiscais.</li>
                 </ul>
-              </div>
-              <div className="bg-slate-900/80 p-3 rounded-lg border border-slate-800">
-                <strong className="text-emerald-400 block mb-0.5">Ações Econômicas do Presidente:</strong>
-                Você pode usar Ações Governamentais para leiloar divisas (conter a alta do dólar), emitir títulos públicos para frear a inflação ou conceder incentivos a setores industriais chave.
               </div>
             </div>
           </div>
@@ -354,7 +384,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ isOpen, onClose })
                 <strong className="text-amber-400 block mb-0.5">O que você pode fazer nesta aba:</strong>
                 <ul className="list-disc pl-5 mt-1 space-y-1 text-slate-400">
                   <li><strong>Acompanhar a Aprovação por Região:</strong> Norte, Nordeste, Centro-Oeste, Sudeste e Sul possuem demandas econômicas radicalmente diferentes.</li>
-                  <li><strong>Atender Demandas de Governadores:</strong> Injetar verbas para rodovias, refinanciamento de dívidas estaduais ou incentivos agrícolas.</li>
+                  <li><strong>Articulação Federativa e Regional:</strong> Manter diálogo institucional com governadores de estado para fortalecer o alinhamento político e a estabilidade federativa.</li>
                   <li><strong>Influência Eleitoral:</strong> Governadores satisfeitos atuam como cabos eleitorais para a sua reeleição e convencem deputados a votar a favor de suas medidas no Congresso.</li>
                 </ul>
               </div>
@@ -427,7 +457,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ isOpen, onClose })
                   Manual de Governança Presidencial
                 </h2>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">
-                  BETA 0.9.5
+                  v1.2.0-BETA
                 </span>
               </div>
               <p className="text-[10px] text-slate-400 font-mono">Guia Completo de Todas as Abas e Mecânicas de Poder</p>

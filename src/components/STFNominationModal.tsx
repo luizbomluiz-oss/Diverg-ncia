@@ -154,19 +154,22 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
         {/* Header Constitucional */}
         <div className="bg-gradient-to-r from-amber-950/80 via-slate-900 to-amber-950/80 border-b border-amber-500/30 px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-amber-500/20 border border-amber-500/40 rounded-xl text-amber-400">
+            <div className="p-2.5 bg-[#060911] border border-[#d4af37]/50 rounded-md text-[#d4af37]">
               <Scale className="w-6 h-6" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold text-amber-200 tracking-wide">
-                  Indicação & Sabatina do Supremo Tribunal Federal
+                <span className="stamp-official">🏛️ SABATINA CONSTITUCIONAL DE MINISTRO DO STF</span>
+              </div>
+              <div className="flex items-center gap-2 mt-1">
+                <h2 className="text-xl font-bold font-serif tracking-wider uppercase text-[#d4af37]">
+                  Indicação do Supremo Tribunal Federal
                 </h2>
-                <span className="text-xs bg-amber-500/20 text-amber-300 font-mono px-2 py-0.5 rounded border border-amber-500/30">
+                <span className="badge-executive">
                   Art. 101 da CRFB/88
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 mt-0.5">
                 Competência privativa do Presidente da República com aprovação por maioria absoluta do Senado Federal
               </p>
             </div>

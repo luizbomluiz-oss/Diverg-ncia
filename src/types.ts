@@ -28,6 +28,14 @@ export type SpecialGroup =
 
 export type PoliticaSalarioMinimo = 'inflacao_pib' | 'apenas_inflacao' | 'aumento_real_forte' | 'congelado';
 
+export interface PerfilConsumoClasses {
+  classeE: number;
+  classeD: number;
+  classeC: number;
+  classeB: number;
+  classeA: number;
+}
+
 export interface IndustrialConsumerProduct {
   id: string;
   nome: string;
@@ -40,11 +48,14 @@ export interface IndustrialConsumerProduct {
     | 'Materiais de Construção & Moradia' 
     | 'Mobilidade & Automotivo' 
     | 'Higiene & Papel'
-    | 'Serviços, Educação & Finanças';
+    | 'Serviços, Educação & Finanças'
+    | 'Lazer & Cultura'
+    | 'Comércio & Serviços Urbanos';
   icone: string;
   segmentoId: string; // Direct 1-to-1 reference to economy segments
   unidade: string;
   precoBaseUnitario: number;
+  perfilConsumo?: PerfilConsumoClasses;
   consumoMensalPorClasse: {
     classe_e: number;
     classe_d: number;
@@ -71,7 +82,7 @@ export interface SocialClassDetail {
   segmentosConsumoPrincipais: string[];
 
   // Monthly Consumption, Basket & Mobility Dynamics
-  custoCestaConsumoBase?: number; // Base monthly basket value in R$ (e.g. 1050 for E, 1850 for D, 4200 for C, etc.)
+  custoCestaConsumoBase?: number; // Base monthly basket value in R$
   custoCestaConsumoAtual?: number; // Dynamic cost in R$ adjusted by industrial price index and inflation
   saldoMensalFamiliar?: number; // Net disposable income minus basket cost (R$)
   variacaoPopulacaoMes?: number; // Population variation in millions in the last month (+0.3M or -0.2M)
@@ -156,7 +167,7 @@ export interface EconomicIndicators {
   // Salário Mínimo & Política Salarial
   salarioMinimo?: number; // Valor em R$ (ex: 1518)
   politicaSalarioMinimo?: PoliticaSalarioMinimo; // Política oficial adotada
-  reajusteSalarioMinimoPct?: number; // % de reajuste aplicado
+  reajusteSalarioMinimoPct?: number; // % de reajuste applied
   custoPrevidenciaAnualBi?: number; // Impacto fiscal nas contas públicas (INSS/BPC/Benefícios)
   pressaoFolhaEmpresasPct?: number; // Impacto nos custos trabalhistas das empresas
 
@@ -225,20 +236,125 @@ export interface PopularityState {
   }>;
 }
 
-export interface Deputy {
-  id: number;
-  nome: string;
-  partido: string;
-  estado: string;
-  bloco: 'base' | 'centrao' | 'oposicao' | 'independente';
-  lealdade: number; // 0-100
-  corrupcaoRisco: number; // 0-100
-  pautaPreferida: string;
+// ==========================================
+// NEW UNIFIED ENTITY MODEL: DIVERGENCIA 2.0
+// ==========================================
+
+// 1. Unified ID Base Entity
+export interface BaseEntity {
+  id: string; // e.g. 'dep_121948', 'party_pt', 'char_001', 'country_usa'
 }
 
-export interface PoliticalParty {
+// 2. Individual Deputy Entity (Unified with Deputado)
+export interface Deputy extends BaseEntity {
+  id: string;
+  name?: string; // Standard (alias of nome, optional for legacy scenarios/generators)
+  partyId?: string; // Standard (alias of partidoId, optional for legacy scenarios/generators)
+  uf?: string; // Standard (alias of estado, optional for legacy scenarios/generators)
+  ideology?: Ideology; // Standard (optional for legacy scenarios/generators)
+  fidelidadeGoverno?: number; // 0 a 100 (optional for legacy scenarios/generators)
+  corrupcao?: number; // 0 a 100 (optional for legacy scenarios/generators)
+  ambicao?: number; // 0 a 100 (optional for legacy scenarios/generators)
+  interessesTematicos?: string[]; // e.g., 'agronegocio', 'seguranca', 'saude' (optional for legacy scenarios/generators)
+  votoProjetado?: 'FAVOR' | 'CONTRA' | 'ABSTENCAO'; // (optional for legacy scenarios/generators)
+  emendasRecebidas?: number; // (optional for legacy scenarios/generators)
+
+  // Legacy compat fields to prevent existing logic/UI compilation breakages:
+  nome: string;
+  partidoId: string;
+  partido?: string;
+  estado: string;
+  bloco?: 'base' | 'centrao' | 'oposicao' | 'independente';
+  lealdade?: number;
+  corrupcaoRisco?: number;
+  pautaPreferida?: string;
+  idade: number;
+  competencia: number;
+  cadeirasControle: number;
+  custoApoio: number;
+  experiencia: number;
+  traits: Trait[];
+  foto: string;
+  caixaPessoal?: number;
+  lealdadeComprada?: boolean;
+  opiniaoPresidente?: number;
+  tagAcusadoRoubo?: boolean;
+  investigadoPorDesvio?: boolean;
+  cassadoPeloSTF?: boolean;
+  isSuplenteEmExercicio?: boolean;
+  substituiuDeputadoNome?: string;
+}
+
+export type Deputado = Deputy;
+
+// 3. Unified Global Character Entity (Ministers, President, Governors, Justices)
+export interface Character extends BaseEntity {
+  id: string;
+  name: string;
+  role: 'PRESIDENTE' | 'MINISTRO' | 'GOVERNADOR' | 'JUIZ_STF' | 'PGR' | string;
+  partyId: string;
+  lealdadePresidencial: number; // 0 to 100
+  lealdadePartidaria: number; // 0 to 100
+  autonomia: number; // 0 to 100
+  perfilPolitical: string;
+  fotoUrl?: string;
+  historicoEscandalos: string[];
+
+  // Legacy fields for Ministers, Governors, Justices & PGR compatibility
+  nome?: string;
+  pasta?: string;
+  perfil?: string;
+  competencia?: number;
+  forcaPolitica?: number;
+  lealdade?: number;
+  integridade?: number;
+  foto?: string;
+  biografia?: string;
+  salario?: number;
+  sobSuspeita?: boolean;
+  ultimoProjetoMes?: number;
+  traits?: string[];
+  partidoId?: string;
+  partidoSigla?: string;
+  caixaPessoal?: number;
+  tagAcusadoRoubo?: boolean;
+  sobInvestigacaoMPF?: boolean;
+  mesesSobEscandalo?: number;
+  orcamentoMinisterioMi?: number;
+  cassadoPeloSTF?: boolean;
+
+  uf?: string;
+  estado?: string;
+  regiao?: RegionId;
+  partido?: string;
+  aprovacaoLocal?: number;
+  afinidadeGoverno?: number;
+
+  indicadoPor?: string;
+  idade?: number;
+  alinhamento?: number;
+  aposentado?: boolean;
+  retornouAoBanco?: boolean;
+  anoRetornoBanco?: number;
+  dataAposentadoria?: { mes: number; ano: number; motivo: 'compulsoria_75' | 'voluntaria' };
+  cargoAnterior?: string;
+  audienciasRealizadas?: number;
+  tempoCarreiraMPF?: number;
+}
+
+// 4. Dynamic Political Party Entity (Unified with PoliticalParty)
+export interface Party extends BaseEntity {
   id: string;
   sigla: string;
+  nome?: string; // Standard (optional for legacy scenarios/generators)
+  ideologia?: Ideology; // Standard (optional for legacy scenarios/generators)
+  deputadosIds?: string[]; // Standard (optional for legacy scenarios/generators)
+  liderId?: string; // Standard (optional for legacy scenarios/generators)
+  caixaParalelo?: number; // Standard (optional for legacy scenarios/generators)
+  insatisfacaoOrcamentaria?: boolean; // Standard (optional for legacy scenarios/generators)
+  orientacaoBancada?: 'BASE' | 'OPOSICAO' | 'INDEPENDENTE'; // Standard (optional for legacy scenarios/generators)
+
+  // Legacy PoliticalParty compatibility properties
   nomeCompleto: string;
   cor: string;
   deputados: number;
@@ -251,22 +367,63 @@ export interface PoliticalParty {
   humorPresidente?: number; // -100 to 100
   interessesEstrategicos?: string[];
   lealdade: number; // 0-100% de probabilidade de voto com o governo
-  lealdadeNatural?: number; // Linha de base ideológica/natural de lealdade (para convergência dinâmica mensal)
+  lealdadeNatural?: number;
   pautasPrioritarias: string[];
   alinhamentoEstratos: {
-    classe_ab: number; // 0-100 (Ricos)
-    classe_c: number;  // 0-100 (Classe Média)
-    classe_de: number; // 0-100 (Pobres)
+    classe_ab: number;
+    classe_c: number;
+    classe_de: number;
   };
-  alinhamentoSetores: Record<SpecialGroup, number>; // 0-100 afinidade com cada setor
+  alinhamentoSetores: Record<SpecialGroup, number>;
   descricao: string;
   exigenciaMinisterio?: string;
-  orcamentoPartidario?: number; // R$ Milhões (ex: 180)
-  orcamentoPartidarioMax?: number; // R$ Milhões (ex: 180)
-  caixaParalelo?: number; // R$ Milhões acumulados em caixa escuso/fundo do partido
-  custoOperacionalAnual?: number; // R$ Milhões necessários por ano
-  liderPatrimonio?: number; // R$ Milhões de patrimônio do líder
+  orcamentoPartidario?: number;
+  orcamentoPartidarioMax?: number;
+  custoOperacionalAnual?: number;
+  liderPatrimonio?: number;
 }
+
+export type PoliticalParty = Party;
+
+// 5. Geopolitical Nation Entity
+export interface Country extends BaseEntity {
+  id: string;
+  nome: string;
+  flagCode: string;
+  relacaoDiplomatica: number; // -100 to 100
+  balancaComercial: number; // in USD Billions
+  alinhamentoIdeologico: Ideology | string;
+  poderMilitar: number; // index or value
+  sancoesAtivas: boolean;
+}
+
+// 6. Deterministic Event Engine & Trigger Conditions
+export interface TriggerCondition {
+  variable: string; // e.g. "pibGrowth", "popularidade.geral", "selic"
+  operator: 'GT' | 'LT' | 'EQ' | 'GTE' | 'LTE';
+  value: number | string | boolean;
+}
+
+export interface GameEventOption {
+  id: string;
+  texto: string;
+  custoOrcamento?: number; // Option cost in R$ Bi (optional)
+  impactoVariaveis: Record<string, number>; // e.g., { popularidade: 5, governabilidade: -10 }
+  consequenciaDescricao: string;
+}
+
+export interface GameEvent extends BaseEntity {
+  id: string;
+  title: string;
+  description: string;
+  category: 'economia' | 'politica' | 'crise' | 'social' | 'internacional' | 'stf' | 'pgr' | string;
+  triggers: TriggerCondition[];
+  options: GameEventOption[];
+}
+
+// ==========================================
+// PRE-EXISTING SECONDARY ENTITIES & LOGIC
+// ==========================================
 
 export interface BargainAgreement {
   id: string;
@@ -320,6 +477,8 @@ export interface Minister {
   competencia: number; // 0-100
   forcaPolitica: number; // Deputados que ele garante no Congresso (e.g. 25)
   lealdade: number; // 0-100
+  lealdadePresidencial?: number; // 0-100
+  lealdadePartidaria?: number; // 0-100
   integridade: number; // 0-100 (baixa integridade = risco de escândalo)
   foto: string;
   biografia: string;
@@ -335,28 +494,6 @@ export interface Minister {
   mesesSobEscandalo?: number; // Contagem cumulativa de meses sob investigação mantido no cargo
   orcamentoMinisterioMi?: number; // Orçamento anual da pasta em R$ Milhões
   cassadoPeloSTF?: boolean;
-}
-
-export interface Deputado {
-  id: string;
-  nome: string;
-  partidoId: string;
-  estado: string;
-  idade: number;
-  competencia: number;
-  cadeirasControle: number;
-  custoApoio: number;
-  experiencia: number;
-  traits: Trait[];
-  foto: string;
-  caixaPessoal?: number; // R$ Milhões em patrimônio acumulado
-  lealdadeComprada?: boolean; // Se recebeu repasse do partido e vota 100% alinhado com o partido
-  opiniaoPresidente?: number; // 0-100 afinidade/opinião individual com o Presidente da República
-  tagAcusadoRoubo?: boolean; // Tag de Acusado de Roubo (alta taxa de traição)
-  investigadoPorDesvio?: boolean; // Identificado pelo MPF em inquérito
-  cassadoPeloSTF?: boolean;
-  isSuplenteEmExercicio?: boolean; // Assumiu a vaga parlamentar após cassação do titular
-  substituiuDeputadoNome?: string; // Nome do deputado titular cassado
 }
 
 export interface Suplente {
@@ -411,8 +548,6 @@ export interface Governor {
   partido: string;
   aprovacaoLocal: number; // 0-100
   afinidadeGoverno: number; // 0-100
-  demandaAtual: string;
-  atendida: boolean;
 }
 
 export interface STFJustice {
@@ -498,8 +633,6 @@ export interface Jurist {
   biografia: string;
   foto?: string;
 }
-
-
 
 export interface PGRCandidate {
   id: string;
@@ -665,7 +798,6 @@ export interface LawProject {
   titulo: string;
   tipo: LegislativeType;
   descricao: string;
-  // Quórum & Rito Constitucional
   votosNecessariosCamara: number; // 308 for PEC (3/5), 257 for PLP (Absoluta), 257 for PL/MPV (Simples dos presentes)
   votosNecessariosSenado: number; // 49 for PEC, 41 for PLP, 41 for PL
   ritoVotacao?: 'dois_turnos' | 'turno_unico' | 'comissao_mista_plenario';
@@ -674,7 +806,6 @@ export interface LawProject {
   quorumPercentualMinimo?: number; // 60% for PEC, 50% for PLP/PL/MPV
   quorumDescricao?: string; // e.g. "Maioria Qualificada (3/5 - 308 votos)", "Maioria Absoluta (257 votos)", "Maioria Simples (50% + 1)"
 
-  // Impactos em todas as esferas solicitadas
   impactoFiscal: number; // R$ Bi (+ or -)
   impactoPIB: number; // % (+ or -)
   impactoPopularidade: number; // % (+ or -)
@@ -789,7 +920,6 @@ export interface MonthlyDecision {
   }>;
 }
 
-
 export type PromiseType = 
   | 'pib' 
   | 'desemprego' 
@@ -848,7 +978,6 @@ export interface AnnualBudgetPlan {
   mesApresentacao: number; // Mês 1, 13, 25, 37
   status: 'proposta_executivo' | 'tramitando_cmo' | 'votacao_plenario' | 'aguardando_sancao' | 'apreciacao_vetos' | 'promulgado';
   
-  // Executive Proposal Inputs
   aliquotaImposto: number; // % do PIB (ex: 33.0)
   impostoConsumo: number; // % (ex: 15.0)
   impostoIndustria: number; // % (ex: 10.0)
@@ -866,7 +995,6 @@ export interface AnnualBudgetPlan {
   politicaSalarioMinimo: PoliticaSalarioMinimo;
   orcamentoMinisterios?: Record<string, number>; // Dotação orçamentária dos ministérios fixada na LOA (em R$ Mi)
   
-  // Congress (CMO) Substitutive / Modifications
   modificacoesCongresso?: {
     relatorGeralNome: string;
     relatorGeralPartido: string;
@@ -882,7 +1010,6 @@ export interface AnnualBudgetPlan {
     pressaoCentrao: number; // 0-100
   };
 
-  // Voting Result in Congress Plenary Session
   votacaoCongresso?: {
     simDeputados: number;
     naoDeputados: number;
@@ -892,7 +1019,6 @@ export interface AnnualBudgetPlan {
     dataVotacao: string;
   };
 
-  // Presidential Sanction / Veto Decisions
   vetosPresidenciais?: {
     vetouAumentoEmendas: boolean;
     vetouCortesSociais: boolean;
@@ -901,7 +1027,6 @@ export interface AnnualBudgetPlan {
     motivoVeto?: string;
   };
 
-  // Congress Veto Roll-Call (Sessão Conjunta de Vetos)
   apreciacaoVetos?: {
     vetosMantidos: boolean;
     votosDerrubadaDeputados: number;
@@ -911,7 +1036,6 @@ export interface AnnualBudgetPlan {
     relatoSessao: string;
   };
 
-  // Final Budget Enacted & Party Allocations
   orcamentoFinal?: {
     aliquotaImposto: number;
     impostoConsumo: number;
@@ -942,32 +1066,28 @@ export interface EconomySegment {
   setor: SectorCategory;
   icone: string;
   
-  // Interconnected Supply Chain Matrix
   produtoGerado: string;             // Main product/service output (e.g. "Calcário Agrícola")
   insumoRequeridoId: string;          // ID of segment producing the key input required
   insumoNome: string;                // Name of the key input product (e.g. "Máquinas Industriais")
   demandaInsumoBi: number;           // Annual input amount needed in R$ Bi
   
-  // Efficiency & Production
   eficienciaProducaoPct: number;     // Production efficiency % (affected by input availability & tech)
   producaoAnualBi: number;           // Actual annual production in R$ Bi
   capacidadeMaxBi: number;           // Maximum potential capacity in R$ Bi
   
-  // Domestic Demand, Import & Export Trade
   demandaNacionalBi: number;         // Total domestic demand (industry inputs + consumer)
   suprimentoInsumoPct: number;       // % of required input fulfilled domestically
   saldoComercialBi: number;          // Positive = Exported Surplus, Negative = Imported Deficit
   custoImportacaoExtraBi: number;    // Extra cost incurred if importing missing input
   
-  // Market & Population Impact
   servicoPopulacao: string;          // End service or good delivered to citizens
   classeConsumidoraPrincipal?: ConsumerClassTarget; // Primary consumer demographic class
+  perfilConsumo?: PerfilConsumoClasses; // Specific consumer weight distribution per social class
   crescimentoMensal: number;         // Base monthly expansion %
   indicePreco: number;               // Price index (100 baseline)
   empregosMilhoes: number;           // Jobs supported in millions
   nivelAtendimentoPopulacao: number; // Satisfaction/Coverage % (0-100%)
   
-  // Government Interventions
   subvencaoGovernoBi?: number;
   incentivoFiscalAtivo?: boolean;
   creditoBndesAtivo?: boolean;
@@ -978,17 +1098,16 @@ export interface EconomySegment {
   reservaInsumoEstocadaBRL?: number;
   reservaInsumoEstocadaMesesMax?: number;
 
-  // Ownership & State Spending (Público vs Privado)
   natureza?: 'publico' | 'privado';    // Public/State funded vs Private sector
   custoManutencaoUniaoBi?: number;    // Annual funding bill paid by the Union if public (R$ Bi)
   coberturaGarantidaUniaoPct?: number; // % of Union maintenance budget covered (100% = fully funded)
 
-  // Segment Cash & Labor Market Mechanics
   caixaBi?: number;                   // Segment cash / accumulated reserves in R$ Bi
   salarioMedioSegmento?: number;      // Average monthly wage in R$ for segment workers
 }
 
 export interface ActionRollDetails {
+  type?: '2d6' | '1d6+1d12'; // compat
   tipo: '2d6' | '1d6+1d12';
   d6_1: number;
   d6_2?: number;
@@ -1096,7 +1215,7 @@ export interface GameState {
   impostoConsumo: number; // % do PIB (ex: 15.0)
   impostoIndustria: number; // % do PIB (ex: 10.0)
   impostoRenda: number; // % do PIB (ex: 8.0)
-  impostoUnicoAtivo: boolean; // PEC da Reforma Tributária ativa
+  impostoUnicoAtivo: boolean; // PEC da Reforma Tributária activa
   investimentoInfra: number; // R$ Bi per year
   planoOrcamentarioAnual?: AnnualBudgetPlan;
   historicoOrcamentosAnuais?: AnnualBudgetPlan[];
@@ -1113,7 +1232,36 @@ export interface GameState {
     motivoFim: string;
     destaques: string[];
   };
+
+  // Divergencia 2.0 - Entity Registry Records
+  deputies?: Record<string, Deputy>;
+  characters?: Record<string, Character>;
+  parties_registry?: Record<string, Party>;
+  countries?: Record<string, Country>;
+  activeEvents?: string[];
+  historyLog?: string[];
+
+  // Fila de Construções (Build Queue) & Slots Industriais por Microrregião
+  construcoesEmAndamento: ConstrucaoEmAndamento[];
+  slotsOcupados?: Record<string, SlotOcupado>; // chave: municipioId
+  aprovacaoMunicipal?: Record<string, number>; // chave: municipioId -> % aprovação local
+  pibRegional?: Record<string, number>; // chave: UF -> bônus acumulado de PIB
+
+  // Saúde Fiscal Federativa (Caixas Independentes, PIB Territorial & Eficiência Fiscal)
+  caixaMunicipal?: Record<string, number>;            // chave: municipioId -> Caixa local em R$ Bi (pode ser negativo)
+  caixaMicrorregiao?: Record<string, number>;         // chave: microrregiaoId -> Caixa da Microrregião em R$ Bi (pode ser negativo)
+  caixaEstadual?: Record<string, number>;             // chave: UF -> Caixa estadual em R$ Bi (pode ser negativo)
+  pibMunicipal?: Record<string, number>;              // chave: municipioId -> PIB Territorial em R$ Bi
+  pibMicrorregiao?: Record<string, number>;            // chave: microrregiaoId -> PIB Territorial em R$ Bi
+  pibEstadual?: Record<string, number>;               // chave: UF -> PIB Territorial em R$ Bi
+  percentualDividaMunicipal?: Record<string, number>; // chave: municipioId -> % Dívida/PIB
+  percentualDividaMicrorregiao?: Record<string, number>; // chave: microrregiaoId -> % Dívida/PIB
+  percentualDividaEstadual?: Record<string, number>;  // chave: UF -> % Dívida/PIB
+  fatorEficienciaMunicipal?: Record<string, number>; // chave: municipioId -> Fator 0.10 a 1.00 (Decaimento Assintótico)
+  fatorEficienciaMicrorregiao?: Record<string, number>; // chave: microrregiaoId -> Fator 0.10 a 1.00 (Decaimento Assintótico)
+  fatorEficienciaEstadual?: Record<string, number>;  // chave: UF -> Fator 0.10 a 1.00 (Decaimento Assintótico)
 }
+
 
 
 export const AVAILABLE_PROMISES: CampaignPromise[] = [
@@ -1655,3 +1803,72 @@ export const AVAILABLE_PROMISES: CampaignPromise[] = [
     efeitoMensalDescricao: '+0.4 mensal em Meio Ambiente, sob retaliação de parlamentares do campo.'
   }
 ];
+
+// ============================================================================
+// MODELO DE SLOTS INDUSTRIAIS & CATÁLOGO DE CONSTRUÇÕES
+// ============================================================================
+
+export type IndustryCategory = 
+  | 'servicos_sociais'
+  | 'primario_extrativo'
+  | 'industria_base'
+  | 'transformacao_bens_finais'
+  | 'infraestrutura_financas';
+
+export interface IndustryMultipliers {
+  pib: number;
+  empregos: number;
+  arrecadacao: number;
+  produtividade: number;
+}
+
+export interface IndustryBuilding {
+  id: string;
+  nome: string;
+  categoria: IndustryCategory;
+  produtoFinal: string;
+  insumos: string[];
+  tempoConstrucao: number; // em meses (2, 4 ou 6)
+  custoInicial: number; // em R$ (ex: 500_000_000, 1_500_000_000, 3_000_000_000)
+  custoInicialBi: number; // em bilhões de R$ (0.5, 1.5, 3.0)
+  custoInicialFormatado: string;
+  consumoFinal: boolean;
+  perfilConsumo?: PerfilConsumoClasses;
+  multiplicadores: IndustryMultipliers;
+  icone?: string;
+  descricao?: string;
+}
+
+export interface ConstrucaoEmAndamento {
+  id: string;
+  uf: string;
+  microrregiaoId: string;
+  municipioId: string;
+  tipoIndustriaId: string;
+  mesesRestantes: number;
+  custoManutencaoMensal: number;
+  nomeIndustria?: string;
+  nomeMunicipio?: string;
+  microrregiaoNome?: string;
+  produtoFinal?: string;
+  custoInicial?: number;
+  nivel?: number;
+  status?: 'em_obras' | 'na_fila';
+}
+
+export interface SlotOcupado {
+  id: string;
+  uf: string;
+  microrregiaoId: string;
+  municipioId: string;
+  tipoIndustriaId: string;
+  nomeIndustria: string;
+  produtoFinal: string;
+  mesConclusao: number;
+  anoConclusao: number;
+  nomeMunicipio?: string;
+  microrregiaoNome?: string;
+  nivel?: number;
+}
+
+

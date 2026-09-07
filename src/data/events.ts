@@ -509,5 +509,118 @@ export const POOL_DECISIONS: MonthlyDecision[] = [
         }
       }
     ]
+  },
+  {
+    id: 'guerra_fria_tecnologica',
+    titulo: 'Guerra Fria Tecnológica: EUA vs China',
+    subtitulo: 'Tensão geopolítica exige posicionamento do Brasil sobre a infraestrutura do 5G/6G',
+    categoria: 'internacional',
+    origem: 'Itamaraty e Ministério das Comunicações',
+    urgencia: 'alta',
+    descricao: 'Os Estados Unidos pressionam o governo brasileiro a banir equipamentos de telecomunicação chineses por motivos de segurança. A China avisa que o veto cancelará contratos bilaterais de compra de soja e carne.',
+    opcoes: [
+      {
+        id: 'alinhamento_eua_chips',
+        texto: 'Alinhar-se aos EUA: banir fornecedores chineses das redes estratégicas',
+        efeitoDescricao: 'Melhora relação com Washington (+25 EUA), mas reduz com a China (-35 China) e derruba PIB de commodities agro (-0.4%).',
+        efeitos: {
+          popularidade: -3,
+          pib: -0.4,
+          mercado: 4,
+          agro: -8,
+          classes: { classe_ab: 4 }
+        }
+      },
+      {
+        id: 'alinhamento_china_infra',
+        texto: 'Alinhar-se à China: rejeitar pressão americana e acolher tecnologia chinesa',
+        efeitoDescricao: 'Fortalece comércio com Pequim (+25 China), mas abala a confiança de Washington (-30 EUA) e causa estresse no mercado.',
+        efeitos: {
+          pib: 0.3,
+          popularidade: -2,
+          mercado: -8,
+          agro: 10,
+          classes: { classe_ab: -6 }
+        }
+      },
+      {
+        id: 'neutralidade_republicana',
+        texto: 'Neutralidade Pragmática: manter licitações abertas a todos com fiscalização técnica',
+        efeitoDescricao: 'Diplomacia elogia equilíbrio (+10 com ambos), mas desagrada facções radicais pró-EUA e pró-China no agronegócio.',
+        efeitos: {
+          popularidade: 2,
+          pib: 0.1,
+          agro: 2
+        }
+      }
+    ]
+  },
+  {
+    id: 'crise_cambial_argentina',
+    titulo: 'Crise Cambial e Hiperinflação na Argentina',
+    subtitulo: 'Parceiro comercial vizinho solicita linha de crédito emergencial e suspensão de tarifas',
+    categoria: 'internacional',
+    origem: 'Embaixada da Argentina em Brasília',
+    urgencia: 'alta',
+    descricao: 'A Argentina enfrenta escassez brutal de reservas internacionais e solicita financiamento do BNDES para exportadores brasileiros. Industriais paulistas pressionam por auxílio para evitar falências no polo automotivo.',
+    opcoes: [
+      {
+        id: 'socorrer_argentina',
+        texto: 'Liberar linha de crédito do BNDES de R$ 3 bilhões para garantir exportações brasileiras',
+        efeitoDescricao: 'Salva indústrias nacionais exportadoras (+8 confiança), mas o mercado critica a aventura fiscal e a oposição denuncia "financiamento de ditaduras".',
+        efeitos: {
+          orcamento: -3,
+          baseCongresso: -10,
+          mercado: -6,
+          empresarios: 10,
+          popularidade: -2
+        }
+      },
+      {
+        id: 'priorizar_industria_interna',
+        texto: 'Negar ajuda internacional e focar na concessão de incentivos fiscais internos',
+        efeitoDescricao: 'Agradará o mercado por cautela fiscal (+12 mercado), mas destrói pontes diplomáticas com Buenos Aires (-30 Argentina).',
+        efeitos: {
+          mercado: 12,
+          popularidade: 4,
+          pib: -0.1,
+          classes: { classe_ab: 6 }
+        }
+      }
+    ]
+  },
+  {
+    id: 'embargo_verde_europa',
+    titulo: 'Ultimato Verde da União Europeia',
+    subtitulo: 'Bruxelas ameaça embargar importações de carne e soja por pendências ambientais',
+    categoria: 'internacional',
+    origem: 'Comissão Europeia',
+    urgencia: 'alta',
+    descricao: 'A União Europeia ativou uma cláusula de barreira alegando que o Brasil descumpriu metas de desmatamento na Amazônia e no Cerrado. O agronegócio brasileiro exige retaliação tarifária imediata.',
+    opcoes: [
+      {
+        id: 'dobrar_fiscalizacao_ambiental',
+        texto: 'Ceder às exigências: lançar pacote de tolerância zero ao desmatamento com R$ 1.5 Bi de custeio',
+        efeitoDescricao: 'Melhora relação com a Europa (+30 UE), mas enfurece a bancada do agro no Congresso (-30 deputados de apoio).',
+        efeitos: {
+          orcamento: -1.5,
+          baseCongresso: -30,
+          popularidade: 5,
+          classes: { classe_ab: 8, classe_c: 2 }
+        }
+      },
+      {
+        id: 'retaliar_tarifas_europa',
+        texto: 'Retaliar: aplicar tarifaço alfandegário de 20% sobre produtos industriais europeus importados',
+        efeitoDescricao: 'Agradará produtores nacionais e a bancada ruralista (+15 deputados), mas eleva inflação de importados (+0.6%) e inicia guerra comercial (-40 UE).',
+        efeitos: {
+          baseCongresso: 15,
+          inflacao: 0.6,
+          popularidade: -4,
+          mercado: -8,
+          classes: { classe_ab: -10 }
+        }
+      }
+    ]
   }
 ];
