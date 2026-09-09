@@ -59,6 +59,7 @@ import { MonthlyNewspaperModal } from './components/MonthlyNewspaperModal';
 import { TutorialModal } from './components/TutorialModal';
 import { MapaBrasilPopularidade } from './components/MapaBrasilPopularidade';
 import { motion, AnimatePresence } from 'motion/react';
+import { Analytics } from '@vercel/analytics/react';
 
 import { 
   Building2, 
@@ -1700,6 +1701,7 @@ export default function App() {
         isOpen={isTutorialOpen}
         onClose={() => setIsTutorialOpen(false)}
       />
+      <Analytics />
     </div>
   );
 }
