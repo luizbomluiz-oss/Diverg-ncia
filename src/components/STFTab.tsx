@@ -3,9 +3,12 @@ import { GameState, STFJustice, LawProject, Jurist } from '../types';
 import { MinisterAudienceModal } from './MinisterAudienceModal';
 import { JuristasDatabaseModal } from './JuristasDatabaseModal';
 import { STFNominationModal } from './STFNominationModal';
+import { PoliticianDossierModal } from './PoliticianDossierModal';
+import { TITLE_IDS } from '../types/office';
 import { JURISTAS_DATABASE } from '../data/juristasDatabase';
-import { retireJusticeVoluntarily } from '../utils/stfLogic';
+import { retireJusticeVoluntarily, ensureSTFJusticeTraits } from '../utils/stfLogic';
 import { Avatar } from './Avatar';
+import { DebugBadge } from './DebugBadge';
 import { sound } from '../utils/audio';
 import { 
   Scale, 
@@ -52,6 +55,35 @@ export const STFTab: React.FC<STFTabProps> = ({
   const [selectedJuristForNomination, setSelectedJuristForNomination] = useState<Jurist | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [expandedLawId, setExpandedLawId] = useState<string | null>(null);
+
+  const [isDossierOpen, setIsDossierOpen] = useState(false);
+  const [dossierPolitician, setDossierPolitician] = useState<any>(null);
+
+  const openDossier = (just: STFJustice) => {
+    sound.playClick();
+    
+    // Garante que o ministro do STF tenha seus traços polidos atualizados
+    const currentTraits = ensureSTFJusticeTraits(just, !!just.aposentado);
+    
+    // Hash do id para gerar um characterId numérico único se ausente
+    const charId = just.characterId || Math.abs(String(just.id).split('').reduce((acc, char) => {
+      acc = ((acc << 5) - acc) + char.charCodeAt(0);
+      return acc & acc;
+    }, 0)) % 10000 + 4000;
+
+    setDossierPolitician({
+      characterId: charId,
+      nome: just.nome,
+      foto: just.foto,
+      partido: 'STF',
+      cargo: just.aposentado ? `Ministro Aposentado do STF` : `Ministro do STF (Indicado por ${just.indicadoPor})`,
+      idade: just.idade,
+      biografia: just.biografia || `Ministro do Supremo Tribunal Federal de perfil ${just.perfil}.`,
+      traits: currentTraits,
+      titleId: TITLE_IDS.TITLE_STF_JUSTICE,
+    });
+    setIsDossierOpen(true);
+  };
 
   React.useEffect(() => {
     if (autoOpenNomination) {
@@ -492,14 +524,21 @@ export const STFTab: React.FC<STFTabProps> = ({
             return (
               <div
                 key={just.id}
-                className="bg-slate-900 rounded-xl p-4 border border-slate-800 space-y-3 shadow hover:border-slate-700 transition-all flex flex-col justify-between"
+                className="bg-slate-900 rounded-xl p-4 border border-slate-800 space-y-3 shadow hover:border-indigo-500/50 hover:bg-slate-900/95 transition-all duration-200 flex flex-col justify-between group"
               >
-                <div className="space-y-3">
+                <div 
+                  onClick={() => openDossier(just)}
+                  className="space-y-3 cursor-pointer"
+                  title="Clique para abrir o Dossiê do Ministro"
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-3">
-                      <Avatar src={just.foto} name={just.nome} className="w-12 h-12 rounded-xl border border-slate-700" />
+                      <Avatar src={just.foto} name={just.nome} className="w-12 h-12 rounded-xl border border-slate-700 group-hover:scale-105 transition-transform duration-200" />
                       <div>
-                        <h3 className="font-bold text-slate-100 text-xs sm:text-sm">{just.nome}</h3>
+                        <h3 className="font-bold text-slate-100 text-xs sm:text-sm flex items-center gap-1 flex-wrap">
+                          <span>{just.nome}</span>
+                          {state.debugMode && <DebugBadge id={just.characterId || just.id} />}
+                        </h3>
                         <span className="text-[10px] text-slate-400 block font-mono">
                           {just.idade} anos &bull; Indicado por {just.indicadoPor}
                         </span>
@@ -589,8 +628,13 @@ export const STFTab: React.FC<STFTabProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             {aposentados.map((ap, idx) => (
-              <div key={idx} className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 flex items-center gap-3">
-                <Avatar src={ap.foto} name={ap.nome} className="w-10 h-10 rounded-xl opacity-75 grayscale" />
+              <div 
+                key={idx} 
+                onClick={() => openDossier(ap)}
+                className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 flex items-center gap-3 cursor-pointer hover:border-indigo-500/50 hover:bg-slate-950/90 transition-all duration-200 group"
+                title="Clique para abrir o Dossiê do Ministro Aposentado"
+              >
+                <Avatar src={ap.foto} name={ap.nome} className="w-10 h-10 rounded-xl opacity-75 grayscale group-hover:scale-105 transition-transform duration-200" />
                 <div className="flex-1 min-w-0">
                   <h4 className="font-bold text-slate-200 text-xs truncate">{ap.nome}</h4>
                   <span className="text-[10px] text-slate-400 block font-mono">
@@ -774,6 +818,13 @@ export const STFTab: React.FC<STFTabProps> = ({
           }
         }}
         preSelectedJurist={selectedJuristForNomination}
+      />
+
+      <PoliticianDossierModal
+        isOpen={isDossierOpen}
+        onClose={() => setIsDossierOpen(false)}
+        state={state}
+        politician={dossierPolitician}
       />
     </div>
   );

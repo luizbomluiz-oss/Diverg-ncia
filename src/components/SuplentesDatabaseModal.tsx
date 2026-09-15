@@ -276,6 +276,8 @@ export const SuplentesDatabaseModal: React.FC<SuplentesDatabaseModalProps> = ({
                         <Avatar
                           src={suplente.foto}
                           name={suplente.nome}
+                          partyId={suplente.partidoId}
+                          dna={suplente.dna}
                           fallbackIcon="🏛️"
                           className="w-11 h-11 rounded-lg border border-slate-700"
                         />
@@ -344,6 +346,8 @@ export const SuplentesDatabaseModal: React.FC<SuplentesDatabaseModalProps> = ({
                   <Avatar
                     src={selectedSuplente.foto}
                     name={selectedSuplente.nome}
+                    partyId={selectedSuplente.partidoId}
+                    dna={selectedSuplente.dna}
                     fallbackIcon="🏛️"
                     className="w-16 h-16 rounded-xl border border-slate-700 shrink-0 shadow-lg"
                   />

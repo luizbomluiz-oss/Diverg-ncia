@@ -4,6 +4,7 @@ import { ensureEconomySegments } from '../utils/economySimulation';
 import { INDUSTRY_CATALOG_MAP } from '../data/industryCatalog';
 import { sound } from '../utils/audio';
 import { FunilConstrucaoModal } from './FunilConstrucaoModal';
+import { DebugBadge, DebugFiscalInspection } from './DebugBadge';
 import { 
   DollarSign, 
   TrendingUp, 
@@ -54,7 +55,7 @@ interface EconomiaTabProps {
   onUpdateGameState?: (newState: GameState) => void;
 }
 
-type FilterCategory = 'todos' | SectorCategory | 'exportadores' | 'deficitarios' | 'insumo_critico' | 'publicos' | 'privados';
+type FilterCategory = 'todos' | SectorCategory | 'exportadores' | 'deficitarios' | 'insumo_critico' | 'publicos' | 'privados' | 'insumo_critico_faltante' | 'gargalo_capacidade' | 'maior_deficit_import';
 
 export const EconomiaTab: React.FC<EconomiaTabProps> = ({
   state,
@@ -74,8 +75,35 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
   const [funilTargetProductId, setFunilTargetProductId] = useState<string | undefined>(undefined);
   const [showEconomiaHelp, setShowEconomiaHelp] = useState(false);
   const [showPacHelp, setShowPacHelp] = useState(false);
+  const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
+  const [tooltipPosition, setTooltipPosition] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const segments = ensureEconomySegments(state);
+
+  // Helper to trace dependency tree
+  const getDependencyTree = (segId: string) => {
+    const upstream: EconomySegment[] = [];
+    // Map to quickly find supplier segment by ID inside helper
+    const localMap = new Map<string, EconomySegment>();
+    segments.forEach(s => localMap.set(s.id, s));
+
+    let currentId = localMap.get(segId)?.insumoRequeridoId;
+    const visitedUpstream = new Set<string>();
+    
+    while (currentId && !visitedUpstream.has(currentId)) {
+      visitedUpstream.add(currentId);
+      const pSeg = localMap.get(currentId);
+      if (pSeg) {
+        upstream.push(pSeg);
+        currentId = pSeg.insumoRequeridoId;
+      } else {
+        break;
+      }
+    }
+
+    const downstream = segments.filter(s => s.insumoRequeridoId === segId);
+    return { upstream, downstream };
+  };
 
   // Calculate raw supply ratio without government imports for display
   const populationRatio = (state.economia.populacaoMilhoes || 215.0) / 215.0;
@@ -130,7 +158,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
   }, [initialTargetSegmentId]);
 
   // Filter segments based on tab & search query
-  const filteredSegments = segments.filter(seg => {
+  let filteredSegments = segments.filter(seg => {
     let matchesCategory = true;
     if (activeFilter === 'primario' || activeFilter === 'secundario' || activeFilter === 'terciario') {
       matchesCategory = seg.setor === activeFilter;
@@ -144,6 +172,15 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
       matchesCategory = seg.natureza === 'publico';
     } else if (activeFilter === 'privados') {
       matchesCategory = seg.natureza === 'privado';
+    } else if (activeFilter === 'insumo_critico_faltante') {
+      const isRequired = segments.some(s => s.insumoRequeridoId === seg.id);
+      matchesCategory = isRequired && seg.saldoComercialBi < 0;
+    } else if (activeFilter === 'gargalo_capacidade') {
+      const inputSeg = seg.insumoRequeridoId ? segmentMap.get(seg.insumoRequeridoId) : null;
+      const hasEnoughInput = !inputSeg || inputSeg.saldoComercialBi >= 0;
+      matchesCategory = seg.saldoComercialBi < 0 && hasEnoughInput;
+    } else if (activeFilter === 'maior_deficit_import') {
+      matchesCategory = seg.saldoComercialBi < 0;
     }
 
     const q = searchQuery.toLowerCase();
@@ -155,6 +192,10 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
 
     return matchesCategory && matchesQuery;
   });
+
+  if (activeFilter === 'maior_deficit_import') {
+    filteredSegments = [...filteredSegments].sort((a, b) => Math.abs(b.saldoComercialBi) - Math.abs(a.saldoComercialBi));
+  }
 
   // Trade Balance & Global Metrics
   const totalProducao = segments.reduce((sum, s) => sum + s.producaoAnualBi, 0);
@@ -176,6 +217,9 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
   const exportadoresCount = segments.filter(s => s.saldoComercialBi > 0).length;
   const deficitariosCount = segments.filter(s => s.saldoComercialBi < 0).length;
   const insumosCriticosCount = segments.filter(s => s.suprimentoInsumoPct < 100).length;
+  const insumosCriticosFaltantesCount = segments.filter(seg => segments.some(s => s.insumoRequeridoId === seg.id) && seg.saldoComercialBi < 0).length;
+  const gargaloCapacidadeCount = segments.filter(seg => seg.saldoComercialBi < 0 && (!seg.insumoRequeridoId || (segmentMap.get(seg.insumoRequeridoId)?.saldoComercialBi ?? 0) >= 0)).length;
+  const maiorDeficitCount = segments.filter(seg => seg.saldoComercialBi < 0).length;
 
   const publicosCount = segments.filter(s => s.natureza === 'publico').length;
   const privadosCount = segments.filter(s => s.natureza === 'privado').length;
@@ -679,15 +723,28 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                               <h4 className="text-xs font-bold text-slate-100 line-clamp-1">
                                 {item.nomeIndustria || ind?.nome || 'Indústria'}
                               </h4>
+                              {state.debugMode && (
+                                <>
+                                  <DebugBadge id={item.id} label="Obra:" />
+                                  <DebugBadge id={item.tipoIndustriaId} label="Ind:" />
+                                </>
+                              )}
                               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-950/60 border border-amber-700/50 text-amber-300 font-semibold uppercase">
                                 {item.uf}
                               </span>
+                              {state.debugMode && <DebugBadge id={item.uf} />}
                             </div>
-                            <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5">
+                            <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5 flex-wrap">
                               <MapPin size={12} className="text-slate-500 shrink-0" />
                               <span className="truncate">
                                 {item.nomeMunicipio || 'Município'}{item.microrregiaoNome ? ` (${item.microrregiaoNome})` : ''}
                               </span>
+                              {state.debugMode && (
+                                <>
+                                  <DebugBadge id={item.municipioId} label="Mun:" />
+                                  {item.microrregiaoId && <DebugBadge id={item.microrregiaoId} label="Micro:" />}
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -719,6 +776,17 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                           <span>Insumo: <strong className="text-slate-300">{item.produtoFinal || ind?.produtoFinal || 'Bens Industriais'}</strong></span>
                         </div>
                       </div>
+
+                      {/* Fiscal inspection badge in Debug Mode */}
+                      {state.debugMode && item.municipioId && (
+                        <DebugFiscalInspection
+                          state={state}
+                          entityType="municipio"
+                          id={item.municipioId}
+                          uf={item.uf}
+                          microId={item.microrregiaoId}
+                        />
+                      )}
                     </div>
                   );
                 })}
@@ -769,6 +837,159 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
             </div>
           </div>
         </div>
+
+        {/* ======================================================== */}
+        {/* PAINEL DE DIAGNÓSTICO DE GARGALOS (MAPEAMENTO RAIZ)      */}
+        {/* ======================================================== */}
+        {(() => {
+          // Helper to trace downstream descendants of a segment inside render
+          const localGetDescendants = (startId: string): string[] => {
+            const visited = new Set<string>();
+            const queue: string[] = [startId];
+            while (queue.length > 0) {
+              const currId = queue.shift()!;
+              const children = segments.filter(s => s.insumoRequeridoId === currId);
+              for (const child of children) {
+                if (!visited.has(child.id)) {
+                  visited.add(child.id);
+                  queue.push(child.id);
+                }
+              }
+            }
+            return Array.from(visited);
+          };
+
+          const bottlenecks = segments
+            .filter(seg => {
+              if (seg.saldoComercialBi >= 0) return false;
+              if (!seg.insumoRequeridoId) return true;
+              const upstream = segmentMap.get(seg.insumoRequeridoId);
+              return !upstream || upstream.saldoComercialBi >= 0;
+            })
+            .map(seg => {
+              const descendants = localGetDescendants(seg.id);
+              const deficitDescendants = descendants.filter(id => {
+                const s = segmentMap.get(id);
+                return s && s.saldoComercialBi < 0;
+              });
+              const impactedNames = deficitDescendants
+                .map(id => segmentMap.get(id)?.nome || '')
+                .filter(Boolean);
+
+              const deficitValue = Math.abs(seg.saldoComercialBi);
+              let severity: 'high' | 'medium' | 'low' = 'low';
+              if (deficitValue > 40 || deficitDescendants.length >= 3) {
+                severity = 'high';
+              } else if (deficitValue > 15 || deficitDescendants.length >= 1) {
+                severity = 'medium';
+              }
+
+              return {
+                segment: seg,
+                deficitValue,
+                impactedCount: deficitDescendants.length,
+                impactedNames,
+                severity
+              };
+            })
+            .sort((a, b) => {
+              const severityOrder = { high: 3, medium: 2, low: 1 };
+              if (severityOrder[a.severity] !== severityOrder[b.severity]) {
+                return severityOrder[b.severity] - severityOrder[a.severity];
+              }
+              return b.deficitValue - a.deficitValue;
+            });
+
+          if (bottlenecks.length === 0) return null;
+
+          return (
+            <div className="bg-[#0b0e17] border border-slate-800/90 rounded-sm shadow-xl p-4 space-y-3.5">
+              <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="text-amber-500/80" size={18} />
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-100 font-cinzel">
+                      Diagnóstico de Gargalos de Cadeia (Mapeamento Raiz)
+                    </h3>
+                    <p className="text-[11px] text-slate-400">
+                      Identificação das causas raízes de desabastecimento de matérias-primas e insumos estruturantes no país.
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
+                  {bottlenecks.length} Gargalos Primários
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {bottlenecks.slice(0, 6).map(({ segment, deficitValue, impactedCount, impactedNames, severity }) => {
+                  const isHigh = severity === 'high';
+                  const isMedium = severity === 'medium';
+                  const badgeColor = isHigh 
+                    ? 'bg-rose-950/80 text-rose-300 border-rose-800/60'
+                    : isMedium 
+                    ? 'bg-amber-950/80 text-amber-300 border-amber-800/60'
+                    : 'bg-slate-900 text-slate-400 border-slate-800';
+
+                  const badgeLabel = isHigh ? 'Severo' : isMedium ? 'Moderado' : 'Monitoramento';
+
+                  return (
+                    <div 
+                      key={segment.id} 
+                      className="bg-slate-900/60 border border-slate-800/80 rounded-sm p-3 flex flex-col justify-between gap-3 hover:border-slate-700 transition-all duration-200"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xl">{segment.icone}</span>
+                            <div>
+                              <h4 className="text-xs font-bold text-white leading-tight">{segment.nome}</h4>
+                              <span className="text-[10px] text-slate-500 font-mono">Produto: {segment.produtoGerado}</span>
+                            </div>
+                          </div>
+                          <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border ${badgeColor} uppercase tracking-wider font-mono`}>
+                            {badgeLabel}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1 text-[11px]">
+                          <div className="flex justify-between font-mono">
+                            <span className="text-slate-400">Déficit Raiz:</span>
+                            <strong className="text-rose-400">-R$ {deficitValue.toFixed(1)} Bi/ano</strong>
+                          </div>
+
+                          <div className="pt-1.5 border-t border-slate-800/50">
+                            <span className="text-slate-400 block font-semibold text-[10px] uppercase tracking-wider">Impacto Downstream (Clientes):</span>
+                            {impactedCount > 0 ? (
+                              <div className="text-[10px] text-amber-300/90 leading-normal font-mono">
+                                <span>Gargalo Primário: Falta de {segment.produtoGerado} &rarr; Impacta {impactedCount} {impactedCount === 1 ? 'indústria derivada' : 'indústrias derivadas'}</span>
+                                <span className="block text-slate-500 truncate mt-0.5">({impactedNames.slice(0, 3).join(', ')}{impactedNames.length > 3 ? '...' : ''})</span>
+                              </div>
+                            ) : (
+                              <span className="text-[10px] text-slate-500 italic block">Impacta diretamente apenas o consumo de mercado final.</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => {
+                          sound.playClick();
+                          setFunilTargetProductId(segment.id);
+                          setIsFunilConstrucaoOpen(true);
+                        }}
+                        className="w-full py-1.5 px-2 rounded-sm bg-amber-500/10 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <HardHat size={12} className="stroke-[2.5]" />
+                        <span>Licitar Fábrica no PAC</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Sector Tabs & Search Bar */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -882,6 +1103,42 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                 <span>Gargalo de Insumo ({insumosCriticosCount})</span>
               </button>
             )}
+
+            <button
+              onClick={() => { sound.playClick(); setActiveFilter('insumo_critico_faltante'); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                activeFilter === 'insumo_critico_faltante' 
+                  ? 'bg-rose-600 text-white shadow-md font-bold' 
+                  : 'text-rose-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <AlertTriangle size={14} />
+              <span>Insumos Críticos Faltantes ({insumosCriticosFaltantesCount})</span>
+            </button>
+
+            <button
+              onClick={() => { sound.playClick(); setActiveFilter('gargalo_capacidade'); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                activeFilter === 'gargalo_capacidade' 
+                  ? 'bg-orange-600 text-white shadow-md font-bold' 
+                  : 'text-orange-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Factory size={14} />
+              <span>Gargalo de Capacidade Fabril ({gargaloCapacidadeCount})</span>
+            </button>
+
+            <button
+              onClick={() => { sound.playClick(); setActiveFilter('maior_deficit_import'); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all ${
+                activeFilter === 'maior_deficit_import' 
+                  ? 'bg-red-700 text-white shadow-md font-bold' 
+                  : 'text-red-400 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <TrendingUp size={14} />
+              <span>Maior Déficit de Importação ({maiorDeficitCount})</span>
+            </button>
           </div>
 
           {/* Search Box */}
@@ -975,6 +1232,16 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                 key={seg.id}
                 id={`segment-card-${seg.id}`}
                 className="min-w-0 w-full overflow-hidden p-4 bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-lg transition-all flex flex-col justify-between gap-4 group shadow-md duration-300"
+                onMouseEnter={(e) => {
+                  setHoveredSegmentId(seg.id);
+                  setTooltipPosition({ x: e.clientX, y: e.clientY });
+                }}
+                onMouseMove={(e) => {
+                  setTooltipPosition({ x: e.clientX, y: e.clientY });
+                }}
+                onMouseLeave={() => {
+                  setHoveredSegmentId(null);
+                }}
               >
                 {/* Header Segment info */}
                 <div className="space-y-2.5">
@@ -984,9 +1251,12 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                         {seg.icone}
                       </span>
                       <div>
-                        <h3 className="font-bold text-slate-100 text-sm group-hover:text-amber-300 transition-colors">
-                          {seg.nome}
-                        </h3>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h3 className="font-bold text-slate-100 text-sm group-hover:text-amber-300 transition-colors">
+                            {seg.nome}
+                          </h3>
+                          {state.debugMode && <DebugBadge id={seg.id} />}
+                        </div>
                         <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                           <span className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border ${sectorBadgeColor} uppercase tracking-wider`}>
                             {sectorLabel}
@@ -1018,22 +1288,28 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
 
                   {/* Interconnected Input-Output Dependency Box */}
                   <div className="bg-slate-900/80 rounded-lg p-2.5 border border-slate-800 space-y-1.5 text-[11px]">
-                    <div className="flex items-center justify-between text-slate-200">
-                      <span><strong className="text-slate-400 font-semibold">📦 Produto Gerado:</strong> {seg.produtoGerado}</span>
+                    <div className="flex items-center justify-between text-slate-200 flex-wrap gap-1">
+                      <span className="flex items-center gap-1 flex-wrap">
+                        <strong className="text-slate-400 font-semibold">📦 Produto Gerado:</strong> {seg.produtoGerado}
+                        {state.debugMode && <DebugBadge id={seg.produtoGerado} label="Prod:" />}
+                      </span>
                     </div>
 
                     {/* Required Input & Supplier */}
                     <div className="pt-1 border-t border-slate-800/80 flex items-start justify-between gap-1">
                       <div>
                         <span className="text-slate-400 font-semibold block">🔄 Insumo Necessário:</span>
-                        <button
-                          onClick={() => handleJumpToSegment(seg.insumoRequeridoId)}
-                          className="text-left font-medium text-amber-300 hover:text-amber-200 hover:underline flex items-center gap-1 group/btn cursor-pointer"
-                          title={`Ver segmento fornecedor: ${providerName}`}
-                        >
-                          <span>{seg.insumoNome}</span>
-                          <ExternalLink size={12} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:translate-x-0.5 transition-all text-amber-400" />
-                        </button>
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <button
+                            onClick={() => handleJumpToSegment(seg.insumoRequeridoId)}
+                            className="text-left font-medium text-amber-300 hover:text-amber-200 hover:underline flex items-center gap-1 group/btn cursor-pointer"
+                            title={`Ver segmento fornecedor: ${providerName}`}
+                          >
+                            <span>{seg.insumoNome}</span>
+                            <ExternalLink size={12} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:translate-x-0.5 transition-all text-amber-400" />
+                          </button>
+                          {state.debugMode && <DebugBadge id={seg.insumoRequeridoId} label="Insumo:" />}
+                        </div>
                         <span className="text-[10px] text-slate-500 block">
                           Demanda: R$ {seg.demandaInsumoBi} Bi/ano (Fornecedor:{' '}
                           <button
@@ -1549,7 +1825,20 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                           .map(seg => {
                             const isSuperavit = seg.saldoComercialBi >= 0;
                             return (
-                              <tr key={`trade-${seg.id}`} className="hover:bg-slate-900/40 transition-colors">
+                              <tr 
+                                key={`trade-${seg.id}`} 
+                                className="even:bg-slate-900/40 hover:bg-slate-900/60 transition-colors"
+                                onMouseEnter={(e) => {
+                                  setHoveredSegmentId(seg.id);
+                                  setTooltipPosition({ x: e.clientX, y: e.clientY });
+                                }}
+                                onMouseMove={(e) => {
+                                  setTooltipPosition({ x: e.clientX, y: e.clientY });
+                                }}
+                                onMouseLeave={() => {
+                                  setHoveredSegmentId(null);
+                                }}
+                              >
                                 <td className="p-3">
                                   <div className="flex items-center gap-2">
                                     <span className="text-lg bg-slate-900 p-1 rounded border border-slate-800">{seg.icone}</span>
@@ -1573,17 +1862,17 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                                 <td className="p-3 text-slate-300 font-medium">
                                   {seg.produtoGerado}
                                 </td>
-                                <td className="p-3 text-right font-mono text-slate-200 font-bold">
+                                <td className="p-3 text-right font-mono tabular-nums text-slate-200 font-bold">
                                   R$ {seg.producaoAnualBi} Bi
                                 </td>
-                                <td className="p-3 text-right font-mono text-slate-400">
+                                <td className="p-3 text-right font-mono tabular-nums text-slate-400">
                                   R$ {seg.demandaNacionalBi} Bi
                                 </td>
                                 <td className="p-3 text-right font-mono">
-                                  <span className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded border text-xs ${
+                                  <span className={`inline-flex items-center gap-1 font-mono tabular-nums font-bold px-2 py-0.5 rounded border text-xs ${
                                     isSuperavit
-                                      ? 'bg-emerald-950/60 text-emerald-400 border-emerald-800/60'
-                                      : 'bg-rose-950/60 text-rose-400 border-rose-800/60'
+                                      ? 'bg-emerald-950/60 text-emerald-400 border-amber-500/40'
+                                      : 'bg-rose-950/60 text-rose-400 border-sky-500/40'
                                   }`}>
                                     {isSuperavit ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
                                     {isSuperavit ? `+R$ ${seg.saldoComercialBi} Bi` : `-R$ ${Math.abs(seg.saldoComercialBi)} Bi`}
@@ -1848,6 +2137,92 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
           initialProductId={funilTargetProductId}
         />
       )}
+
+      {/* Floating Dependency Tree Tooltip */}
+      {hoveredSegmentId && (() => {
+        const seg = segmentMap.get(hoveredSegmentId);
+        if (!seg) return null;
+
+        const { upstream, downstream } = getDependencyTree(hoveredSegmentId);
+        
+        // Anti-overflow screen edge adjustments
+        const tooltipLeft = tooltipPosition.x + 288 > window.innerWidth ? tooltipPosition.x - 304 : tooltipPosition.x + 16;
+        const tooltipTop = tooltipPosition.y + 220 > window.innerHeight ? tooltipPosition.y - 200 : tooltipPosition.y + 16;
+
+        return (
+          <div 
+            className="fixed z-[100] w-72 bg-[#080b11] border border-slate-700/80 rounded-sm shadow-2xl p-3 text-slate-200 pointer-events-none text-[11px] space-y-2.5 animate-in fade-in duration-100"
+            style={{ 
+              left: `${tooltipLeft}px`, 
+              top: `${tooltipTop}px` 
+            }}
+          >
+            <div className="flex items-center gap-2 border-b border-slate-800 pb-1.5">
+              <span className="text-xl">{seg.icone}</span>
+              <div>
+                <h4 className="font-bold text-white text-xs">{seg.nome}</h4>
+                <span className="text-[10px] text-slate-400">Árvore de Dependência Produtiva</span>
+              </div>
+            </div>
+
+            {/* Upstream (Montante) */}
+            <div className="space-y-1">
+              <span className="text-amber-500/80 font-bold uppercase tracking-wider text-[9px] flex items-center gap-1">
+                <TrendingUp size={10} className="rotate-180" /> Montante (Insumos)
+              </span>
+              {upstream.length === 0 ? (
+                <p className="text-slate-500 italic pl-1">Sem dependência de insumo (Setor Primário/Básico)</p>
+              ) : (
+                <div className="space-y-1.5 pl-1.5 border-l border-slate-800">
+                  {upstream.map((u, index) => {
+                    const isDeficit = u.saldoComercialBi < 0;
+                    return (
+                      <div key={u.id} className="flex items-center justify-between gap-1.5">
+                        <span className="text-slate-300 font-medium truncate max-w-[140px]">
+                          {index > 0 ? '↳ ' : ''}{u.nome}
+                        </span>
+                        <span className={`font-mono text-[9px] px-1 rounded ${
+                          isDeficit ? 'bg-rose-950/60 text-rose-300' : 'bg-slate-900 text-slate-400'
+                        }`}>
+                          {isDeficit ? `Déficit: -R$ ${Math.abs(u.saldoComercialBi).toFixed(1)}Bi` : 'Suprido'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Downstream (Jusante) */}
+            <div className="space-y-1">
+              <span className="text-indigo-400 font-bold uppercase tracking-wider text-[9px] flex items-center gap-1">
+                <TrendingUp size={10} /> Jusante (Setores Dependentes)
+              </span>
+              {downstream.length === 0 ? (
+                <p className="text-slate-500 italic pl-1">Consumido apenas pelo mercado final</p>
+              ) : (
+                <div className="flex flex-wrap gap-1 pl-1 text-[9px]">
+                  {downstream.map(d => {
+                    const isShortage = d.suprimentoInsumoPct < 100;
+                    return (
+                      <span 
+                        key={d.id} 
+                        className={`px-1.5 py-0.5 rounded border leading-tight ${
+                          isShortage 
+                            ? 'bg-amber-950/60 text-amber-300 border-amber-800/40' 
+                            : 'bg-slate-900 text-slate-400 border-slate-800'
+                        }`}
+                      >
+                        {d.nome}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

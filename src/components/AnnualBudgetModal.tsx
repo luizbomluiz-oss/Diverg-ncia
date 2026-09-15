@@ -530,15 +530,33 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                           <span className="font-bold text-slate-300">Alíquota Geral do IVA Dual (% do PIB)</span>
                           <span className="font-mono font-black text-sky-400">{aliquotaImposto.toFixed(1)}%</span>
                         </div>
-                        <input
-                          type="range"
-                          min="10"
-                          max="50"
-                          step="0.5"
-                          value={aliquotaImposto}
-                          onChange={e => setAliquotaImposto(Number(e.target.value))}
-                          className="w-full accent-sky-500 cursor-pointer"
-                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setAliquotaImposto(prev => Math.max(10, Number((prev - 0.5).toFixed(1))));
+                            }}
+                            className="w-7 h-7 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/30 font-bold font-mono text-sm flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                          >-</button>
+                          <input
+                            type="range"
+                            min="10"
+                            max="50"
+                            step="0.5"
+                            value={aliquotaImposto}
+                            onChange={e => setAliquotaImposto(Number(e.target.value))}
+                            className="flex-1 accent-[#d4af37] bg-slate-950 h-1 rounded-lg border border-slate-800/80 cursor-pointer"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setAliquotaImposto(prev => Math.min(50, Number((prev + 0.5).toFixed(1))));
+                            }}
+                            className="w-7 h-7 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/30 font-bold font-mono text-sm flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                          >+</button>
+                        </div>
                         <div className="grid grid-cols-2 text-[10px] text-slate-400 pt-1">
                           <span>Imposto sobre Consumo (IVA): {impostoConsumo.toFixed(1)}%</span>
                           <span>Imposto sobre Renda (Progressivo): {impostoRenda.toFixed(1)}%</span>
@@ -553,15 +571,33 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                           <span className="font-extrabold text-indigo-300">1. Sobre Consumo</span>
                           <span className="font-mono font-black text-indigo-400">{impostoConsumo.toFixed(1)}%</span>
                         </div>
-                        <input
-                          type="range"
-                          min="2"
-                          max="40"
-                          step="0.5"
-                          value={impostoConsumo}
-                          onChange={e => setImpostoConsumo(Number(e.target.value))}
-                          className="w-full accent-indigo-500 cursor-pointer"
-                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setImpostoConsumo(prev => Math.max(2, Number((prev - 0.5).toFixed(1))));
+                            }}
+                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/20 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                          >-</button>
+                          <input
+                            type="range"
+                            min="2"
+                            max="40"
+                            step="0.5"
+                            value={impostoConsumo}
+                            onChange={e => setImpostoConsumo(Number(e.target.value))}
+                            className="flex-1 accent-[#d4af37] bg-slate-950 h-1 rounded-lg border border-slate-800/80 cursor-pointer"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setImpostoConsumo(prev => Math.min(40, Number((prev + 0.5).toFixed(1))));
+                            }}
+                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/20 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                          >+</button>
+                        </div>
                         <p className="text-[10px] text-slate-400 leading-relaxed">
                           Pesa severamente sobre o custo de vida e cesta básica das <span className="text-indigo-300 font-bold">Classes D/E</span>, alimentando a inflação.
                         </p>
@@ -572,15 +608,33 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                           <span className="font-extrabold text-teal-300">2. Sobre Indústria</span>
                           <span className="font-mono font-black text-teal-400">{impostoIndustria.toFixed(1)}%</span>
                         </div>
-                        <input
-                          type="range"
-                          min="1"
-                          max="35"
-                          step="0.5"
-                          value={impostoIndustria}
-                          onChange={e => setImpostoIndustria(Number(e.target.value))}
-                          className="w-full accent-teal-500 cursor-pointer"
-                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setImpostoIndustria(prev => Math.max(1, Number((prev - 0.5).toFixed(1))));
+                            }}
+                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/20 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                          >-</button>
+                          <input
+                            type="range"
+                            min="1"
+                            max="35"
+                            step="0.5"
+                            value={impostoIndustria}
+                            onChange={e => setImpostoIndustria(Number(e.target.value))}
+                            className="flex-1 accent-[#d4af37] bg-slate-950 h-1 rounded-lg border border-slate-800/80 cursor-pointer"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setImpostoIndustria(prev => Math.min(35, Number((prev + 0.5).toFixed(1))));
+                            }}
+                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/20 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                          >+</button>
+                        </div>
                         <p className="text-[10px] text-slate-400 leading-relaxed">
                           Adiciona fricção e <span className="text-teal-300 font-bold">drag produtivo</span> em cascata em todos os 60 setores econômicos da União.
                         </p>
@@ -591,15 +645,33 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                           <span className="font-extrabold text-amber-300">3. Sobre Renda/Lucros</span>
                           <span className="font-mono font-black text-amber-400">{impostoRenda.toFixed(1)}%</span>
                         </div>
-                        <input
-                          type="range"
-                          min="1"
-                          max="35"
-                          step="0.5"
-                          value={impostoRenda}
-                          onChange={e => setImpostoRenda(Number(e.target.value))}
-                          className="w-full accent-amber-500 cursor-pointer"
-                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setImpostoRenda(prev => Math.max(1, Number((prev - 0.5).toFixed(1))));
+                            }}
+                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/20 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                          >-</button>
+                          <input
+                            type="range"
+                            min="1"
+                            max="35"
+                            step="0.5"
+                            value={impostoRenda}
+                            onChange={e => setImpostoRenda(Number(e.target.value))}
+                            className="flex-1 accent-[#d4af37] bg-slate-950 h-1 rounded-lg border border-slate-800/80 cursor-pointer"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setImpostoRenda(prev => Math.min(35, Number((prev + 0.5).toFixed(1))));
+                            }}
+                            className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/20 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                          >+</button>
+                        </div>
                         <p className="text-[10px] text-slate-400 leading-relaxed">
                           Progressivo. Reduz a satisfação das <span className="text-amber-300 font-bold">Classes A/B</span>, mas redistribui a pressão fiscal.
                         </p>
@@ -619,15 +691,33 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                       R$ {emendasParlamentaresBi.toFixed(1)} Bi
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    min="10"
-                    max="150"
-                    step="1"
-                    value={emendasParlamentaresBi}
-                    onChange={e => setEmendasParlamentaresBi(Number(e.target.value))}
-                    className="w-full accent-amber-500 cursor-pointer"
-                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setEmendasParlamentaresBi(prev => Math.max(10, prev - 1));
+                      }}
+                      className="w-7 h-7 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/30 font-bold font-mono text-sm flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                    >-</button>
+                    <input
+                      type="range"
+                      min="10"
+                      max="150"
+                      step="1"
+                      value={emendasParlamentaresBi}
+                      onChange={e => setEmendasParlamentaresBi(Number(e.target.value))}
+                      className="flex-1 accent-[#d4af37] bg-slate-950 h-1 rounded-lg border border-slate-800/80 cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setEmendasParlamentaresBi(prev => Math.min(150, prev + 1));
+                      }}
+                      className="w-7 h-7 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/30 font-bold font-mono text-sm flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                    >+</button>
+                  </div>
                   <p className="text-[11px] text-slate-400">
                     Mais emendas facilitam alianças no Congresso, porém abastecem os caixas partidários tornando leis
                     futuras mais caras.
@@ -640,7 +730,15 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                       <span className="font-mono text-amber-300 font-bold">{pctEmendasObrigatorias}% / {100 - pctEmendasObrigatorias}%</span>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="text-[10px] text-slate-400 whitespace-nowrap">Impositivas ({ (emendasParlamentaresBi * pctEmendasObrigatorias / 100).toFixed(1) } Bi)</span>
+                      <span className="text-[10px] text-slate-400 whitespace-nowrap shrink-0">Impositivas ({ (emendasParlamentaresBi * pctEmendasObrigatorias / 100).toFixed(1) } Bi)</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setPctEmendasObrigatorias(prev => Math.max(50, prev - 5));
+                        }}
+                        className="w-5 h-5 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/10 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                      >-</button>
                       <input
                         type="range"
                         min="50"
@@ -648,9 +746,17 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                         step="5"
                         value={pctEmendasObrigatorias}
                         onChange={e => setPctEmendasObrigatorias(Number(e.target.value))}
-                        className="w-full accent-amber-500 cursor-pointer"
+                        className="flex-1 accent-[#d4af37] bg-slate-950 h-1 rounded-lg border border-slate-800/80 cursor-pointer"
                       />
-                      <span className="text-[10px] text-slate-400 whitespace-nowrap">De % ({ (emendasParlamentaresBi * (100 - pctEmendasObrigatorias) / 100).toFixed(1) } Bi)</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setPctEmendasObrigatorias(prev => Math.min(100, prev + 5));
+                        }}
+                        className="w-5 h-5 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/10 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                      >+</button>
+                      <span className="text-[10px] text-slate-400 whitespace-nowrap shrink-0">De % ({ (emendasParlamentaresBi * (100 - pctEmendasObrigatorias) / 100).toFixed(1) } Bi)</span>
                     </div>
                     <p className="text-[10px] text-slate-400">
                       Emendas obrigatórias asseguram previsibilidade e lealdade das bancadas; emendas de % conferem poder direto de barganha ao Planalto na liberação mensal.
@@ -669,15 +775,33 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                       R$ {salarioMinimoProposto.toLocaleString('pt-BR')}
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    min="1200"
-                    max="5000"
-                    step="10"
-                    value={salarioMinimoProposto}
-                    onChange={e => setSalarioMinimoProposto(Number(e.target.value))}
-                    className="w-full accent-teal-500 cursor-pointer"
-                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setSalarioMinimoProposto(prev => Math.max(1200, prev - 10));
+                      }}
+                      className="w-7 h-7 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/30 font-bold font-mono text-sm flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                    >-</button>
+                    <input
+                      type="range"
+                      min="1200"
+                      max="5000"
+                      step="10"
+                      value={salarioMinimoProposto}
+                      onChange={e => setSalarioMinimoProposto(Number(e.target.value))}
+                      className="flex-1 accent-[#d4af37] bg-slate-950 h-1 rounded-lg border border-slate-800/80 cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setSalarioMinimoProposto(prev => Math.min(5000, prev + 10));
+                      }}
+                      className="w-7 h-7 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/30 font-bold font-mono text-sm flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                    >+</button>
+                  </div>
                   <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
                     <button
                       type="button"
@@ -712,7 +836,7 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
 
                 {/* 4. Dotação Orçamentária e Serviços das Pastas Ministeriais (LOA) */}
                 <div className="p-4 bg-slate-950/80 border border-indigo-500/30 rounded-xl space-y-4 md:col-span-2">
-                  <div className="flex flex-wrap items-center justify-between border-b border-slate-800 pb-2.5 gap-2">
+                  <div className="flex flex-wrap items-center justify-between border-b border-slate-800 pb-2.5 gap-2 border-b border-slate-800 pb-2.5 gap-2">
                     <div className="flex items-center gap-2">
                       <Briefcase size={18} className="text-indigo-400" />
                       <span className="font-bold text-slate-100 text-sm">
@@ -851,15 +975,33 @@ export const AnnualBudgetModal: React.FC<AnnualBudgetModalProps> = ({
                           )}
 
                           <div className="space-y-1">
-                            <input
-                              type="range"
-                              min="500"
-                              max="60000"
-                              step="250"
-                              value={val}
-                              onChange={e => handleUpdateMinisterioBudget(key, m.pasta, Number(e.target.value))}
-                              className={`w-full ${service.accent} cursor-pointer h-2 bg-slate-950 rounded-lg border border-slate-800`}
-                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  sound.playClick();
+                                  handleUpdateMinisterioBudget(key, m.pasta, Math.max(500, val - 250));
+                                }}
+                                className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/20 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                              >-</button>
+                              <input
+                                type="range"
+                                min="500"
+                                max="60000"
+                                step="250"
+                                value={val}
+                                onChange={e => handleUpdateMinisterioBudget(key, m.pasta, Number(e.target.value))}
+                                className="flex-1 accent-[#d4af37] bg-slate-950 h-1 rounded-lg border border-slate-800/80 cursor-pointer"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  sound.playClick();
+                                  handleUpdateMinisterioBudget(key, m.pasta, Math.min(60000, val + 250));
+                                }}
+                                className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/20 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                              >+</button>
+                            </div>
                             <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
                               <span>Titular: {m.nome || 'A Definir'}</span>
                               <span>Min: R$ 500 Mi | Máx: R$ 60 Bi</span>

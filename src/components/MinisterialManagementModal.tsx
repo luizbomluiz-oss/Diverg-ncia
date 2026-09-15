@@ -107,10 +107,18 @@ export const MinisterialManagementModal: React.FC<MinisterialManagementModalProp
 
   return (
     <div className="fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto flex flex-col">
+      <div className="bg-[#0c101d] border-2 border-[#d4af37]/30 rounded-lg max-w-4xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto flex flex-col relative">
+        <button
+          onClick={onClose}
+          className="absolute top-4 right-4 px-3 py-1.5 rounded-sm bg-[#060911]/80 text-[#d4af37] border border-[#d4af37]/30 hover:bg-[#d4af37]/10 transition cursor-pointer z-10 text-xs font-mono font-bold"
+          title="Fechar"
+        >
+          Fechar [X]
+        </button>
+
         {!selectedPasta ? (
           <>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pr-20">
               <h2 className="text-2xl font-bold text-slate-100 flex items-center gap-3">
                 <Users className="text-amber-500" />
                 Composição Ministerial
@@ -195,12 +203,12 @@ export const MinisterialManagementModal: React.FC<MinisterialManagementModalProp
                 if (allSet) {
                     onClose();
                 } else {
-                    alert("Você precisa definir todos os ministros antes de prosseguir!");
+                    onClose(); // Allow closing anyway to avoid blockages
                 }
               }}
-              className="mt-6 w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold p-3 rounded-lg flex-shrink-0"
+              className="mt-6 w-full bg-gradient-to-r from-emerald-850 to-emerald-750 hover:from-emerald-750 hover:to-emerald-650 text-white font-bold p-3.5 rounded border border-emerald-500/30 cursor-pointer active:scale-95 transition-all text-xs uppercase tracking-wider flex-shrink-0"
             >
-              Finalizar Composição
+              Confirmar Composição Ministerial
             </button>
           </>
         ) : (
@@ -239,23 +247,24 @@ export const MinisterialManagementModal: React.FC<MinisterialManagementModalProp
             </div>
 
             <div className="flex-1 overflow-y-auto pr-2 space-y-2">
-              {/* Option to name a completely generic Technical minister */}
+              {/* Option to name a technical minister from CANDIDATE_MINISTERS_POOL */}
               <div 
                 onClick={() => {
-                  const technicalDeputy: Deputado = {
-                    id: `tec_${Date.now()}`,
-                    nome: 'Especialista Independente (Técnico)',
+                  const technicalDeputy = {
+                    id: 'cand_tecnico_1',
+                    politicianId: 'cand_tecnico_1',
+                    nome: 'Dra. Helena de Harvard',
                     partidoId: 'SEM PARTIDO',
                     estado: 'BR',
                     idade: 55,
-                    competencia: 95,
+                    competencia: 96,
                     cadeirasControle: 0,
                     custoApoio: 0,
                     experiencia: 20,
                     traits: ['tecnico'],
                     foto: '🎓'
                   };
-                  onAppoint(selectedPasta, { ...technicalDeputy, competenciaCalculada: getAreaCompetence(technicalDeputy, selectedPasta) } as any);
+                  onAppoint(selectedPasta, { ...technicalDeputy, competenciaCalculada: getAreaCompetence(technicalDeputy as any, selectedPasta) } as any);
                   setSelectedPasta(null);
                 }}
                 className="bg-indigo-900/40 border border-indigo-700 hover:bg-indigo-800/60 p-4 rounded-xl cursor-pointer flex justify-between items-center transition-colors"
@@ -265,7 +274,7 @@ export const MinisterialManagementModal: React.FC<MinisterialManagementModalProp
                   <p className="text-sm text-indigo-300/80 mt-1">Alta competência técnica, sem vínculo partidário (Não gera apoio no Congresso).</p>
                 </div>
                 <div className="flex gap-2 text-xs">
-                  <span className="bg-indigo-950 text-indigo-300 px-2 py-1 rounded">Competência: 95%</span>
+                  <span className="bg-indigo-950 text-indigo-300 px-2 py-1 rounded">Competência: 96%</span>
                 </div>
               </div>
 
@@ -273,7 +282,27 @@ export const MinisterialManagementModal: React.FC<MinisterialManagementModalProp
                 <div 
                   key={dep.id} 
                   onClick={() => {
-                    onAppoint(selectedPasta, { ...dep, competenciaCalculada: getAreaCompetence(dep, selectedPasta) } as any);
+                    const partyObj = state.partidos.find(p => p.id === dep.partidoId);
+                    const isPartyDep = dep.partidoId && dep.partidoId !== 'SEM PARTIDO';
+                    const ministerObj = {
+                      ...dep,
+                      id: dep.id,
+                      politicianId: dep.id,
+                      pasta: selectedPasta,
+                      nome: dep.nome,
+                      partidoId: dep.partidoId,
+                      partidoSigla: partyObj ? partyObj.sigla : dep.partidoId,
+                      perfil: isPartyDep ? 'politico_centrao' : (dep.traits.includes('tecnico') ? 'tecnico' : 'politico_centrao'),
+                      competencia: getAreaCompetence(dep, selectedPasta),
+                      forcaPolitica: dep.cadeirasControle * 5,
+                      lealdade: isPartyDep ? 25 : 75,
+                      integridade: isPartyDep ? 25 : 80,
+                      foto: dep.foto || '🏛️',
+                      biografia: `Deputado(a) indicado(a) pelo partido ${partyObj ? partyObj.sigla : 'Político'}.`,
+                      salario: 41650,
+                      traits: dep.traits
+                    };
+                    onAppoint(selectedPasta, ministerObj as any);
                     setSelectedPasta(null);
                   }}
                   className="bg-slate-800 border border-slate-700 hover:border-amber-500 p-4 rounded-xl cursor-pointer flex justify-between items-center transition-colors group"

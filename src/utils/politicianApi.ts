@@ -5,6 +5,12 @@ const portraitCache: Record<string, string> = JSON.parse(
 );
 
 export const POLITICIAN_WIKI_MAP: Record<string, string> = {
+  // Congress Leaders
+  "Arthur Lira": "Arthur Lira",
+  "1016": "Arthur Lira",
+  "Rodrigo Pacheco": "Rodrigo Pacheco",
+  "1015": "Rodrigo Pacheco",
+
   // Governors
   SP: "Tarcísio de Freitas",
   MG: "Romeu Zema",
@@ -88,7 +94,12 @@ export const POLITICIAN_WIKI_MAP: Record<string, string> = {
 export const EXPLICIT_PORTRAITS: Record<string, string> = {
   jur_paulo_gonet: "/photos/paulo_gonet.jpg",
   pgr_fora_1: "/photos/paulo_gonet.jpg",
-  "Paulo Gonet Branco": "/photos/paulo_gonet.jpg"
+  "Paulo Gonet Branco": "/photos/paulo_gonet.jpg",
+  "Arthur Lira": "https://www.camara.leg.br/internet/deputado/bandep/204379.jpg",
+  "1016": "https://www.camara.leg.br/internet/deputado/bandep/204379.jpg",
+  "Rodrigo Pacheco": "https://www.senado.leg.br/senadores/img/perfil/5558.jpg",
+  "1015": "https://www.senado.leg.br/senadores/img/perfil/5558.jpg",
+  "2001": "https://www.senado.leg.br/senadores/img/perfil/5558.jpg"
 };
 
 // Force clear stale cache for Paulo Gonet if present

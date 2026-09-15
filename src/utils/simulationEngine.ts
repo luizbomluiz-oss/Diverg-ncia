@@ -1,12 +1,14 @@
 import { GameState, Deputy, Party, PoliticalParty, LawProject, Trait } from '../types';
 import { simularDesviosMensais, processarInqueritosMensais } from './desvioCorrupcaoLogic';
 import { checkEventTriggers } from './eventEngine';
+import { getPoliticianEffectiveStats, getAttributeModifier, getPragmatismImpact } from './politicianEvaluator';
+import { evaluateLeadershipPartyFidelity, evaluatePragmatismBargain } from './congressEvaluator';
 
 /**
  * TRAIT_IMPACT_MAP maps deputy traits to the relevant impact fields in LawProject
  * to determine the thematic interest alignment.
  */
-const TRAIT_IMPACT_MAP: Record<Trait, { impactKey: keyof LawProject, weight: number }[]> = {
+const TRAIT_IMPACT_MAP: Record<string, { impactKey: keyof LawProject, weight: number }[]> = {
   'ruralista': [{ impactKey: 'impactoAgro', weight: 2.0 }],
   'sindicalista': [{ impactKey: 'impactoClasses', weight: 1.5 }],
   'tecnico': [{ impactKey: 'impactoMercado', weight: 1.0 }, { impactKey: 'impactoFiscal', weight: 0.8 }],
@@ -15,11 +17,19 @@ const TRAIT_IMPACT_MAP: Record<Trait, { impactKey: keyof LawProject, weight: num
   'liberall': [{ impactKey: 'impactoMercado', weight: 2.0 }, { impactKey: 'impactoFiscal', weight: 1.0 }],
   'desenvolvimentista': [{ impactKey: 'impactoInfraestrutura', weight: 2.0 }, { impactKey: 'impactoPIB', weight: 1.2 }],
   'centrao': [{ impactKey: 'impactoInfraestrutura', weight: 1.0 }],
-  'seguranca': [{ impactKey: 'impactoCriminalidade', weight: -2.0 }], // crime reduction is liked by security faction
+  'seguranca': [{ impactKey: 'impactoCriminalidade', weight: -2.0 }],
   'evangelico': [{ impactKey: 'impactoEvangelicos', weight: 2.0 }],
   'lider': [],
   'popular': [{ impactKey: 'impactoPopularidade', weight: 1.5 }],
   'impopular': [],
+  'technocrat': [{ impactKey: 'impactoMercado', weight: 1.0 }, { impactKey: 'impactoFiscal', weight: 0.8 }],
+  'visionary': [{ impactKey: 'impactoIDH', weight: 15.0 }, { impactKey: 'impactoPopularidade', weight: 0.8 }, { impactKey: 'impactoMeioAmbiente', weight: 1.5 }],
+  'reactionary': [{ impactKey: 'impactoEvangelicos', weight: 2.0 }],
+  'austerity_focused': [{ impactKey: 'impactoMercado', weight: 2.0 }, { impactKey: 'impactoFiscal', weight: 1.0 }],
+  'nationalist': [{ impactKey: 'impactoAgro', weight: 2.0 }],
+  'populist': [{ impactKey: 'impactoPopularidade', weight: 1.5 }],
+  'pragmatic': [{ impactKey: 'impactoInfraestrutura', weight: 1.0 }],
+  'charismatic': [{ impactKey: 'impactoPopularidade', weight: 1.5 }]
 };
 
 /**
@@ -74,6 +84,11 @@ export function calculateDeputyVotes(state: GameState, law: LawProject): {
     a => a.tipoPauta === 'governabilidade_geral' || a.leiId === law.id
   );
 
+  // Efeitos das Competências Presidenciais (Articulação e Pragmatismo nos Bastidores)
+  const presStats = state.presidente ? getPoliticianEffectiveStats(state.presidente, state) : null;
+  const articulationMod = presStats ? getAttributeModifier(presStats.articulation) : 0;
+  const pragmatismImpact = presStats ? getPragmatismImpact(presStats.pragmatism) : { pactFidelityMultiplier: 1, jealousyDampenerMultiplier: 1 };
+
   deputies.forEach(dep => {
     const party = parties.find(p => p.id === dep.partidoId);
     if (!party) {
@@ -123,10 +138,12 @@ export function calculateDeputyVotes(state: GameState, law: LawProject): {
     }
     alignmentScore = Math.max(-25, Math.min(25, alignmentScore));
 
-    // 2. Government Loyalty Score (-30 to 30)
+    // 2. Government Loyalty Score (-30 to 30) com Liderança sobre Bancadas
     let loyaltyScore = 0;
     const orientacao = law.orientacaoGoverno || 'favoravel';
-    const effectiveLoyalty = ((party.lealdade || 50) + (dep.fidelidadeGoverno || dep.lealdade || dep.opiniaoPresidente || 50)) / 2;
+    const { partyFidelityMultiplier } = evaluateLeadershipPartyFidelity(state);
+    const rawLoyalty = ((party.lealdade || 50) + (dep.fidelidadeGoverno || dep.lealdade || dep.opiniaoPresidente || 50)) / 2;
+    const effectiveLoyalty = Math.min(100, Math.max(0, rawLoyalty * partyFidelityMultiplier));
 
     if (orientacao === 'favoravel') {
       if (party.posicaoAtual === 'base') {
@@ -146,6 +163,13 @@ export function calculateDeputyVotes(state: GameState, law: LawProject): {
       }
     }
 
+    // Modulação por Articulação Política (Bônus de +1% por pt > 10; Penalidade de -5% por pt < 10)
+    if (loyaltyScore > 0) {
+      loyaltyScore = loyaltyScore * (1 + articulationMod);
+    } else if (loyaltyScore < 0) {
+      loyaltyScore = loyaltyScore * Math.max(0.4, 1 - (articulationMod * 0.5));
+    }
+
     // 3. Thematic Faction Interest Score (-15 to 15)
     let themeScore = 0;
     dep.traits.forEach(trait => {
@@ -159,13 +183,14 @@ export function calculateDeputyVotes(state: GameState, law: LawProject): {
     });
     themeScore = Math.max(-15, Math.min(15, themeScore));
 
-    // 4. Amendments Received Score (0 to 30)
-    let emendmentScore = Math.min(20, (dep.emendasRecebidas || 0) * 15.0);
+    // 4. Amendments Received Score (0 to 30) com Pragmatismo nas Negociações
+    const { emendaEfficacyMultiplier } = evaluatePragmatismBargain(state);
+    let emendmentScore = Math.min(25, (dep.emendasRecebidas || 0) * 15.0 * emendaEfficacyMultiplier);
     
-    // Add bonus if party is in an active bargain agreement for this vote
+    // Add bonus if party is in an active bargain agreement for this vote (ampliado por Pragmatismo)
     const hasPact = activePacts.some(a => a.partidoId === party.id);
     if (hasPact) {
-      emendmentScore += 10.0;
+      emendmentScore += 10.0 * Math.max(0.5, pragmatismImpact.pactFidelityMultiplier);
     }
 
     // 5. Party Dissatisfaction / Jealousy Penalty (0 to 25 subtracted)
@@ -196,7 +221,10 @@ export function calculateDeputyVotes(state: GameState, law: LawProject): {
     if (party.humorPresidente !== undefined) {
       dissatisfactionPenalty += Math.max(0, -party.humorPresidente / 10);
     }
-    dissatisfactionPenalty = Math.min(25, dissatisfactionPenalty);
+
+    // Amortecimento ou exacerbação de atritos pelo Pragmatismo Presidencial
+    dissatisfactionPenalty = dissatisfactionPenalty * pragmatismImpact.jealousyDampenerMultiplier;
+    dissatisfactionPenalty = Math.min(30, dissatisfactionPenalty);
 
     // Score synthesis
     const finalScore = 30 + alignmentScore + loyaltyScore + themeScore + emendmentScore - dissatisfactionPenalty;

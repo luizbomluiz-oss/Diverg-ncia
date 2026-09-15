@@ -14,7 +14,8 @@ import {
   Calendar,
   Play,
   Dices,
-  BookOpen
+  BookOpen,
+  Sparkles
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -24,6 +25,7 @@ interface HeaderProps {
   onToggleSound: () => void;
   onExitToMenu: () => void;
   onOpenTutorial: () => void;
+  onToggleDebugMode?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -32,7 +34,8 @@ export const Header: React.FC<HeaderProps> = ({
   soundEnabled,
   onToggleSound,
   onExitToMenu,
-  onOpenTutorial
+  onOpenTutorial,
+  onToggleDebugMode
 }) => {
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
   const [isRoadmapOpen, setIsRoadmapOpen] = useState(false);
@@ -41,7 +44,7 @@ export const Header: React.FC<HeaderProps> = ({
   const currentActions = state.acoesRestantes !== undefined ? state.acoesRestantes : maxActions;
 
   return (
-    <header className="fixed top-0 left-0 right-0 h-14 bg-[#0c101d] border-b border-slate-800/80 z-50 flex items-center justify-between px-4 sm:px-6 shadow-2xl backdrop-blur-md select-none">
+    <header className="fixed top-0 left-0 right-0 h-14 bg-[#0b0e17] border-b border-[#d4af37]/30 z-50 flex items-center justify-between px-4 sm:px-6 shadow-2xl backdrop-blur-md select-none">
       {/* Left: Brand & Date & Actions */}
       <div className="flex items-center gap-4">
         {/* Coat of arms / Flag */}
@@ -77,11 +80,34 @@ export const Header: React.FC<HeaderProps> = ({
             sound.playClick();
             setIsRoadmapOpen(true);
           }}
-          className="border border-amber-500/40 bg-amber-950/20 text-amber-400 hover:bg-amber-900/30 font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-sm shadow-md transition-all cursor-pointer hidden sm:flex items-center gap-1 active:scale-95"
+          className="border border-amber-500/40 bg-amber-950/20 text-amber-400 hover:bg-amber-900/30 font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-sm shadow-md transition-all cursor-pointer hidden sm:flex items-center gap-1 active:scale-95 hover:border-slate-600"
           title="Ver Futuras Atualizações"
           id="header-roadmap-btn"
         >
-          🔮 PRÓXIMAS ATUALIZAÇÕES
+          <Sparkles size={11} className="text-amber-500/80 shrink-0" />
+          <span>PRÓXIMAS ATUALIZAÇÕES</span>
+        </button>
+
+        {/* Debug Mode Toggle */}
+        <button
+          onClick={() => {
+            sound.playClick();
+            onToggleDebugMode?.();
+          }}
+          className={`border border-yellow-500/50 text-yellow-400 bg-yellow-950/30 text-xs font-mono px-2 py-1 rounded-sm shadow-md transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 select-none ${
+            state.debugMode
+              ? 'bg-yellow-900/60 ring-1 ring-yellow-400 font-bold shadow-[0_0_10px_rgba(234,179,8,0.35)] text-yellow-200'
+              : 'hover:bg-yellow-900/40 opacity-80 hover:opacity-100'
+          }`}
+          title="Alternar Modo de Depuração / Debug Mode (Atalho: Ctrl + Shift + D)"
+          id="header-debug-toggle-btn"
+        >
+          <span>🐞 DEBUG</span>
+          {state.debugMode && (
+            <span className="text-[9px] px-1 py-0.2 rounded bg-yellow-400 text-slate-950 font-black font-sans leading-none uppercase">
+              ON
+            </span>
+          )}
         </button>
 
         {/* Action point badges - Thinner style */}
@@ -151,7 +177,7 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="flex items-center gap-2">
         {/* Responsive mobile indicators */}
         <div className="flex lg:hidden items-center gap-2 mr-1 text-[11px] border-r border-slate-850 pr-2">
-          <span className="text-blue-400 font-mono font-bold" title="Aprovação">{state.popularidade.geral}% 👍</span>
+          <span className="text-blue-400 font-mono font-bold" title="Aprovação">{state.popularidade.geral}%</span>
           <span className="text-amber-300 font-mono font-bold" title="Dólar">R${state.economia.dolar.toFixed(1)}</span>
         </div>
 

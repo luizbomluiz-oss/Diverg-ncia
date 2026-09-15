@@ -1,11 +1,15 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { GameState, Governor, RegionId } from '../types';
+import { GameState, Governor, RegionId, Prefeito } from '../types';
+import { BalanceteOrcamentarioCard } from './BalanceteOrcamentarioCard';
 import { sound } from '../utils/audio';
 import { BRAZIL_MAP_PATHS, BrazilStateSvgData } from '../data/brazilMapData';
 import { Avatar } from './Avatar';
 import { GOVERNOR_PORTRAITS } from '../data/governorPortraits';
 import { geoMercator, geoPath, geoArea } from 'd3-geo';
 import { feature } from 'topojson-client';
+import { PoliticianDossierModal } from './PoliticianDossierModal';
+import { InteractiveGlobe3D } from './InteractiveGlobe3D';
+import { TITLE_IDS } from '../types/office';
 
 /**
  * Normaliza polígonos GeoJSON (IBGE v3) para garantir a ordem dos anéis (Right-Hand Rule)
@@ -33,6 +37,34 @@ export const normalizeGeoJson = (geoData: any) => {
   });
   return geoData;
 };
+
+/**
+ * Extrai a sigla da UF (2 letras) de qualquer propriedade GeoJSON
+ */
+export const getUfFromFeature = (feature: any): string => {
+  if (!feature) return '';
+  const p = feature.properties || {};
+  let raw = p.sigla || p.UF || p.UF_05 || p.state || p.uf || p.postal || p.STATE_ABBR || p.STATE_NAME || feature.id || '';
+  if (typeof raw === 'string' && raw.length === 2 && raw.toUpperCase() !== 'BR') {
+    return raw.toUpperCase();
+  }
+  const nameMap: Record<string, string> = {
+    'Acre': 'AC', 'Alagoas': 'AL', 'Amapá': 'AP', 'Amapa': 'AP', 'Amazonas': 'AM',
+    'Bahia': 'BA', 'Ceará': 'CE', 'Ceara': 'CE', 'Distrito Federal': 'DF',
+    'Espírito Santo': 'ES', 'Espirito Santo': 'ES', 'Goiás': 'GO', 'Goias': 'GO',
+    'Maranhão': 'MA', 'Maranhao': 'MA', 'Mato Grosso': 'MT', 'Mato Grosso do Sul': 'MS',
+    'Minas Gerais': 'MG', 'Pará': 'PA', 'Para': 'PA', 'Paraíba': 'PB', 'Paraiba': 'PB',
+    'Paraná': 'PR', 'Parana': 'PR', 'Pernambuco': 'PE', 'Piauí': 'PI', 'Piaui': 'PI',
+    'Rio de Janeiro': 'RJ', 'Rio Grande do Norte': 'RN', 'Rio Grande do Sul': 'RS',
+    'Rondônia': 'RO', 'Rondonia': 'RO', 'Roraima': 'RR', 'Santa Catarina': 'SC',
+    'São Paulo': 'SP', 'Sao Paulo': 'SP', 'Sergipe': 'SE', 'Tocantins': 'TO'
+  };
+  const name = p.name || p.nome || p.NOME || p.Estado || p.estado || p.description || '';
+  if (name && nameMap[name]) return nameMap[name];
+  if (typeof raw === 'string' && nameMap[raw]) return nameMap[raw];
+  if (typeof raw === 'string') return raw.toUpperCase();
+  return String(raw).toUpperCase();
+};
 import { 
   Globe2, 
   MapPin, 
@@ -52,6 +84,7 @@ import {
   SlidersHorizontal,
   Search,
   Maximize2,
+  Minimize2,
   ZoomIn,
   ZoomOut,
   RotateCcw,
@@ -66,6 +99,7 @@ import {
   Clock,
   Coins,
   HardHat,
+  ShieldCheck,
   X
 } from 'lucide-react';
 import { 
@@ -82,7 +116,7 @@ import {
   getMicrorregiaoCapacity 
 } from '../utils/industrySlotLogic';
 import { IndustryCategory } from '../types';
-import { PainelDetalhesRegiao } from './PainelDetalhesRegiao';
+import { PainelDetalhesRegiao, formatMoedaBR } from './PainelDetalhesRegiao';
 
 interface MapaBrasilPopularidadeProps {
   state: GameState;
@@ -113,6 +147,8 @@ export interface StatePopularityInfo {
   strokeColor: string;
   badgeBg: string;
   badgeText: string;
+  caixaAtual: number; // Saldo do Estado em R$ Bi
+  repasseLOA: number; // Repasse mensal/anual em R$ Bi
 }
 
 export interface GeopoliticalCountry {
@@ -365,10 +401,14 @@ export interface Municipality {
   demand: string;
   mayor: string;
   party: string;
+  prefeitoId?: string;
+  prefeito?: Prefeito;
   initialApproval: number;
   pibRegional: string;
   deputadosRegionais: number;
   alinhamentoPrefeito: number;
+  caixaAtual: number; // Saldo do Município em R$ Bi (ex: 0.120 = R$ 120 Mi)
+  repasseLOA: number; // Repasse mensal em R$ Bi (ex: 0.015 = R$ 15 Mi/mês)
 }
 
 export const PARTY_INFO: Record<string, { bg: string; text: string; border: string }> = {
@@ -386,6 +426,7 @@ export const PARTY_INFO: Record<string, { bg: string; text: string; border: stri
 };
 
 export const getMunicipalitiesForState = (uf: string, stateName: string): Municipality[] => {
+  const ufLower = uf.toLowerCase();
   return [
     { 
       id: `${uf}-capital`, 
@@ -395,10 +436,13 @@ export const getMunicipalitiesForState = (uf: string, stateName: string): Munici
       demand: 'Modernização de Hospitais e Linhas de Ônibus', 
       mayor: 'Prefeito Ricardo Albuquerque', 
       party: 'PSD',
+      prefeitoId: `pref-${ufLower}-capital`,
       initialApproval: 48,
       pibRegional: 'R$ 145.2 Bi',
       deputadosRegionais: 18,
-      alinhamentoPrefeito: 80
+      alinhamentoPrefeito: 80,
+      caixaAtual: 0.120, // R$ 120 Mi
+      repasseLOA: 0.015  // R$ 15 Mi/mês
     },
     { 
       id: `${uf}-industrial`, 
@@ -408,10 +452,13 @@ export const getMunicipalitiesForState = (uf: string, stateName: string): Munici
       demand: 'Zonas Especiais de Incentivo Fiscal e Logística', 
       mayor: 'Prefeita Sônia Moraes', 
       party: 'MDB',
+      prefeitoId: `pref-${ufLower}-industrial`,
       initialApproval: 52,
       pibRegional: 'R$ 92.4 Bi',
       deputadosRegionais: 11,
-      alinhamentoPrefeito: 55
+      alinhamentoPrefeito: 55,
+      caixaAtual: 0.085, // R$ 85 Mi
+      repasseLOA: 0.010  // R$ 10 Mi/mês
     },
     { 
       id: `${uf}-rural`, 
@@ -421,10 +468,13 @@ export const getMunicipalitiesForState = (uf: string, stateName: string): Munici
       demand: 'Recuperação de Estradas Rurais e Conectividade', 
       mayor: 'Prefeito Arnaldo Barbosa', 
       party: 'PL',
+      prefeitoId: `pref-${ufLower}-rural`,
       initialApproval: 63,
       pibRegional: 'R$ 44.8 Bi',
       deputadosRegionais: 6,
-      alinhamentoPrefeito: 92
+      alinhamentoPrefeito: 92,
+      caixaAtual: 0.045, // R$ 45 Mi
+      repasseLOA: 0.006  // R$ 6 Mi/mês
     },
     { 
       id: `${uf}-coast`, 
@@ -434,10 +484,13 @@ export const getMunicipalitiesForState = (uf: string, stateName: string): Munici
       demand: 'Controle de Marés, Turismo e Saneamento Básico', 
       mayor: 'Prefeito Marcelo Ribeiro', 
       party: 'UNIÃO',
+      prefeitoId: `pref-${ufLower}-coast`,
       initialApproval: 44,
       pibRegional: 'R$ 31.5 Bi',
       deputadosRegionais: 4,
-      alinhamentoPrefeito: 35
+      alinhamentoPrefeito: 35,
+      caixaAtual: 0.055, // R$ 55 Mi
+      repasseLOA: 0.008  // R$ 8 Mi/mês
     }
   ];
 };
@@ -447,13 +500,17 @@ export const getLocalLeadership = (
   muniName: string,
   uf: string,
   fallbackModel: Municipality
-): { mayor: string; party: string; pibRegional: string; population: string } => {
+): { mayor: string; party: string; pibRegional: string; population: string; prefeitoId: string } => {
+  const cleanMuniId = muniId.toLowerCase().replace(/[^a-z0-9]/g, '-');
+  const prefeitoId = `pref-${uf.toLowerCase()}-${cleanMuniId}`;
+
   if (muniId.endsWith('-capital') || muniId.endsWith('-industrial') || muniId.endsWith('-rural') || muniId.endsWith('-coast')) {
     return {
       mayor: fallbackModel.mayor,
       party: fallbackModel.party || 'PSD',
       pibRegional: fallbackModel.pibRegional,
-      population: fallbackModel.population
+      population: fallbackModel.population,
+      prefeitoId: fallbackModel.prefeitoId || prefeitoId
     };
   }
 
@@ -493,7 +550,8 @@ export const getLocalLeadership = (
     mayor,
     party,
     pibRegional,
-    population: popStr
+    population: popStr,
+    prefeitoId
   };
 };
 
@@ -508,7 +566,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
   const [selectedStateUf, setSelectedStateUf] = useState<string>('SP');
   const [hoveredStateUf, setHoveredStateUf] = useState<string | null>(null);
   const [metricMode, setMetricMode] = useState<MetricViewMode>('aprovacao');
-  const [viewLayout, setViewLayout] = useState<'mapa' | 'grade' | 'industrias'>('mapa');
+  const [viewLayout, setViewLayout] = useState<'mapa' | 'grade' | 'governadores' | 'industrias'>('mapa');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [hoveredCountryId, setHoveredCountryId] = useState<string | null>(null);
@@ -518,9 +576,41 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
   const [localMunicipalAlignments, setLocalMunicipalAlignments] = useState<Record<string, number>>({});
   const [localToast, setLocalToast] = useState<string | null>(null);
 
+  // Navegação Contínua em Loop 360° no Mapa-Múndi (Estilo Victoria / Globo)
+  const [worldRotationLon, setWorldRotationLon] = useState<number>(0);
+  const [worldScale, setWorldScale] = useState<number>(125);
+  const [isDraggingWorldMap, setIsDraggingWorldMap] = useState<boolean>(false);
+  const [worldDragStart, setWorldDragStart] = useState<{ x: number; initialLon: number }>({ x: 0, initialLon: 0 });
+  const [isDossierCollapsed, setIsDossierCollapsed] = useState<boolean>(false);
+
   // Modal de Construção de Indústrias & Fila de Obras
   const [isBuildModalOpen, setIsBuildModalOpen] = useState<boolean>(false);
   const [isBuildQueueModalOpen, setIsBuildQueueModalOpen] = useState<boolean>(false);
+
+  const [isDossierOpen, setIsDossierOpen] = useState<boolean>(false);
+  const [dossierPolitician, setDossierPolitician] = useState<any>(null);
+
+  const openGovernorDossier = (st: any) => {
+    sound.playClick();
+    const charId = st.governador.characterId || Math.abs(String(st.governador.nome).split('').reduce((acc: number, char: string) => {
+      acc = ((acc << 5) - acc) + char.charCodeAt(0);
+      return acc & acc;
+    }, 0)) % 10000 + 6000;
+
+    setDossierPolitician({
+      characterId: charId,
+      nome: st.governador.nome,
+      foto: GOVERNOR_PORTRAITS[st.uf] || `/photos/governador_generic.jpg`,
+      partido: st.governador.partido,
+      cargo: `Governador do Estado`,
+      estado: st.uf,
+      idade: st.governador.idade || 52,
+      biografia: st.governador.biografia || `Governador eleito do Estado de ${st.nome} (${st.uf}). Alinhamento federal de ${st.governador.afinidadeGoverno}% e popularidade local de ${st.governador.aprovacaoLocal}%.`,
+      traits: st.governador.traits, // Permite que o modal chame getPoliticianDefaultTraits automaticamente
+      titleId: TITLE_IDS.TITLE_GOVERNOR,
+    });
+    setIsDossierOpen(true);
+  };
   const [buildCategoryFilter, setBuildCategoryFilter] = useState<IndustryCategory | 'todos'>('todos');
 
   // Dynamic IBGE and State Map Navigation & Zoom Controls
@@ -549,21 +639,58 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
   // D3 Projections
   const worldProjection = useMemo(() => {
     return geoMercator()
-      .scale(85)
-      .center([0, 20])
-      .translate([325, 190]);
-  }, []);
+      .scale(worldScale)
+      .rotate([worldRotationLon, 0])
+      .center([0, 15])
+      .translate([390, 230]);
+  }, [worldRotationLon, worldScale]);
+
+  const handleMouseDownWorldMap = (e: React.MouseEvent) => {
+    if (isWorldZooming) return;
+    setIsDraggingWorldMap(true);
+    setWorldDragStart({ x: e.clientX, initialLon: worldRotationLon });
+  };
+
+  const handleMouseMoveWorldMap = (e: React.MouseEvent) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setMousePos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    if (!isDraggingWorldMap) return;
+    const dx = e.clientX - worldDragStart.x;
+    const sensitivity = 0.38 / (worldScale / 100);
+    const newLon = worldDragStart.initialLon + dx * sensitivity;
+    setWorldRotationLon(newLon);
+  };
+
+  const handleMouseUpWorldMap = () => {
+    setIsDraggingWorldMap(false);
+  };
+
+  const handleWheelWorldMap = (e: React.WheelEvent) => {
+    const delta = e.deltaY < 0 ? 10 : -10;
+    setWorldScale(prev => Math.min(320, Math.max(65, prev + delta)));
+  };
 
   const worldPathGenerator = useMemo(() => {
     return geoPath().projection(worldProjection);
   }, [worldProjection]);
 
   const brazilProjection = useMemo(() => {
+    if (brazilGeoJson && brazilGeoJson.features && brazilGeoJson.features.length > 0) {
+      try {
+        const proj = geoMercator().fitSize([580, 580], brazilGeoJson);
+        const sc = proj.scale();
+        if (sc && !isNaN(sc) && sc > 0) {
+          return proj;
+        }
+      } catch (e) {
+        console.error('Error fitting Brazil bounds:', e);
+      }
+    }
     return geoMercator()
       .scale(550)
       .center([-55, -15]) // Center of Brazil
       .translate([310, 310]); // Center in the 620x620 viewBox
-  }, []);
+  }, [brazilGeoJson]);
 
   const brazilPathGenerator = useMemo(() => {
     return geoPath().projection(brazilProjection);
@@ -583,7 +710,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
     }
     if (brazilGeoJson && brazilGeoJson.features && brazilGeoJson.features.length > 0) {
       const stFeat = brazilGeoJson.features.find((f: any) => {
-        const uf = (f.properties?.sigla || f.properties?.state || f.properties?.UF || '').toUpperCase();
+        const uf = getUfFromFeature(f);
         return uf === selectedStateUf;
       });
       if (stFeat) {
@@ -1005,6 +1132,9 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
         }
       }
 
+      const cEst = state.caixaEstadual?.[svgState.uf] ?? (STATE_BASE_PIB[svgState.uf] ? STATE_BASE_PIB[svgState.uf] * 0.01 : 1.50);
+      const rLoa = Math.round((cEst * 0.08) * 100) / 100;
+
       return {
         uf: svgState.uf,
         nome: svgState.nome,
@@ -1020,10 +1150,20 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
         fillColor,
         strokeColor,
         badgeBg,
-        badgeText
+        badgeText,
+        caixaAtual: cEst,
+        repasseLOA: rLoa
       };
     });
   }, [state.popularidade, state.governadores, metricMode]);
+
+  const statePopularityMap = useMemo(() => {
+    const map: Record<string, typeof stateDataList[0]> = {};
+    stateDataList.forEach(st => {
+      map[st.uf] = st;
+    });
+    return map;
+  }, [stateDataList]);
 
   // Estado ativo selecionado
   const activeSelectedState = useMemo(() => {
@@ -1087,105 +1227,43 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
     return 'Aprovação do Governador';
   };
 
+  // Dynamic search placeholder based on current navigation level & subdivision type
+  const currentSearchPlaceholder = useMemo(() => {
+    if (mapLevel === 'world') return 'Buscar país...';
+    if (mapLevel === 'country') return 'Buscar estado/UF...';
+    return subdivisionType === 'microrregiao' ? 'Buscar microrregião...' : 'Buscar município...';
+  }, [mapLevel, subdivisionType]);
+
   return (
-    <div className="bg-slate-900 rounded-2xl border border-slate-800 p-4 sm:p-6 space-y-6 shadow-2xl">
-      {/* Header & Subtitle */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shadow-inner">
-              <Globe2 size={22} />
-            </div>
-            <div>
-              <h2 className="text-lg sm:text-xl font-bold font-cinzel text-slate-100 flex items-center gap-2">
-                Mapa Interativo do Brasil & Popularidade nos 27 Estados
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Clique nos estados no mapa vetorial para inspecionar aprovação popular, bancadas federais e articulação com governadores.
-              </p>
-            </div>
-          </div>
+    <div className="relative w-full h-[calc(100vh-115px)] min-h-[500px] rounded-2xl overflow-hidden bg-[#02050c] border border-slate-800/60 shadow-2xl flex flex-col select-none">
+      {/* Local Toast Alert */}
+      {localToast && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 bg-emerald-950/95 text-emerald-100 border border-emerald-500/80 rounded-xl px-4 py-2 text-xs font-semibold shadow-2xl flex items-center gap-2 animate-bounce font-mono backdrop-blur-md">
+          <CheckCircle2 size={16} className="text-emerald-400 shrink-0 animate-pulse" />
+          <span>{localToast}</span>
         </div>
+      )}
 
-        {/* View Toggle & Search */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Buscar estado, UF ou gov..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500 w-44 sm:w-56"
-            />
-          </div>
-
-          <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
-            <button
-              onClick={() => {
-                sound.playClick();
-                setViewLayout('mapa');
-              }}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                viewLayout === 'mapa'
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Compass size={14} />
-              Mapa SVG
-            </button>
-            <button
-              onClick={() => {
-                sound.playClick();
-                setViewLayout('grade');
-              }}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                viewLayout === 'grade'
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Layers size={14} />
-              Grade de UFs
-            </button>
-            <button
-              onClick={() => {
-                sound.playClick();
-                setViewLayout('industrias');
-              }}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                viewLayout === 'industrias'
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Factory size={14} />
-              Indústrias do PAC (37)
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Dynamic Map Level Breadcrumbs & Navigation */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-950 p-3 rounded-xl border border-slate-850 shadow-sm">
-        <div className="flex items-center gap-1.5 text-xs font-mono flex-wrap">
+      {/* PAINEL FLUTUANTE DISCRETO (OVERLAY NO TOPO DO MAPA) */}
+      <div className="absolute top-3 left-3 right-3 z-40 flex flex-wrap items-center justify-between gap-2 max-w-full pointer-events-none">
+        {/* Breadcrumb & Níveis de Navegação + Campo de Busca */}
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 bg-slate-950/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-800/90 shadow-2xl text-xs font-mono max-w-full min-w-0">
           <button
             id="breadcrumb-mundo"
             onClick={() => {
               sound.playClick();
               setMapLevel('world');
             }}
-            className={`px-2.5 py-1 rounded-lg hover:bg-slate-900 transition-all cursor-pointer flex items-center gap-1.5 font-bold ${
+            className={`px-2 py-1 rounded-lg hover:bg-slate-900 transition-all cursor-pointer flex items-center gap-1 font-bold shrink-0 ${
               mapLevel === 'world' 
                 ? 'text-amber-300 bg-slate-900 border border-amber-500/40 shadow-sm' 
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            🌍 Mundo
+            🌍 <span className="truncate">Mundo</span>
           </button>
           
-          <ChevronRight size={14} className="text-slate-600 shrink-0" />
+          <ChevronRight size={13} className="text-slate-600 shrink-0" />
           
           <button
             id="breadcrumb-brasil"
@@ -1193,448 +1271,604 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
               sound.playClick();
               setMapLevel('country');
             }}
-            className={`px-2.5 py-1 rounded-lg hover:bg-slate-900 transition-all cursor-pointer flex items-center gap-1.5 font-bold ${
+            className={`px-2 py-1 rounded-lg hover:bg-slate-900 transition-all cursor-pointer flex items-center gap-1 font-bold shrink-0 ${
               mapLevel === 'country' 
                 ? 'text-emerald-400 bg-slate-900 border border-emerald-500/40 shadow-sm' 
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            🇧🇷 Brasil
+            🇧🇷 <span className="truncate">Brasil</span>
           </button>
 
           {mapLevel === 'state' && (
             <>
-              <ChevronRight size={14} className="text-slate-600 shrink-0" />
+              <ChevronRight size={13} className="text-slate-600 shrink-0" />
               <span 
                 id="breadcrumb-estado"
-                className="px-2.5 py-1 rounded-lg bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 font-bold flex items-center gap-1.5 shadow-sm"
+                className="px-2 py-1 rounded-lg bg-emerald-950/90 text-emerald-300 border border-emerald-700/60 font-bold flex items-center gap-1 shadow-sm max-w-[120px] sm:max-w-[170px] truncate shrink-0"
+                title={`${activeSelectedState.nome} (${activeSelectedState.uf})`}
               >
-                📍 {activeSelectedState.nome} ({activeSelectedState.uf})
+                📍 <span className="truncate">{activeSelectedState.nome}</span> ({activeSelectedState.uf})
               </span>
             </>
           )}
+
+          {/* Campo de Busca Rápida Dinâmico com Autocomplete Integrado */}
+          <div className="relative ml-1 min-w-[130px] max-w-[220px] flex-1">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              placeholder={currentSearchPlaceholder}
+              value={mapLevel === 'state' ? muniSearchTerm : searchTerm}
+              onChange={(e) => {
+                if (mapLevel === 'state') {
+                  setMuniSearchTerm(e.target.value);
+                } else {
+                  setSearchTerm(e.target.value);
+                }
+              }}
+              className="w-full bg-slate-900/90 border border-slate-800/90 rounded-lg pl-7 pr-2 py-1 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono truncate"
+            />
+
+            {/* Autocomplete Dropdown para Visão Estadual */}
+            {mapLevel === 'state' && muniSearchTerm.trim() !== '' && (
+              <div className="absolute top-full left-0 mt-1 bg-slate-900/95 border border-slate-700/80 rounded-xl shadow-2xl overflow-hidden z-50 max-h-52 w-64 overflow-y-auto backdrop-blur-md">
+                {stateGeoJson?.features ? (() => {
+                  const term = muniSearchTerm.toLowerCase().trim();
+                  const matches = stateGeoJson.features.filter((f: any) => {
+                    const cod = String(f.id || f.properties?.codarea || '');
+                    const name = (f.properties?.name || muniMetadata[cod]?.nome || f.properties?.nome || '').toLowerCase();
+                    const micro = (muniMetadata[cod]?.microrregiao || f.properties?.microrregiao?.nome || '').toLowerCase();
+                    return name.includes(term) || micro.includes(term);
+                  }).slice(0, 8);
+
+                  if (matches.length === 0) {
+                    return (
+                      <div className="p-3 text-xs text-slate-400 text-center font-mono">
+                        Nenhum resultado
+                      </div>
+                    );
+                  }
+
+                  return matches.map((f: any) => {
+                    const cod = String(f.id || f.properties?.codarea || '');
+                    const name = muniMetadata[cod]?.nome || f.properties?.nome || f.properties?.name || (subdivisionType === 'microrregiao' ? 'Microrregião' : 'Município');
+                    return (
+                      <button
+                        key={cod}
+                        onClick={() => {
+                          handleSelectMunicipality(cod, f);
+                          setMuniSearchTerm('');
+                        }}
+                        className="w-full text-left px-3 py-1.5 hover:bg-emerald-950/80 text-xs font-mono text-slate-200 border-b border-slate-800/60 flex items-center justify-between cursor-pointer"
+                      >
+                        <span className="truncate">{name}</span>
+                        <span className="text-[10px] text-slate-500 shrink-0 ml-1">Cód: {cod}</span>
+                      </button>
+                    );
+                  });
+                })() : null}
+              </div>
+            )}
+
+            {/* Autocomplete Dropdown para Visão Brasil */}
+            {mapLevel === 'country' && searchTerm.trim() !== '' && (
+              <div className="absolute top-full left-0 mt-1 bg-slate-900/95 border border-slate-700/80 rounded-xl shadow-2xl overflow-hidden z-50 max-h-52 w-60 overflow-y-auto backdrop-blur-md">
+                {stateDataList.filter(s => 
+                  s.nome.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                  s.uf.toLowerCase().includes(searchTerm.toLowerCase())
+                ).slice(0, 8).map(st => (
+                  <button
+                    key={st.uf}
+                    onClick={() => {
+                      sound.playClick();
+                      setSelectedStateUf(st.uf);
+                      setSearchTerm('');
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-emerald-950/80 text-xs font-mono text-slate-200 border-b border-slate-800/60 flex items-center justify-between cursor-pointer"
+                  >
+                    <span className="font-bold text-emerald-400 mr-2 shrink-0">{st.uf}</span>
+                    <span className="truncate flex-1">{st.nome}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Action Button: Retornar ao nível do Brasil quando em estado */}
-        <div className="flex items-center gap-2">
-          {mapLevel === 'state' && (
-            <button
-              id="btn-retornar-nivel-brasil"
-              onClick={() => {
-                sound.playClick();
-                setMapLevel('country');
-              }}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-950 hover:bg-emerald-900 text-emerald-300 hover:text-white border border-emerald-600/60 text-xs font-bold transition-all cursor-pointer font-mono shadow-md hover:scale-[1.02] active:scale-[0.98]"
-              title="Retornar ao nível do Brasil"
-            >
-              <ArrowLeft size={14} className="text-emerald-400" />
-              <span>Retornar ao Brasil</span>
-            </button>
-          )}
-
-          {mapLevel === 'country' && (
-            <button
-              id="btn-retornar-mundo"
-              onClick={() => {
-                sound.playClick();
-                setMapLevel('world');
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 text-xs font-semibold transition-all cursor-pointer font-mono"
-              title="Visualizar mapa geopolítico mundial"
-            >
-              <Globe size={14} />
-              <span>Ver Mapa Mundi</span>
-            </button>
-          )}
-
-          {mapLevel === 'world' && (
-            <button
-              id="btn-ir-brasil"
-              onClick={() => {
-                sound.playClick();
-                setMapLevel('country');
-              }}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-950 hover:bg-emerald-900 text-emerald-300 hover:text-white border border-emerald-700/60 text-xs font-bold transition-all cursor-pointer font-mono shadow-sm"
-            >
-              <span>Foco: Brasil</span>
-              <ChevronRight size={14} />
-            </button>
-          )}
+        {/* Seleção do Modo de Visualização */}
+        <div className="pointer-events-auto flex items-center bg-slate-950/90 backdrop-blur-md p-1 rounded-xl border border-slate-800/90 shadow-2xl text-xs shrink-0 max-w-full overflow-x-auto scrollbar-none">
+          <button
+            onClick={() => { sound.playClick(); setViewLayout('mapa'); }}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              viewLayout === 'mapa' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Compass size={13} />
+            <span className="truncate">Mapa 360°</span>
+          </button>
+          <button
+            onClick={() => { sound.playClick(); setViewLayout('grade'); }}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              viewLayout === 'grade' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Layers size={13} />
+            <span className="truncate">Grade UFs</span>
+          </button>
+          <button
+            onClick={() => { sound.playClick(); setViewLayout('governadores'); }}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              viewLayout === 'governadores' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Building size={13} />
+            <span className="truncate">Governadores</span>
+          </button>
+          <button
+            onClick={() => { sound.playClick(); setViewLayout('industrias'); }}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              viewLayout === 'industrias' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Factory size={13} />
+            <span className="truncate">PAC Indústrias</span>
+          </button>
         </div>
-      </div>
 
-      {/* Local Toast Alert for Immersive Feedback */}
-      {localToast && (
-        <div className="bg-emerald-900 text-emerald-100 border border-emerald-600 rounded-xl px-4 py-3 text-xs font-semibold shadow-2xl flex items-center gap-2.5 animate-bounce font-mono">
-          <CheckCircle2 size={16} className="text-emerald-400 shrink-0 animate-pulse" />
-          <span>{localToast}</span>
-        </div>
-      )}
-
-      {/* Control Bar: Metric Selector & Regional Filter */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-slate-950/80 p-3 rounded-xl border border-slate-800 text-xs">
-        {/* Metric Mode Buttons */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-bold text-slate-400 uppercase mr-1 flex items-center gap-1">
-            <SlidersHorizontal size={13} /> Métrica:
+        {/* Seletor de Métricas Flutuante */}
+        <div className="pointer-events-auto flex items-center gap-1 bg-slate-950/90 backdrop-blur-md px-2.5 py-1 rounded-xl border border-slate-800/90 shadow-2xl text-xs shrink-0">
+          <span className="text-[10px] font-bold text-slate-400 uppercase mr-1 hidden lg:inline-flex items-center gap-1">
+            <SlidersHorizontal size={12} /> Métrica:
           </span>
           <button
-            onClick={() => {
-              sound.playClick();
-              setMetricMode('aprovacao');
-            }}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
-              metricMode === 'aprovacao'
-                ? 'bg-emerald-600 text-white shadow-md'
-                : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
+            onClick={() => { sound.playClick(); setMetricMode('aprovacao'); }}
+            className={`px-2 py-1 rounded-lg font-semibold transition-all cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap ${
+              metricMode === 'aprovacao' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <TrendingUp size={13} className="text-emerald-300" />
-            Aprovação Presidencial
+            <TrendingUp size={12} className="text-emerald-300" />
+            <span>Aprovação</span>
           </button>
           <button
-            onClick={() => {
-              sound.playClick();
-              setMetricMode('rejeicao');
-            }}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
-              metricMode === 'rejeicao'
-                ? 'bg-rose-600 text-white shadow-md'
-                : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
+            onClick={() => { sound.playClick(); setMetricMode('rejeicao'); }}
+            className={`px-2 py-1 rounded-lg font-semibold transition-all cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap ${
+              metricMode === 'rejeicao' ? 'bg-rose-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <TrendingDown size={13} className="text-rose-300" />
-            Rejeição Local
+            <TrendingDown size={12} className="text-rose-300" />
+            <span>Rejeição</span>
           </button>
           <button
-            onClick={() => {
-              sound.playClick();
-              setMetricMode('afinidade_gov');
-            }}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
-              metricMode === 'afinidade_gov'
-                ? 'bg-sky-600 text-white shadow-md'
-                : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
+            onClick={() => { sound.playClick(); setMetricMode('afinidade_gov'); }}
+            className={`px-2 py-1 rounded-lg font-semibold transition-all cursor-pointer flex items-center gap-1 text-[11px] whitespace-nowrap ${
+              metricMode === 'afinidade_gov' ? 'bg-sky-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Handshake size={13} className="text-sky-300" />
-            Alinhamento Gov.
+            <Handshake size={12} className="text-sky-300" />
+            <span>Alinhamento</span>
           </button>
         </div>
-
-        {/* Region Filter - Only relevant at country level */}
-        {mapLevel === 'country' && (
-          <div className="flex flex-wrap items-center gap-1">
-            {(['todos', 'sudeste', 'sul', 'nordeste', 'centro_oeste', 'norte'] as const).map(reg => (
-              <button
-                key={reg}
-                onClick={() => {
-                  sound.playClick();
-                  setSelectedRegionFilter(reg);
-                }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all cursor-pointer ${
-                  selectedRegionFilter === reg
-                    ? 'bg-slate-700 text-white border border-slate-500'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-                }`}
-              >
-                {reg === 'todos' ? 'Todas Regiões' : reg.replace('_', '-')}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
-      {/* Regional Quick Summary Bar - Only at Country Level */}
-      {mapLevel === 'country' && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-          {(['sudeste', 'sul', 'nordeste', 'centro_oeste', 'norte'] as const).map(reg => {
-            const avgPop = getRegionAverage(reg);
-            const isSelected = selectedRegionFilter === reg;
-            return (
-              <button
-                key={reg}
-                onClick={() => {
-                  sound.playClick();
-                  setSelectedRegionFilter(isSelected ? 'todos' : reg);
-                }}
-                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                  isSelected 
-                    ? 'bg-emerald-950/60 border-emerald-500 shadow-lg' 
-                    : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] font-bold text-slate-400 uppercase">
-                    {reg.replace('_', '-')}
-                  </span>
-                  <span className={`text-xs font-mono font-bold ${
-                    avgPop >= 55 ? 'text-emerald-400' : avgPop >= 43 ? 'text-amber-400' : 'text-rose-400'
-                  }`}>
-                    {avgPop}%
-                  </span>
-                </div>
-                <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mt-1.5">
-                  <div 
-                    className={`h-full ${avgPop >= 55 ? 'bg-emerald-500' : avgPop >= 43 ? 'bg-amber-500' : 'bg-rose-500'}`}
-                    style={{ width: `${avgPop}%` }} 
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* MAIN VIEW: INTERACTIVE SVG MAP + STATE DOSSIER */}
+      {/* ÁREA CENTRAL DO MAPA QUE OCUPA 100% DA TELA */}
       {viewLayout === 'mapa' ? (
         mapLevel === 'world' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* SVG Interactive World Map (7 cols) */}
-            <div className="lg:col-span-7 bg-slate-950/90 rounded-2xl border border-slate-800 p-4 sm:p-5 flex flex-col items-center justify-center relative overflow-hidden shadow-inner min-h-[480px]">
-              {/* Background Map Grid Effect */}
-              <div className="absolute inset-0 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] opacity-40 pointer-events-none" />
-
-              {/* Compass Rose / North Indicator */}
-              <div className="absolute top-3 left-3 bg-slate-900/90 px-2.5 py-1.5 rounded-xl border border-slate-800 text-[11px] font-mono text-slate-400 flex items-center gap-1.5 pointer-events-none z-10">
-                <Compass size={14} className="text-emerald-400 animate-spin-slow" />
-                <span>Geopolítica Global</span>
-              </div>
-
-              {/* Heatmap Legend Overlay */}
-              <div className="absolute bottom-3 left-3 bg-slate-950/95 p-2 rounded-xl border border-slate-800 text-[10px] space-y-1.5 pointer-events-none z-10 shadow-lg">
-                <span className="font-bold text-slate-400 uppercase block font-mono">
-                  Legenda:
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded bg-emerald-500 ring-2 ring-emerald-400/50 shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span>
-                  <span className="text-slate-200 font-medium">Sede do Planalto (Brasil)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded bg-[#090d16] border border-slate-700/60"></span>
-                  <span className="text-slate-400">Outros Blocos Mundiais</span>
-                </div>
-              </div>
-
-              {/* SVG Interactive World Map */}
-              <div 
-                onMouseMove={handleMouseMove}
-                className="w-full max-w-[560px] aspect-[16/10] flex items-center justify-center relative"
-              >
-                <svg
-                  viewBox="0 0 650 380"
-                  className="w-full h-full filter drop-shadow-[0_10px_25px_rgba(0,0,0,0.7)] select-none origin-center"
-                  style={{
-                    transform: isWorldZooming ? 'scale(3.8)' : 'scale(1)',
-                    transformOrigin: (() => {
-                      const dfCoords = worldProjection([-47.8828, -15.7938]) || [235, 225];
-                      return `${dfCoords[0]}px ${dfCoords[1]}px`;
-                    })(),
-                    transition: 'transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.5s ease-out',
-                    opacity: isWorldZooming ? 0 : 1,
-                    pointerEvents: isWorldZooming ? 'none' : 'auto'
-                  }}
-                >
-                  <line x1="0" y1="190" x2="650" y2="190" stroke="#1e293b" strokeWidth="1" strokeDasharray="3,3" />
-                  <line x1="325" y1="0" x2="325" y2="380" stroke="#1e293b" strokeWidth="1" strokeDasharray="3,3" />
-
-                  {/* Country geographic paths from dynamic GeoJSON */}
-                  {worldGeoJson && worldGeoJson.features.map((feature: any, index: number) => {
-                    const groupId = getCountryGroupId(feature);
+          <div className="w-full h-full relative overflow-hidden flex items-center justify-center">
+            {/* INTERACTIVE 3D EARTH GLOBE WITH REALISTIC TEXTURES, SHADERS, AND CAMERA CONTROLS */}
+            <div className="w-full h-full relative overflow-hidden bg-[#02050b]">
+              <InteractiveGlobe3D
+                worldGeoJson={worldGeoJson}
+                hoveredCountryId={hoveredCountryId}
+                setHoveredCountryId={setHoveredCountryId}
+                onCountryClick={(groupId) => {
+                  if (isWorldZooming) return;
+                  sound.playClick();
+                  if (groupId === 'BR') {
+                    setMapLevel('country');
+                  } else {
                     const countryObj = GEOPOLITICAL_COUNTRIES.find(c => c.id === groupId);
-                    const isBrazil = groupId === 'BR';
-                    const isHovered = hoveredCountryId === groupId && groupId !== '';
-                    
-                    let colorClass = 'fill-[#090d16] stroke-slate-700/40 hover:fill-slate-900/90 hover:stroke-slate-500/60';
-                    if (isBrazil) {
-                      colorClass = 'fill-emerald-500 stroke-emerald-300 filter drop-shadow-[0_0_12px_rgba(16,185,129,0.9)] hover:fill-emerald-400';
+                    if (countryObj) {
+                      showLocalToast(`Geopolítica: ${countryObj.name} sob monitoramento diplomático.`);
                     }
-
-                    const dPath = worldPathGenerator(feature);
-                    if (!dPath) return null;
-
-                    return (
-                      <path
-                        key={feature.id || feature.properties?.name || index}
-                        d={dPath}
-                        className={`transition-all duration-200 stroke-1 cursor-pointer ${colorClass} ${
-                          isBrazil ? 'stroke-[2] stroke-emerald-400' : ''
-                        } ${isHovered ? 'brightness-110 saturate-110' : ''}`}
-                        style={{
-                          strokeDasharray: isBrazil ? 'none' : '4,1',
-                          transform: isHovered ? 'scale(1.02)' : 'none',
-                          transformOrigin: (() => {
-                            const dfCoords = worldProjection([-47.8828, -15.7938]) || [235, 225];
-                            return `${dfCoords[0]}px ${dfCoords[1]}px`;
-                          })()
-                        }}
-                        onMouseEnter={() => {
-                          if (!isWorldZooming && groupId) {
-                            setHoveredCountryId(groupId);
-                          }
-                        }}
-                        onMouseLeave={() => {
-                          if (groupId) {
-                            setHoveredCountryId(null);
-                          }
-                        }}
-                        onClick={() => {
-                          if (isWorldZooming) return;
-                          sound.playClick();
-                          if (isBrazil) {
-                            setIsWorldZooming(true);
-                            setTimeout(() => {
-                              setMapLevel('country');
-                              setIsWorldZooming(false);
-                            }, 580);
-                          } else if (countryObj) {
-                            showLocalToast(`Geopolítica: ${countryObj.name} está sob monitoramento diplomático permanente.`);
-                          }
-                        }}
-                      />
-                    );
-                  })}
-
-                  {/* Fixed Green Point with static soft glow */}
-                  {(() => {
-                    const dfCoords = worldProjection([-47.8828, -15.7938]);
-                    if (!dfCoords) return null;
-                    const [cx, cy] = dfCoords;
-                    return (
-                      <g className="pointer-events-none">
-                        {/* Static Soft Glow */}
-                        <circle cx={cx} cy={cy} r="10" className="fill-emerald-400/35 filter blur-[1.5px]" />
-                        {/* Fixed Green Central Point */}
-                        <circle cx={cx} cy={cy} r="4.5" className="fill-emerald-400 stroke-slate-950 stroke-1" />
-                      </g>
-                    );
-                  })()}
-                </svg>
-              </div>
+                  }
+                }}
+              />
             </div>
 
-            {/* World Geopolitical Details Card (5 cols) */}
-            <div className="lg:col-span-5 bg-slate-950 rounded-2xl border border-slate-800 p-5 space-y-5 shadow-xl">
-              {/* World Header */}
-              <div className="border-b border-slate-800 pb-4">
-                <span className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider block font-mono">Painel de Alinhamento Global</span>
-                <h3 className="text-lg font-bold text-slate-100 font-cinzel mt-1">Geopolítica Externa</h3>
-                <p className="text-xs text-slate-400 mt-1">
-                  Monitore o posicionamento das principais potências em relação ao Palácio do Planalto. O Brasil atua como o centro de governabilidade neste cenário.
-                </p>
-              </div>
+              {/* FLOATING RIGHT GEOPOLITICAL DOSSIER OVERLAY */}
+              {!isDossierCollapsed ? (
+                <div className="absolute top-16 right-3 bottom-12 w-80 sm:w-96 backdrop-blur-xl bg-slate-950/90 border border-slate-800/80 rounded-2xl p-4 shadow-2xl overflow-y-auto z-20 pointer-events-auto transition-all">
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-3">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider block font-mono">Alinhamento Global</span>
+                      <h3 className="text-sm font-bold text-slate-100 font-cinzel">Geopolítica Externa</h3>
+                    </div>
+                    <button
+                      onClick={() => setIsDossierCollapsed(true)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors cursor-pointer"
+                      title="Minimizar painel para maximizar mapa"
+                    >
+                      <Minimize2 size={15} />
+                    </button>
+                  </div>
 
-              {/* Country List & Hover Inspector */}
-              <div className="space-y-3">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block font-mono">Potências Globais</span>
-                
-                <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1 no-scrollbar">
-                  {GEOPOLITICAL_COUNTRIES.map((country) => {
-                    const isHovered = hoveredCountryId === country.id;
-                    const isBrazil = country.id === 'BR';
+                  <div className="space-y-3">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block font-mono">Potências Globais</span>
                     
-                    return (
-                      <div
-                        key={country.id}
-                        onMouseEnter={() => setHoveredCountryId(country.id)}
-                        onMouseLeave={() => setHoveredCountryId(null)}
-                        onClick={() => {
-                          sound.playClick();
-                          if (isBrazil) {
-                            setMapLevel('country');
-                          } else {
-                            showLocalToast(`Análise: Pacto Comercial com ${country.name} está ativo.`);
-                          }
-                        }}
-                        className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
-                          isHovered 
-                            ? 'bg-slate-900 border-amber-500/40 shadow-lg' 
-                            : isBrazil 
-                            ? 'bg-emerald-950/20 border-emerald-800/60 hover:border-emerald-700' 
-                            : 'bg-slate-900/40 border-slate-850 hover:border-slate-800'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className="text-xl">
-                            {country.id === 'BR' ? '🇧🇷' : 
-                             country.id === 'US' ? '🇺🇸' : 
-                             country.id === 'CN' ? '🇨🇳' : 
-                             country.id === 'EU' ? '🇪🇺' : 
-                             country.id === 'RU' ? '🇷🇺' : 
-                             country.id === 'AR' ? '🇦🇷' : 
-                             country.id === 'AF' ? '🌍' : '🇦🇺'}
-                          </span>
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <h4 className="text-xs font-bold text-slate-200">{country.name}</h4>
-                              {isBrazil && (
-                                <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase bg-amber-500 text-slate-950">
-                                  Sede
-                                </span>
-                              )}
+                    <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1 no-scrollbar">
+                      {GEOPOLITICAL_COUNTRIES.map((country) => {
+                        const isHovered = hoveredCountryId === country.id;
+                        const isBrazil = country.id === 'BR';
+                        
+                        return (
+                          <div
+                            key={country.id}
+                            onMouseEnter={() => setHoveredCountryId(country.id)}
+                            onMouseLeave={() => setHoveredCountryId(null)}
+                            onClick={() => {
+                              sound.playClick();
+                              if (isBrazil) {
+                                setMapLevel('country');
+                              } else {
+                                showLocalToast(`Análise: Pacto Comercial com ${country.name} está ativo.`);
+                              }
+                            }}
+                            className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
+                              isHovered 
+                                ? 'bg-slate-900 border-amber-500/40 shadow-lg' 
+                                : isBrazil 
+                                ? 'bg-emerald-950/20 border-emerald-800/60 hover:border-emerald-700' 
+                                : 'bg-slate-900/40 border-slate-850 hover:border-slate-800'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <span className="text-lg">
+                                {country.id === 'BR' ? '🇧🇷' : 
+                                 country.id === 'US' ? '🇺🇸' : 
+                                 country.id === 'CN' ? '🇨🇳' : 
+                                 country.id === 'EU' ? '🇪🇺' : 
+                                 country.id === 'RU' ? '🇷🇺' : 
+                                 country.id === 'AR' ? '🇦🇷' : 
+                                 country.id === 'AF' ? '🌍' : '🇦🇺'}
+                              </span>
+                              <div>
+                                <div className="flex items-center gap-1">
+                                  <h4 className="text-xs font-bold text-slate-200">{country.name}</h4>
+                                  {isBrazil && (
+                                    <span className="px-1 py-0.2 rounded text-[8px] font-black uppercase bg-amber-500 text-slate-950">
+                                      Sede
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[10px] text-slate-400 block">{country.status}</span>
+                              </div>
                             </div>
-                            <span className="text-[10px] text-slate-400 block">{country.status}</span>
+
+                            <div className="text-right">
+                              <span className="text-[9px] text-slate-500 block font-mono">Afinidade</span>
+                              <strong className={`text-xs font-mono ${
+                                country.affinity >= 75 ? 'text-emerald-400' : country.affinity >= 55 ? 'text-amber-400' : 'text-rose-400'
+                              }`}>
+                                {isBrazil ? `${state.popularidade.geral}%` : `${country.affinity}%`}
+                              </strong>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Selected Country Details */}
+                  {(() => {
+                    const activeCountry = GEOPOLITICAL_COUNTRIES.find(c => c.id === hoveredCountryId) || GEOPOLITICAL_COUNTRIES[0];
+                    const isBrazil = activeCountry.id === 'BR';
+                    return (
+                      <div className="bg-slate-900/90 rounded-xl p-3 border border-slate-800 space-y-2 mt-3">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                          <span className="text-xs font-bold text-amber-400 font-cinzel uppercase">{activeCountry.name}</span>
+                          <span className="text-[10px] font-mono text-slate-400">{activeCountry.capital}</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
+                          <div className="bg-slate-950 p-1.5 rounded border border-slate-800/40">
+                            <span className="text-slate-500 block">PIB</span>
+                            <strong className="text-slate-200">{activeCountry.pib}</strong>
+                          </div>
+                          <div className="bg-slate-950 p-1.5 rounded border border-slate-800/40">
+                            <span className="text-slate-500 block">Postura</span>
+                            <strong className="text-slate-200 truncate block">{activeCountry.stance}</strong>
                           </div>
                         </div>
-
-                        <div className="text-right">
-                          <span className="text-[9px] text-slate-500 block font-mono">Afinidade</span>
-                          <strong className={`text-xs font-mono ${
-                            country.affinity >= 75 ? 'text-emerald-400' : country.affinity >= 55 ? 'text-amber-400' : 'text-rose-400'
-                          }`}>
-                            {isBrazil ? `${state.popularidade.geral}%` : `${country.affinity}%`}
-                          </strong>
-                        </div>
+                        {isBrazil ? (
+                          <button
+                            onClick={() => {
+                              sound.playClick();
+                              setMapLevel('country');
+                            }}
+                            className="w-full py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all cursor-pointer text-center font-mono mt-1"
+                          >
+                            Entrar no Brasil (Foco) &rarr;
+                          </button>
+                        ) : (
+                          <p className="text-[9px] text-slate-500 italic text-center mt-1">
+                            * Monitoramento diplomático ativado.
+                          </p>
+                        )}
                       </div>
                     );
-                  })}
+                  })()}
+                </div>
+              ) : (
+                <button
+                  onClick={() => setIsDossierCollapsed(false)}
+                  className="absolute top-16 right-3 z-20 pointer-events-auto bg-slate-950/90 backdrop-blur-md px-3 py-2 rounded-xl border border-slate-800/80 shadow-2xl flex items-center gap-2 text-xs font-mono font-bold text-emerald-400 hover:text-white hover:border-emerald-500/60 transition-all cursor-pointer"
+                >
+                  <Maximize2 size={14} />
+                  <span>Dossiê Global</span>
+                </button>
+              )}
+            </div>
+        ) : mapLevel === 'country' ? (
+          <div className="w-full h-full p-4 sm:p-6 pt-14 sm:pt-16 overflow-y-auto min-h-[500px]">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start max-w-7xl mx-auto">
+              {/* SVG Interactive Brazil Map (7 cols) */}
+              <div className="lg:col-span-7 bg-slate-950/90 rounded-2xl border border-slate-800 p-4 sm:p-5 flex flex-col items-center justify-center relative overflow-hidden shadow-2xl min-h-[500px] w-full">
+                
+                {/* Header Controls for Country Level */}
+                <div className="w-full flex items-center justify-between mb-3 border-b border-slate-800/80 pb-3">
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        sound.playClick();
+                        setMapLevel('world');
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/80 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <ArrowLeft size={14} />
+                      <span>Voltar ao Mundo</span>
+                    </button>
+                    <div className="h-4 w-px bg-slate-800" />
+                    <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5 font-mono">
+                      <Globe size={14} className="text-emerald-400" />
+                      <span>Brasil &bull; 27 UFs</span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 bg-slate-900/90 p-1 rounded-lg border border-slate-800 text-[11px] font-mono">
+                    <span className="text-slate-400 px-1.5">Métrica:</span>
+                    <button
+                      onClick={() => setMetricMode('aprovacao')}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                        metricMode === 'aprovacao' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Aprovação
+                    </button>
+                    <button
+                      onClick={() => setMetricMode('rejeicao')}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                        metricMode === 'rejeicao' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40' : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Rejeição
+                    </button>
+                  </div>
+                </div>
+
+                {/* Map SVG Canvas */}
+                <div className="w-full max-w-[560px] aspect-square flex items-center justify-center relative">
+                  {loadingBrazil && !brazilGeoJson ? (
+                    <div className="flex flex-col items-center justify-center space-y-3 p-8 text-slate-400">
+                      <div className="w-8 h-8 border-3 border-slate-700 border-t-emerald-500 rounded-full animate-spin" />
+                      <span className="text-xs font-mono text-slate-300 font-bold">Carregando divisão dos 27 estados...</span>
+                    </div>
+                  ) : (
+                    <svg viewBox="0 0 620 620" className="w-full h-full filter drop-shadow-[0_10px_25px_rgba(0,0,0,0.7)] select-none">
+                      {brazilGeoJson && brazilGeoJson.features && brazilGeoJson.features.length > 0 ? (
+                        brazilGeoJson.features.map((feature: any, idx: number) => {
+                          const uf = getUfFromFeature(feature);
+                          const stInfo = statePopularityMap[uf];
+                          if (!stInfo) return null;
+                          const isSelected = selectedStateUf === uf;
+                          const isHovered = hoveredStateUf === uf;
+                          const dPath = brazilPathGenerator(feature);
+                          
+                          // If path is invalid or missing, try embedded SVG path fallback
+                          const finalD = (!dPath || dPath.includes('NaN') || dPath.length < 5)
+                            ? BRAZIL_MAP_PATHS.find(s => s.uf === uf)?.d
+                            : dPath;
+
+                          if (!finalD) return null;
+
+                          const centroid = brazilPathGenerator.centroid(feature);
+                          const hasCentroid = centroid && !isNaN(centroid[0]) && !isNaN(centroid[1]);
+                          const embeddedMeta = BRAZIL_MAP_PATHS.find(s => s.uf === uf);
+                          const lblX = hasCentroid ? centroid[0] : (embeddedMeta?.labelX || 300);
+                          const lblY = hasCentroid ? centroid[1] : (embeddedMeta?.labelY || 300);
+
+                          return (
+                            <g key={uf || idx} className="group">
+                              <path
+                                d={finalD}
+                                fill={stInfo.fillColor}
+                                stroke={isSelected ? '#f59e0b' : isHovered ? '#38bdf8' : '#0f172a'}
+                                strokeWidth={isSelected ? 3 : isHovered ? 2 : 1}
+                                className="transition-all duration-200 cursor-pointer hover:brightness-125"
+                                onMouseEnter={() => setHoveredStateUf(uf)}
+                                onMouseLeave={() => setHoveredStateUf(null)}
+                                onClick={() => {
+                                  sound.playClick();
+                                  setSelectedStateUf(uf);
+                                }}
+                              />
+                              <text
+                                x={lblX}
+                                y={lblY}
+                                textAnchor="middle"
+                                dominantBaseline="central"
+                                className="text-[10px] font-mono font-bold fill-slate-950 pointer-events-none select-none opacity-80 group-hover:opacity-100"
+                                style={{ textShadow: '0 0 4px rgba(255,255,255,0.9)' }}
+                              >
+                                {uf}
+                              </text>
+                            </g>
+                          );
+                        })
+                      ) : (
+                        // Fallback using BRAZIL_MAP_PATHS
+                        BRAZIL_MAP_PATHS.map((stSvg) => {
+                          const uf = stSvg.uf;
+                          const stInfo = statePopularityMap[uf];
+                          if (!stInfo) return null;
+                          const isSelected = selectedStateUf === uf;
+                          const isHovered = hoveredStateUf === uf;
+                          return (
+                            <g key={uf} className="group">
+                              <path
+                                d={stSvg.d}
+                                fill={stInfo.fillColor}
+                                stroke={isSelected ? '#f59e0b' : isHovered ? '#38bdf8' : '#0f172a'}
+                                strokeWidth={isSelected ? 3 : isHovered ? 2 : 1}
+                                className="transition-all duration-200 cursor-pointer hover:brightness-125"
+                                onMouseEnter={() => setHoveredStateUf(uf)}
+                                onMouseLeave={() => setHoveredStateUf(null)}
+                                onClick={() => {
+                                  sound.playClick();
+                                  setSelectedStateUf(uf);
+                                }}
+                              />
+                              <text
+                                x={stSvg.labelX}
+                                y={stSvg.labelY}
+                                textAnchor="middle"
+                                dominantBaseline="central"
+                                className="text-[10px] font-mono font-bold fill-slate-950 pointer-events-none select-none opacity-80 group-hover:opacity-100"
+                                style={{ textShadow: '0 0 4px rgba(255,255,255,0.9)' }}
+                              >
+                                {uf}
+                              </text>
+                            </g>
+                          );
+                        })
+                      )}
+                    </svg>
+                  )}
+                </div>
+
+                {/* Subtitle / Tip at bottom of map card */}
+                <div className="w-full flex items-center justify-between text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-800/80 font-mono">
+                  <span>Clique em um estado para ver o dossiê detalhado.</span>
+                  <button
+                    onClick={() => {
+                      sound.playClick();
+                      setMapLevel('state');
+                    }}
+                    className="text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Ver municípios de {selectedStateUf}</span>
+                    <ChevronRight size={14} />
+                  </button>
                 </div>
               </div>
 
-              {/* Selected Country Details Detail Dossier */}
-              {(() => {
-                const activeCountry = GEOPOLITICAL_COUNTRIES.find(c => c.id === hoveredCountryId) || GEOPOLITICAL_COUNTRIES[0];
-                const isBrazil = activeCountry.id === 'BR';
-                return (
-                  <div className="bg-slate-900 rounded-xl p-4 border border-slate-850 space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                      <span className="text-xs font-bold text-amber-400 font-cinzel uppercase">{activeCountry.name}</span>
-                      <span className="text-[10px] font-mono text-slate-400">{activeCountry.capital}</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
-                      <div className="bg-slate-950 p-2 rounded border border-slate-800/40">
-                        <span className="text-slate-500 block">PIB Estimado</span>
-                        <strong className="text-slate-200">{activeCountry.pib}</strong>
-                      </div>
-                      <div className="bg-slate-950 p-2 rounded border border-slate-800/40">
-                        <span className="text-slate-500 block">Posicionamento</span>
-                        <strong className="text-slate-200 truncate block">{activeCountry.stance}</strong>
-                      </div>
-                    </div>
-                    {isBrazil ? (
-                      <button
-                        onClick={() => {
-                          sound.playClick();
-                          setMapLevel('country');
-                        }}
-                        className="w-full py-2.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg transition-all cursor-pointer text-center font-mono"
-                      >
-                        Entrar no Território Nacional (Foco) &rarr;
-                      </button>
-                    ) : (
-                      <p className="text-[9px] text-slate-500 italic text-center">
-                        * Este bloco opera de forma geopolítica macro; sua governabilidade interna é focada no território brasileiro.
-                      </p>
-                    )}
+            {/* State Dossier Panel (5 cols) */}
+            <div className="lg:col-span-5 bg-slate-950 rounded-2xl border border-slate-800 p-5 space-y-5 shadow-xl">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className={`w-12 h-12 rounded-xl font-mono font-black text-xl flex items-center justify-center border shadow-lg ${activeSelectedState.badgeBg} ${activeSelectedState.badgeText}`}>
+                    {activeSelectedState.uf}
                   </div>
-                );
-              })()}
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-lg font-bold text-slate-100 font-cinzel">
+                        {activeSelectedState.nome}
+                      </h3>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-slate-900 text-slate-400 border border-slate-800">
+                        {activeSelectedState.regiao.replace('_', '-')}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Capital: <strong className="text-slate-200">{activeSelectedState.capital}</strong> &bull; Bancada: <strong className="text-cyan-300 font-mono">{activeSelectedState.deputadosCount} Deputados</strong>
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    sound.playClick();
+                    setMapLevel('state');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all cursor-pointer flex items-center gap-1 font-mono"
+                >
+                  <span>Explorar Municípios</span>
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-slate-900/90 rounded-xl p-3.5 border border-slate-800 space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Aprovação Presidencial</span>
+                  <div className="flex items-baseline justify-between">
+                    <strong className="text-2xl font-mono font-black text-emerald-400">
+                      {activeSelectedState.popularidade}%
+                    </strong>
+                    <TrendingUp size={16} className="text-emerald-400" />
+                  </div>
+                </div>
+
+                <div className="bg-slate-900/90 rounded-xl p-3.5 border border-slate-800 space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Rejeição Local</span>
+                  <div className="flex items-baseline justify-between">
+                    <strong className="text-2xl font-mono font-black text-rose-400">
+                      {activeSelectedState.rejeicao}%
+                    </strong>
+                    <TrendingDown size={16} className="text-rose-400" />
+                  </div>
+                </div>
+              </div>
+
+              {/* BALANCETE ORÇAMENTÁRIO DO ESTADO */}
+              <BalanceteOrcamentarioCard
+                state={state}
+                entityId={activeSelectedState.uf}
+                esfera="estado"
+                uf={activeSelectedState.uf}
+                nomePlaceholder={`Estado de ${activeSelectedState.nome}`}
+              />
+
+              {/* Governor Profile */}
+              <div 
+                onClick={() => openGovernorDossier(activeSelectedState)}
+                className="bg-slate-900/60 rounded-xl p-4 border border-slate-800 flex items-center justify-between gap-3 cursor-pointer hover:border-primary/50 hover:bg-slate-900/80 transition-colors select-none group"
+                title="Clique para abrir o Dossiê do Governador"
+              >
+                <div className="flex items-center gap-3">
+                  <Avatar
+                    src={GOVERNOR_PORTRAITS[activeSelectedState.uf]}
+                    name={activeSelectedState.governador.nome}
+                    className="w-12 h-12 rounded-xl shadow-md border border-emerald-500/40 group-hover:scale-105 transition-transform duration-200"
+                    fallbackIcon="🏛️"
+                  />
+                  <div>
+                    <span className="text-[9px] uppercase font-bold tracking-wider text-slate-500 block">Governador do Estado</span>
+                    <h4 className="font-bold text-slate-200 text-sm group-hover:text-emerald-400 transition-colors">{activeSelectedState.governador.nome}</h4>
+                    <span className="text-xs text-slate-400">Partido: <strong className="text-amber-300 font-mono">{activeSelectedState.governador.partido}</strong></span>
+                  </div>
+                </div>
+                <div className="text-right font-mono">
+                  <span className="text-[9px] uppercase text-slate-500 block">Alinhamento</span>
+                  <strong className={`text-sm font-bold ${activeSelectedState.governador.afinidadeGoverno >= 70 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    {activeSelectedState.governador.afinidadeGoverno}%
+                  </strong>
+                </div>
+              </div>
             </div>
           </div>
+        </div>
         ) : mapLevel === 'state' ? (() => {
           const municipalities = getMunicipalitiesForState(activeSelectedState.uf, activeSelectedState.nome);
           return (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pt-12 sm:pt-14">
             {/* Left Column: State Municipality Map (7 cols) */}
             <div className="lg:col-span-7 bg-slate-950/95 rounded-2xl border border-slate-800 p-4 sm:p-5 flex flex-col items-center justify-center relative overflow-hidden shadow-2xl min-h-[520px]">
               {/* Background Map Grid Effect */}
@@ -1918,6 +2152,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
               onOpenBuildModal={() => setIsBuildModalOpen(true)}
               onBackToCountry={() => setMapLevel("country")}
               statePathGenerator={statePathGenerator}
+              subdivisionType={subdivisionType}
             />
           </div>
         );
@@ -2249,18 +2484,31 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
                 </div>
               </div>
 
+              {/* BALANCETE ORÇAMENTÁRIO DO ESTADO */}
+              <BalanceteOrcamentarioCard
+                state={state}
+                entityId={activeSelectedState.uf}
+                esfera="estado"
+                uf={activeSelectedState.uf}
+                nomePlaceholder={`Estado de ${activeSelectedState.nome}`}
+              />
+
               {/* Governor Dossier Card */}
-              <div className="bg-slate-900 rounded-xl p-4 border border-slate-800 space-y-3">
+              <div 
+                onClick={() => openGovernorDossier(activeSelectedState)}
+                className="bg-slate-900 rounded-xl p-4 border border-slate-800 cursor-pointer hover:border-primary/50 transition-colors select-none space-y-3 group"
+                title="Clique para abrir o Dossiê do Governador"
+              >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <Avatar
                       src={GOVERNOR_PORTRAITS[activeSelectedState.uf]}
                       name={activeSelectedState.governador.nome}
-                      className="w-12 h-12 rounded-xl shadow-md border border-teal-500/40"
+                      className="w-12 h-12 rounded-xl shadow-md border border-teal-500/40 group-hover:scale-105 transition-transform duration-200"
                       fallbackIcon="🏛️"
                     />
                     <div>
-                      <h4 className="text-sm font-bold text-slate-100 line-clamp-1">
+                      <h4 className="text-sm font-bold text-slate-100 line-clamp-1 group-hover:text-emerald-400 transition-colors">
                         Gov. {activeSelectedState.governador.nome}
                       </h4>
                       <span className="text-[11px] text-slate-400">
@@ -2321,6 +2569,53 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
             </div>
           </div>
         )
+      ) : viewLayout === 'governadores' ? (
+        /* GRADE DE GOVERNADORES DOS ESTADOS */
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
+          {filteredStates.map(st => {
+            return (
+              <div
+                key={st.uf}
+                onClick={() => openGovernorDossier(st)}
+                className="bg-slate-900 rounded-xl p-4 border border-slate-800 space-y-3.5 shadow-lg cursor-pointer hover:border-primary/50 transition-colors group flex flex-col justify-between"
+                title="Clique para abrir o Dossiê do Governador"
+              >
+                <div className="flex items-center gap-3">
+                  <Avatar
+                    src={GOVERNOR_PORTRAITS[st.uf]}
+                    name={st.governador.nome}
+                    className="w-12 h-12 rounded-xl shadow-md border border-teal-500/40 group-hover:scale-105 transition-transform duration-200"
+                    fallbackIcon="🏛️"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[9px] font-mono font-black text-xs px-1.5 py-0.25 rounded border bg-slate-950 text-emerald-400 border-slate-800 uppercase">
+                      {st.uf}
+                    </span>
+                    <h4 className="font-bold text-slate-100 text-xs sm:text-sm mt-1 truncate">
+                      Gov. {st.governador.nome}
+                    </h4>
+                    <span className="text-[11px] text-slate-400 block truncate">
+                      Partido: <strong className="text-cyan-300 font-mono">{st.governador.partido}</strong>
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-800/80">
+                  <div className="bg-slate-950 p-2 rounded-lg border border-slate-800/60">
+                    <span className="text-[9px] text-slate-400 block truncate font-semibold">Afinidade</span>
+                    <strong className={`font-mono text-xs ${st.governador.afinidadeGoverno >= 70 ? 'text-emerald-400' : st.governador.afinidadeGoverno >= 45 ? 'text-amber-400' : 'text-rose-400'}`}>
+                      {st.governador.afinidadeGoverno}%
+                    </strong>
+                  </div>
+                  <div className="bg-slate-950 p-2 rounded-lg border border-slate-800/60">
+                    <span className="text-[9px] text-slate-400 block truncate font-semibold">Aprovação</span>
+                    <strong className="text-slate-200 font-mono text-xs">{st.governador.aprovacaoLocal}%</strong>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : viewLayout === 'grade' ? (
         /* GRADE DE UFS ALTERNATIVA */
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2.5">
@@ -2655,6 +2950,13 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
           </div>
         );
       })()}
+
+      <PoliticianDossierModal
+        isOpen={isDossierOpen}
+        onClose={() => setIsDossierOpen(false)}
+        state={state}
+        politician={dossierPolitician}
+      />
     </div>
   );
 };

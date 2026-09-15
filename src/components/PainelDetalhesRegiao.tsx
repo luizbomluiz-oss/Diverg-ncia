@@ -19,9 +19,15 @@ import {
   X,
   TrendingUp,
   AlertCircle,
-  Coins
+  Coins,
+  MapPin,
+  MessageSquare,
+  ShieldCheck,
+  Wallet
 } from 'lucide-react';
 import { GameState } from '../types';
+import { BalanceteOrcamentarioCard } from './BalanceteOrcamentarioCard';
+import { DebugBadge, DebugFiscalInspection } from './DebugBadge';
 import { 
   Municipality, 
   PARTY_INFO, 
@@ -47,6 +53,32 @@ import {
 } from '../data/industryCatalog';
 import { findMicroregionInfo } from '../data/brazilLocationsData';
 import { sound } from '../utils/audio';
+import { PoliticianDossierModal } from './PoliticianDossierModal';
+import { TITLE_IDS } from '../types/office';
+
+export function formatMoedaBR(valorBi: number): string {
+  if (Math.abs(valorBi) >= 1) {
+    return `R$ ${valorBi.toFixed(2)} Bi`;
+  }
+  const valorMi = valorBi * 1000;
+  return `R$ ${Math.round(valorMi)} Mi`;
+}
+
+export interface EnteOrcamentarioInfo {
+  enteNome: string;
+  enteTipo: 'Estado' | 'Município' | 'Microrregião';
+  uf: string;
+  caixa: number;
+  saldo: number;
+  saldoFormatado: string;
+  reparticao: {
+    investimentosProprios70Bi: number;
+    investimentosProprios70Formatado: string;
+    fundoFederal30Bi: number;
+    fundoFederal30Formatado: string;
+    descricaoLoa: string;
+  };
+}
 
 export interface PainelDetalhesRegiaoProps {
   state: GameState;
@@ -72,6 +104,7 @@ export interface PainelDetalhesRegiaoProps {
   onOpenBuildModal?: () => void;
   onBackToCountry: () => void;
   statePathGenerator?: any;
+  subdivisionType?: 'municipio' | 'microrregiao';
 }
 
 export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
@@ -91,12 +124,38 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
   showLocalToast,
   onOpenBuildModal,
   onBackToCountry,
-  statePathGenerator
+  statePathGenerator,
+  subdivisionType = 'municipio'
 }) => {
   // Modal de Seleção do PAC (37 indústrias agrupadas por 5 categorias)
   const [isPacModalOpen, setIsPacModalOpen] = useState(false);
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<'todas' | IndustryCategory>('todas');
   const [catalogSearch, setCatalogSearch] = useState('');
+
+  const [isDossierOpen, setIsDossierOpen] = useState(false);
+  const [dossierPolitician, setDossierPolitician] = useState<any>(null);
+
+  const handleOpenMayorDossier = () => {
+    sound.playClick();
+    const charId = Math.abs(String(activeLeadership.mayor).split('').reduce((acc, char) => {
+      acc = ((acc << 5) - acc) + char.charCodeAt(0);
+      return acc & acc;
+    }, 0)) % 10000 + 5000;
+
+    setDossierPolitician({
+      characterId: charId,
+      nome: activeLeadership.mayor,
+      foto: `/photos/prefeito_generic.jpg`,
+      partido: activeLeadership.party,
+      cargo: `Prefeito(a) de ${displayName}`,
+      estado: activeSelectedState.uf,
+      idade: 48,
+      biografia: `Prefeito de ${displayName} (${activeSelectedState.uf}). Eleito pelo partido ${activeLeadership.party} com alinhamento político atual de ${currentAlignment}%.`,
+      traits: undefined, // Permite que o modal chame getPoliticianDefaultTraits automaticamente
+      titleId: TITLE_IDS.TITLE_MAYOR,
+    });
+    setIsDossierOpen(true);
+  };
 
   const municipalities = getMunicipalitiesForState(activeSelectedState.uf, activeSelectedState.nome);
 
@@ -195,12 +254,15 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
     const custoMensalMi = (costInfo.custo / ind.tempoConstrucao) / 1_000_000;
     const custoMensalBi = custoMensalMi / 1000;
     const orcamentoLivreBi = state.economia?.orcamentoLivre ?? 0;
-    const orcamentoLivreMi = orcamentoLivreBi * 1000;
 
-    if (orcamentoLivreBi < custoMensalBi) {
-      showLocalToast(`⚠️ Orçamento livre insuficiente! Necessário R$ ${custoMensalBi.toFixed(2)} Bi/mês (disponível R$ ${orcamentoLivreBi.toFixed(2)} Bi).`);
+    const currentMuniCash = state.caixaMunicipal?.[activeMuniId] ?? 0.50;
+    const localObras70 = Math.max(0, currentMuniCash * 0.70);
+
+    if (localObras70 < custoMensalBi && orcamentoLivreBi < custoMensalBi) {
+      showLocalToast(`⚠️ Saldo insuficiente! Caixa do Ente: ${formatMoedaBR(localObras70)} | Orçamento Federal: ${formatMoedaBR(orcamentoLivreBi)}.`);
       return;
     }
+
     if (microAvailable <= 0) {
       showLocalToast(`⚠️ Capacidade da microrregião esgotada! Limite de ${microCapacity} slots atingido.`);
       return;
@@ -221,20 +283,23 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
         onUpdateGameState(res.updatedState);
       }
       setIsPacModalOpen(false);
-      showLocalToast(res.message);
+      const suplementacao = localObras70 < custoMensalBi 
+        ? " (Aporte do PAC com Suplementação Orçamentária do Governo Federal)" 
+        : " (100% Custeado com Saldo de Investimentos do Ente)";
+      showLocalToast(`${res.message}${suplementacao}`);
     } else {
       showLocalToast(`⚠️ ${res.message}`);
     }
   };
 
   return (
-    <div className="lg:col-span-5 bg-slate-950 rounded-2xl border border-slate-800 p-5 space-y-4 shadow-2xl lg:sticky lg:top-4">
-      {/* Busca e Autocomplete de Municípios */}
+    <div className="lg:col-span-5 bg-[#050811] rounded-lg border-2 border-dashed border-[#d4af37]/40 p-5 space-y-4 shadow-2xl lg:sticky lg:top-4">
+      {/* Busca e Autocomplete de Municípios / Microrregiões */}
       <div className="relative">
         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           type="text"
-          placeholder={`Buscar município de ${activeSelectedState.nome}...`}
+          placeholder={subdivisionType === 'microrregiao' ? `Buscar microrregião de ${activeSelectedState.nome}...` : `Buscar município de ${activeSelectedState.nome}...`}
           value={muniSearchTerm}
           onChange={(e) => setMuniSearchTerm(e.target.value)}
           className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono"
@@ -273,19 +338,26 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
               <h3 className="text-lg font-bold text-slate-100 font-cinzel truncate">
                 {displayName}
               </h3>
+              {state.debugMode && (
+                <DebugBadge id={activeMuniId} />
+              )}
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-slate-900 text-amber-300 border border-slate-800 shrink-0">
                 {activeSelectedState.uf}
               </span>
+              {state.debugMode && (
+                <DebugBadge id={activeSelectedState.uf} />
+              )}
             </div>
             <p className="text-xs text-slate-400 mt-0.5 font-sans">
               Estado: <strong className="text-slate-200">{activeSelectedState.nome} ({activeSelectedState.uf})</strong>
               {activeMuniMicro ? (
-                <> &bull; Microrregião: <strong className="text-slate-300">{activeMuniMicro}</strong></>
+                <> &bull; Microrregião: <strong className="text-slate-300">{activeMuniMicro}</strong> {state.debugMode && <DebugBadge id={microId} />}</>
               ) : null}
             </p>
             <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] text-teal-300 font-mono bg-teal-950/70 px-2 py-0.5 rounded border border-teal-800/40">
-                📍 {activeMuniMicro ? 'Microrregião Oficial' : 'Município'}
+              <span className="text-[10px] text-teal-300 font-mono bg-teal-950/70 px-2 py-0.5 rounded border border-teal-800/40 flex items-center gap-1">
+                <MapPin size={11} className="text-teal-400" />
+                <span>{activeMuniMicro ? 'Microrregião Oficial' : 'Município'}</span>
               </span>
               <span className="text-[10px] text-slate-400 font-mono bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
                 Perfil: {activeMuniModel.profile}
@@ -304,6 +376,148 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
           {currentApp >= 55 ? 'Estável' : currentApp >= 45 ? 'Disputado' : 'Crítico'}
         </span>
       </div>
+
+      {/* Painel de Inspeção Fiscal e Investimento Autônomo (Debug Mode) */}
+      {state.debugMode && (
+        <div className="space-y-1.5">
+          <DebugFiscalInspection
+            state={state}
+            entityType="municipio"
+            id={activeMuniId}
+            uf={activeSelectedState.uf}
+            microId={microId}
+          />
+          <DebugFiscalInspection
+            state={state}
+            entityType="estado"
+            id={activeSelectedState.uf}
+            uf={activeSelectedState.uf}
+          />
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* CARD DE DESTAQUE: CAIXA ORÇAMENTÁRIO DO ESTADO / MUNICÍPIO (70% / 30%)    */}
+      {/* ========================================================================= */}
+      {(() => {
+        const muniId = selectedMunicipalityId || activeMuniId || `${activeSelectedState.uf.toLowerCase()}-capital`;
+        const caixaMuni = state.caixaMunicipal?.[muniId] ?? 0.50;
+        const caixaMicro = state.caixaMicrorregiao?.[microId] ?? 1.80;
+        const caixaState = state.caixaEstadual?.[activeSelectedState.uf] ?? 10.0;
+
+        const muniProprios70 = Math.max(0, caixaMuni * 0.70);
+        const muniReparticao30 = caixaMuni * 0.30;
+
+        const stateProprios70 = Math.max(0, caixaState * 0.70);
+        const stateReparticao30 = caixaState * 0.30;
+
+        const enteMuniInfo: EnteOrcamentarioInfo = {
+          enteNome: displayName,
+          enteTipo: 'Município',
+          uf: activeSelectedState.uf,
+          caixa: caixaMuni,
+          saldo: caixaMuni,
+          saldoFormatado: formatMoedaBR(caixaMuni),
+          reparticao: {
+            investimentosProprios70Bi: muniProprios70,
+            investimentosProprios70Formatado: formatMoedaBR(muniProprios70),
+            fundoFederal30Bi: muniReparticao30,
+            fundoFederal30Formatado: formatMoedaBR(muniReparticao30),
+            descricaoLoa: '70% Investimentos Próprios Locais / 30% Fundo de Liberação Federal'
+          }
+        };
+
+        const enteStateInfo: EnteOrcamentarioInfo = {
+          enteNome: activeSelectedState.nome,
+          enteTipo: 'Estado',
+          uf: activeSelectedState.uf,
+          caixa: caixaState,
+          saldo: caixaState,
+          saldoFormatado: formatMoedaBR(caixaState),
+          reparticao: {
+            investimentosProprios70Bi: stateProprios70,
+            investimentosProprios70Formatado: formatMoedaBR(stateProprios70),
+            fundoFederal30Bi: stateReparticao30,
+            fundoFederal30Formatado: formatMoedaBR(stateReparticao30),
+            descricaoLoa: '70% Fundo Estadual Próprio / 30% Repartição FPE Federal'
+          }
+        };
+
+        return (
+          <div className="bg-[#080d1a] rounded-xl p-4 border border-emerald-500/40 shadow-xl space-y-3 font-mono">
+            {/* Topo do Card */}
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="p-1.5 rounded-lg bg-emerald-950/90 border border-emerald-500/50 text-emerald-400">
+                  <Coins size={18} />
+                </div>
+                <div>
+                  <h4 className="text-xs uppercase font-bold text-slate-100 tracking-wider flex items-center gap-1.5">
+                    <span>Caixa Orçamentário do Estado / Município</span>
+                  </h4>
+                  <span className="text-[10px] text-slate-400 font-sans">
+                    Saldos do Ente Federativo &bull; {displayName} &amp; {activeSelectedState.uf}
+                  </span>
+                </div>
+              </div>
+              <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                caixaMuni >= 0 ? 'bg-emerald-950 text-emerald-300 border-emerald-700/80' : 'bg-rose-950 text-rose-300 border-rose-700/80'
+              }`}>
+                {caixaMuni >= 0 ? 'Superávit' : 'Déficit'}
+              </span>
+            </div>
+
+            {/* Grid dos Saldos Financeiros em R$ */}
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              {/* Caixa do Município */}
+              <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-850 space-y-1">
+                <span className="text-[10px] uppercase font-bold text-emerald-400 block truncate">
+                  Caixa {enteMuniInfo.enteNome}
+                </span>
+                <strong className="text-lg font-black text-emerald-300 block">
+                  {enteMuniInfo.saldoFormatado}
+                </strong>
+                <div className="text-[9px] text-slate-400 font-sans space-y-0.5 pt-1 border-t border-slate-850">
+                  <span className="block">
+                    70% Próprios: <strong className="text-emerald-300">{enteMuniInfo.reparticao.investimentosProprios70Formatado}</strong>
+                  </span>
+                  <span className="block">
+                    30% LOA/Federal: <strong className="text-amber-300">{enteMuniInfo.reparticao.fundoFederal30Formatado}</strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* Caixa do Estado (UF) */}
+              <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-850 space-y-1">
+                <span className="text-[10px] uppercase font-bold text-sky-400 block truncate">
+                  Caixa Estado ({enteStateInfo.uf})
+                </span>
+                <strong className="text-lg font-black text-sky-300 block">
+                  {enteStateInfo.saldoFormatado}
+                </strong>
+                <div className="text-[9px] text-slate-400 font-sans space-y-0.5 pt-1 border-t border-slate-850">
+                  <span className="block">
+                    70% Próprios: <strong className="text-sky-300">{enteStateInfo.reparticao.investimentosProprios70Formatado}</strong>
+                  </span>
+                  <span className="block">
+                    30% LOA/Federal: <strong className="text-amber-300">{enteStateInfo.reparticao.fundoFederal30Formatado}</strong>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Repartição da LOA */}
+            <div className="bg-slate-950/90 p-2.5 rounded-lg border border-slate-800 text-[10px] space-y-1">
+              <span className="text-amber-400 font-bold block flex items-center gap-1">
+                <ShieldCheck size={12} /> Repartição Orçamentária da LOA:
+              </span>
+              <p className="text-slate-300 leading-tight font-sans">
+                <strong>70% Investimentos Próprios Locais</strong> (custeio direto e licitações) &bull; <strong>30% Fundo de Liberação Federal</strong> (retido para repasses e garantias).
+              </p>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* PAINEL DE SLOT DO MUNICÍPIO & CONSTRUÇÃO DO PAC (VÍNCULO COM 37 INDÚSTRIAS) */}
@@ -616,6 +830,15 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
         })()}
       </div>
 
+      {/* BALANCETE ORÇAMENTÁRIO & CASCATA TRIBUTÁRIA (MUNICÍPIO / ENTE FEDERATIVO) */}
+      <BalanceteOrcamentarioCard
+        state={state}
+        entityId={selectedMunicipalityId || activeMuniId}
+        esfera="municipio"
+        uf={activeSelectedState.uf}
+        nomePlaceholder={displayName}
+      />
+
       {/* Aprovação Presidencial Local (%) */}
       <div className="bg-slate-900/90 rounded-xl p-4 border border-slate-800 space-y-2">
         <div className="flex items-center justify-between">
@@ -755,7 +978,11 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
           })()}
 
           {/* Prefeito/Liderança e Partido */}
-          <div className="col-span-2 bg-slate-950 p-3 rounded-xl border border-slate-850 space-y-1.5">
+          <div 
+            onClick={handleOpenMayorDossier}
+            className="col-span-2 bg-slate-950 p-3 rounded-xl border border-slate-850 cursor-pointer hover:border-primary/50 transition-colors select-none space-y-1.5 group"
+            title="Clique para abrir o Dossiê do Prefeito"
+          >
             <div className="flex items-center justify-between">
               <span className="text-[10px] uppercase font-bold text-slate-400 font-mono block">
                 Prefeito / Liderança Local
@@ -774,7 +1001,7 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
               </div>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <strong className="text-sm font-bold text-slate-100 truncate">
+              <strong className="text-sm font-bold text-slate-100 truncate group-hover:text-emerald-400 transition-colors">
                 {activeLeadership.mayor}
               </strong>
               <span className="text-[11px] font-mono text-slate-400 shrink-0">
@@ -790,7 +1017,8 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
       {/* Demanda Prioritária Local */}
       <div className="bg-slate-900/90 rounded-xl p-3 border border-slate-850 space-y-1">
         <span className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1.5 font-mono">
-          📢 Demanda Prioritária Local:
+          <MessageSquare size={12} className="text-amber-400" />
+          Demanda Prioritária Local:
         </span>
         <p className="text-xs text-slate-300 leading-relaxed italic bg-slate-950 p-2 rounded-lg border border-slate-850">
           "{activeMuniModel.demand}"
@@ -969,8 +1197,16 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
                 const costInfo = calculateBuildingCost(ind.tempoConstrucao);
                 const custoTotalMi = costInfo.custo / 1_000_000;
                 const custoMensalMi = (costInfo.custo / ind.tempoConstrucao) / 1_000_000;
+                const custoMensalBi = custoMensalMi / 1000;
+
+                const muniId = selectedMunicipalityId || activeMuniId || `${activeSelectedState.uf.toLowerCase()}-capital`;
+                const caixaMuni = state.caixaMunicipal?.[muniId] ?? 0.50;
+                const localObras70 = Math.max(0, caixaMuni * 0.70);
+
                 const orcamentoLivreBi = state.economia?.orcamentoLivre ?? 0;
-                const canAfford = (orcamentoLivreBi * 1000) >= custoMensalMi;
+                const temSaldoLocal = localObras70 >= custoMensalBi;
+                const temSaldoFederal = orcamentoLivreBi >= custoMensalBi;
+                const canAfford = temSaldoLocal || temSaldoFederal;
 
                 const friendlyCategoryName = 
                   ind.categoria === 'servicos_sociais' ? 'Sociais' :
@@ -981,7 +1217,7 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
                 return (
                   <div
                     key={ind.id}
-                    className="min-w-0 w-full overflow-hidden p-4 bg-slate-900 border border-slate-800 rounded-lg flex flex-col justify-between space-y-3 transition-all hover:border-slate-700 shadow-sm"
+                    className="min-w-0 w-full overflow-hidden p-4 bg-slate-900 border border-slate-800 rounded-lg flex flex-col justify-between space-y-3 transition-all hover:border-slate-700 shadow-sm font-mono"
                   >
                     <div>
                       {/* Topo do Card: Ícone, Nome, Categoria e Tempo */}
@@ -991,50 +1227,65 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
                             {ind.icone}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <h4 className="text-xs font-bold text-slate-100 truncate">{ind.nome}</h4>
-                            <span className="text-[10px] font-mono text-emerald-400 font-semibold block truncate">
+                            <div className="flex items-center gap-1 flex-wrap">
+                              <h4 className="text-xs font-bold text-slate-100 truncate">{ind.nome}</h4>
+                              {state.debugMode && <DebugBadge id={ind.id} />}
+                            </div>
+                            <span className="text-[10px] text-emerald-400 font-semibold block truncate">
                               {friendlyCategoryName}
                             </span>
                           </div>
                         </div>
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-amber-300 shrink-0">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-amber-300 shrink-0">
                           ⏱️ {ind.tempoConstrucao}m
                         </span>
                       </div>
 
                       {/* Produto Final e Insumos Requeridos */}
                       <div className="space-y-1.5 text-[11px] bg-slate-950/80 p-2.5 rounded-lg border border-slate-850">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-slate-400 font-mono text-[10px] shrink-0">Gera:</span>
-                          <strong className="text-emerald-300 font-mono text-[11px] truncate">{ind.produtoFinal}</strong>
+                        <div className="flex items-center justify-between gap-1 flex-wrap">
+                          <span className="text-slate-400 text-[10px] shrink-0">Gera:</span>
+                          <div className="flex items-center gap-1">
+                            <strong className="text-emerald-300 text-[11px] truncate">{ind.produtoFinal}</strong>
+                            {state.debugMode && <DebugBadge id={ind.produtoFinal} label="Prod:" />}
+                          </div>
                         </div>
                         <div className="flex items-start justify-between gap-1 pt-1 border-t border-slate-800/60">
-                          <span className="text-slate-400 font-mono text-[10px] shrink-0">Insumos:</span>
-                          <span className="text-slate-300 font-mono text-[10px] text-right truncate">
+                          <span className="text-slate-400 text-[10px] shrink-0">Insumos:</span>
+                          <span className="text-slate-300 text-[10px] text-right truncate">
                             {ind.insumos.length > 0 ? ind.insumos.join(', ') : 'Nenhum'}
                           </span>
                         </div>
                       </div>
 
-                      {/* Custo (R$) e Impacto Econômico */}
-                      <div className="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-850 text-[10px] font-mono">
-                        <div>
-                          <span className="text-slate-500 block">Custo (R$):</span>
-                          <strong className="text-slate-200">
+                      {/* Custo (R$) e Status de Aporte do Caixa */}
+                      <div className="space-y-1.5 mt-2 pt-2 border-t border-slate-850 text-[10px]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-400">Custo Licitação:</span>
+                          <strong className="text-amber-300">
                             {costInfo.formatado}
                           </strong>
-                          <span className="text-slate-500 block text-[9px]">
-                            (R$ {custoMensalMi.toFixed(0)} Mi/mês)
-                          </span>
                         </div>
-                        <div className="text-right">
-                          <span className="text-slate-500 block">Multiplicadores:</span>
-                          <span className="text-emerald-400 block text-[10px] font-bold">
-                            PIB +{((ind.multiplicadores.pib - 1) * 100).toFixed(0)}%
-                          </span>
-                          <span className="text-cyan-400 block text-[9px]">
-                            Emp. +{((ind.multiplicadores.empregos - 1) * 100).toFixed(0)}%
-                          </span>
+                        <div className="flex items-center justify-between text-[9px] text-slate-400">
+                          <span>Parcela Mensal:</span>
+                          <strong className="text-slate-200">{formatMoedaBR(custoMensalBi)}/mês</strong>
+                        </div>
+
+                        {/* Cobertura de Caixa do Ente vs Suplementação Federal */}
+                        <div className="pt-1">
+                          {temSaldoLocal ? (
+                            <span className="text-[9px] bg-emerald-950/90 text-emerald-300 border border-emerald-700/60 px-2 py-1 rounded block leading-tight font-sans">
+                              ✓ Saldo Suficiente no Caixa Local (Aporte {formatMoedaBR(localObras70)})
+                            </span>
+                          ) : temSaldoFederal ? (
+                            <span className="text-[9px] bg-amber-950/90 text-amber-300 border border-amber-700/60 px-2 py-1 rounded block leading-tight font-sans">
+                              ⚡ Necessitará de Suplementação Orçamentária do Governo Federal
+                            </span>
+                          ) : (
+                            <span className="text-[9px] bg-rose-950/90 text-rose-300 border border-rose-700/60 px-2 py-1 rounded block leading-tight font-sans">
+                              ❌ Insuficiente (Caixa Local e Orçamento Federal esgotados)
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1043,12 +1294,12 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
                     <button
                       onClick={() => handleStartObra(ind)}
                       disabled={!canAfford || microAvailable <= 0}
-                      className="w-full py-2.5 px-3 rounded-sm bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-xs font-bold font-mono transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow border border-amber-400/40 uppercase tracking-wider"
+                      className="w-full py-2.5 px-3 rounded-sm bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow border border-amber-400/40 uppercase tracking-wider"
                     >
                       <Hammer size={14} />
                       <span className="truncate">
                         {!canAfford 
-                          ? 'Orçamento Insuficiente' 
+                          ? 'Saldo Insuficiente' 
                           : microAvailable <= 0 
                             ? 'Capacidade Esgotada' 
                             : 'Autorizar Licitação do PAC'}
@@ -1061,6 +1312,13 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
           </div>
         </div>
       )}
+
+      <PoliticianDossierModal
+        isOpen={isDossierOpen}
+        onClose={() => setIsDossierOpen(false)}
+        state={state}
+        politician={dossierPolitician}
+      />
     </div>
   );
 };

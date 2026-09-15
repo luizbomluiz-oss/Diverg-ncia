@@ -1,8 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { GameState, Deputado, PoliticalParty } from '../types';
 import { gerarBancoDeputados } from '../data/deputados';
 import { INITIAL_PARTIES } from '../data/parties';
 import { BRAZIL_MAP_PATHS } from '../data/brazilMapData';
+import { Avatar } from './Avatar';
+import { PoliticianPortrait } from './PoliticianPortrait';
+import { calculateInitialOpinionTowardsPresident } from '../utils/relationshipEngine';
+import { PRESET_POLITICIANS_MAP } from '../data/presetPoliticians';
+import { getCachedPoliticianPortrait, fetchPoliticianPortrait } from '../utils/politicianApi';
 
 interface UfSector {
   uf: string;
@@ -35,6 +40,7 @@ import {
 interface PlenarioHemicicloProps {
   state: GameState;
   onSelectDeputy?: (deputado: Deputado) => void;
+  onOpenDossier?: (deputado: Deputado) => void;
   compact?: boolean;
 }
 
@@ -159,16 +165,22 @@ function generateHemicycleSeats(totalSeats: number = 513): SeatPosition[] {
 export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
   state,
   onSelectDeputy,
+  onOpenDossier,
   compact = false
 }) => {
   const [house, setHouse] = useState<'camara' | 'senado'>('camara');
-  const [groupMode, setGroupMode] = useState<'estado' | 'partido' | 'bloco'>('estado');
+  const [groupMode, setGroupMode] = useState<'estado' | 'partido' | 'bloco' | 'postura'>('estado');
   const [selectedUfFilter, setSelectedUfFilter] = useState<string>('TODAS');
   const [selectedRegionFilter, setSelectedRegionFilter] = useState<string>('TODAS');
   const [hoveredDeputy, setHoveredDeputy] = useState<{ deputy: Deputado; x: number; y: number } | null>(null);
   const [hoveredUf, setHoveredUf] = useState<string | null>(null);
   const [selectedDeputyModal, setSelectedDeputyModal] = useState<Deputado | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+
+  useEffect(() => {
+    fetchPoliticianPortrait('Arthur Lira');
+    fetchPoliticianPortrait('Rodrigo Pacheco');
+  }, []);
 
   const parties = useMemo(() => state.partidos || INITIAL_PARTIES, [state.partidos]);
 
@@ -187,6 +199,82 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
     });
     return map;
   }, [parties]);
+
+  // Current presiding officer for Câmara / Senado from state.congresso
+  const currentPresident = useMemo(() => {
+    const occupantId = house === 'camara'
+      ? state.congresso?.presidenteCamaraOccupantId
+      : state.congresso?.presidenteSenadoOccupantId;
+
+    if (occupantId) {
+      const fromPreset = PRESET_POLITICIANS_MAP[Number(occupantId)];
+      if (fromPreset) {
+        return {
+          id: String(fromPreset.characterId),
+          nome: fromPreset.nome,
+          partidoId: fromPreset.partidoPadrao?.toLowerCase(),
+          partido: fromPreset.partidoPadrao,
+          estado: 'DF',
+          foto: fromPreset.foto,
+          dna: `char_${fromPreset.apelido.toLowerCase()}`,
+          cargo: house === 'camara' ? 'Presidente da Câmara dos Deputados' : 'Presidente do Senado Federal'
+        };
+      }
+      const fromStatePol = state.politicians?.find(p => p.id === occupantId);
+      if (fromStatePol) {
+        return {
+          id: String(fromStatePol.id),
+          nome: fromStatePol.nome,
+          partidoId: fromStatePol.partidoId,
+          partido: fromStatePol.partido,
+          estado: fromStatePol.estado,
+          foto: fromStatePol.foto,
+          dna: fromStatePol.dna,
+          cargo: house === 'camara' ? 'Presidente da Câmara dos Deputados' : 'Presidente do Senado Federal'
+        };
+      }
+      const fromDeps = deputiesPool.find(d => d.id === occupantId || String(d.id) === String(occupantId));
+      if (fromDeps) {
+        return {
+          id: String(fromDeps.id),
+          nome: fromDeps.nome,
+          partidoId: fromDeps.partidoId,
+          partido: fromDeps.partido,
+          estado: fromDeps.estado || fromDeps.uf,
+          foto: fromDeps.foto,
+          dna: fromDeps.dna,
+          cargo: house === 'camara' ? 'Presidente da Câmara dos Deputados' : 'Presidente do Senado Federal'
+        };
+      }
+    }
+
+    // Default canonical leaders
+    if (house === 'camara') {
+      const lira = deputiesPool.find(d => String(d.id) === '1016' || String(d.id) === 'dep_204379' || d.nome === 'Arthur Lira');
+      return {
+        id: lira?.id || '1016',
+        nome: lira?.nome || 'Arthur Lira',
+        partidoId: lira?.partidoId || 'pp',
+        partido: lira?.partido || 'PP',
+        estado: lira?.estado || lira?.uf || 'AL',
+        foto: lira?.foto || getCachedPoliticianPortrait('Arthur Lira'),
+        dna: lira?.dna || 'char_arthur_lira',
+        cargo: 'Presidente da Câmara dos Deputados'
+      };
+    } else {
+      const pacheco = deputiesPool.find(d => String(d.id) === '1015' || String(d.id) === 'sen_5558' || d.nome === 'Rodrigo Pacheco');
+      return {
+        id: pacheco?.id || '1015',
+        nome: pacheco?.nome || 'Rodrigo Pacheco',
+        partidoId: pacheco?.partidoId || 'psd',
+        partido: pacheco?.partido || 'PSD',
+        estado: pacheco?.estado || pacheco?.uf || 'MG',
+        foto: pacheco?.foto || getCachedPoliticianPortrait('Rodrigo Pacheco'),
+        dna: pacheco?.dna || 'char_rodrigo_pacheco',
+        cargo: 'Presidente do Senado Federal'
+      };
+    }
+  }, [house, state.congresso?.presidenteCamaraOccupantId, state.congresso?.presidenteSenadoOccupantId, state.politicians, deputiesPool]);
 
   // Total seats depending on house selection
   const totalSeats = house === 'camara' ? 513 : 81;
@@ -290,6 +378,12 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
         if (bloc === 'base') color = '#10b981'; // Green
         else if (bloc === 'centrao') color = '#f59e0b'; // Amber
         else color = '#f43f5e'; // Rose
+      } else if (groupMode === 'postura') {
+        const opinionData = calculateInitialOpinionTowardsPresident(deputy, state.presidente);
+        if (opinionData.opinion >= 40) color = '#10b981'; // Verde = Base / Leal
+        else if (opinionData.opinion >= 10) color = '#f59e0b'; // Amarelo = Fisiológico / Independente
+        else if (opinionData.opinion >= -30) color = '#f43f5e'; // Vermelho = Oposição Moderada
+        else color = '#8b5cf6'; // Roxo = Oposição Radical / Antagônica
       }
 
       // Check search or filter match
@@ -381,7 +475,7 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
   }, [hoveredUf, selectedUfFilter, ufSectors]);
 
   return (
-    <div className="bg-[#0c101d]/90 rounded-lg p-4 sm:p-6 border border-slate-800/80 shadow-2xl backdrop-blur-md space-y-5 select-none">
+    <div className="bg-[#070a12] rounded-md p-4 sm:p-6 border border-slate-800/80 shadow-[inset_0_1px_3px_rgba(255,255,255,0.05),0_12px_24px_rgba(0,0,0,0.6)] space-y-5 select-none relative overflow-hidden">
       
       {/* TOOLBAR HEADER */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-800/80 pb-4">
@@ -453,6 +547,15 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
             >
               <SlidersHorizontal size={13} />
               Blocos
+            </button>
+            <button
+              onClick={() => setGroupMode('postura')}
+              className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer transition-all flex items-center gap-1.5 ${
+                groupMode === 'postura' ? 'bg-purple-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="Postura e Antagonismo frente ao Presidente"
+            >
+              Postura Presidencial
             </button>
           </div>
         </div>
@@ -536,31 +639,39 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
               left: `${Math.min(Math.max(hoveredDeputy.x, 140), 760)}px`,
               top: `${Math.max(hoveredDeputy.y - 85, 20)}px`
             }}
-            className="absolute z-30 pointer-events-none transform -translate-x-1/2 bg-slate-900/95 backdrop-blur-lg border border-slate-700/90 text-slate-100 p-2.5 rounded-xl shadow-2xl min-w-[200px] text-xs space-y-1 font-sans transition-all"
+            className="absolute z-30 pointer-events-none transform -translate-x-1/2 bg-slate-900/95 backdrop-blur-lg border border-slate-700/90 text-slate-100 p-2.5 rounded-xl shadow-2xl min-w-[200px] text-xs space-y-1 font-sans transition-all flex gap-3"
           >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-1">
-              <span className="font-black text-slate-100 text-xs truncate max-w-[140px]">
-                {hoveredDeputy.deputy.nome}
-              </span>
-              <span className="text-[10px] font-mono font-bold bg-indigo-950 text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-700">
-                {hoveredDeputy.deputy.estado || hoveredDeputy.deputy.uf}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-[11px] pt-0.5">
-              <span className="text-slate-400 font-medium">Partido/UF:</span>
-              <strong className="text-amber-300 font-mono">
-                {hoveredDeputy.deputy.partido || hoveredDeputy.deputy.partidoId?.toUpperCase()} / {hoveredDeputy.deputy.estado || hoveredDeputy.deputy.uf}
-              </strong>
-            </div>
-            <div className="flex items-center justify-between text-[10px]">
-              <span className="text-slate-400">Orientação:</span>
-              <span className={`font-bold ${
-                hoveredDeputy.deputy.bloco === 'base' ? 'text-emerald-400' :
-                hoveredDeputy.deputy.bloco === 'centrao' ? 'text-amber-400' : 'text-rose-400'
-              }`}>
-                {hoveredDeputy.deputy.bloco === 'base' ? '🟢 Base Governamental' :
-                 hoveredDeputy.deputy.bloco === 'centrao' ? '🟡 Centrão / Independente' : '🔴 Oposição'}
-              </span>
+            <Avatar 
+              src={hoveredDeputy.deputy.foto || getCachedPoliticianPortrait(hoveredDeputy.deputy.nome)} 
+              name={hoveredDeputy.deputy.nome}
+              dna={hoveredDeputy.deputy.dna as any}
+              className="w-12 h-12 rounded-lg shrink-0 shadow-lg object-cover"
+            />
+            <div className="flex-1 space-y-1">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-1">
+                <span className="font-black text-slate-100 text-xs truncate max-w-[140px]">
+                  {hoveredDeputy.deputy.nome}
+                </span>
+                <span className="text-[10px] font-mono font-bold bg-indigo-950 text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-700">
+                  {hoveredDeputy.deputy.estado || hoveredDeputy.deputy.uf}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] pt-0.5">
+                <span className="text-slate-400 font-medium">Partido/UF:</span>
+                <strong className="text-amber-300 font-mono">
+                  {hoveredDeputy.deputy.partido || hoveredDeputy.deputy.partidoId?.toUpperCase()} / {hoveredDeputy.deputy.estado || hoveredDeputy.deputy.uf}
+                </strong>
+              </div>
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="text-slate-400">Orientação:</span>
+                <span className={`font-bold ${
+                  hoveredDeputy.deputy.bloco === 'base' ? 'text-emerald-400' :
+                  hoveredDeputy.deputy.bloco === 'centrao' ? 'text-amber-400' : 'text-rose-400'
+                }`}>
+                  {hoveredDeputy.deputy.bloco === 'base' ? '🟢 Base Governamental' :
+                   hoveredDeputy.deputy.bloco === 'centrao' ? '🟡 Centrão / Independente' : '🔴 Oposição'}
+                </span>
+              </div>
             </div>
           </div>
         )}
@@ -618,12 +729,12 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
             </g>
 
             {/* MESA DIRETORA (PODIUM / PRESIDÊNCIA ARQUITETÔNICA DO PLENÁRIO) */}
-            <g transform="translate(450, 410)" className="select-none">
-              <circle r="85" fill="url(#podiumGlow)" />
+            <g transform="translate(450, 400)" className="select-none">
+              <circle r="95" fill="url(#podiumGlow)" />
               
               {/* Lower Secretarial Desk Tier */}
               <path
-                d="M -70 12 A 70 70 0 0 1 70 12 L 58 28 A 58 58 0 0 0 -58 28 Z"
+                d="M -78 22 A 78 78 0 0 1 78 22 L 66 38 A 66 66 0 0 0 -66 38 Z"
                 fill="#0b1329"
                 stroke="#334155"
                 strokeWidth="1.5"
@@ -631,7 +742,7 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
               
               {/* Main Presidium Desk Arc */}
               <path
-                d="M -56 -2 A 56 56 0 0 1 56 -2 L 46 16 A 46 46 0 0 0 -46 16 Z"
+                d="M -64 6 A 64 64 0 0 1 64 6 L 52 24 A 52 52 0 0 0 -52 24 Z"
                 fill="#1e293b"
                 stroke="#d4af37"
                 strokeWidth="1.5"
@@ -639,47 +750,146 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
 
               {/* Inner Desk Leather Inset */}
               <path
-                d="M -40 -2 A 40 40 0 0 1 40 -2 L 32 10 A 32 32 0 0 0 -32 10 Z"
+                d="M -46 6 A 46 46 0 0 1 46 6 L 38 18 A 38 38 0 0 0 -38 18 Z"
                 fill="#020617"
                 stroke="#475569"
                 strokeWidth="1"
               />
 
               {/* Gold Republican Seal on Podium Facade */}
-              <circle cx="0" cy="8" r="7" fill="#d4af37" stroke="#92400e" strokeWidth="1" />
-              <circle cx="0" cy="8" r="4" fill="#020617" />
-              <polygon points="0,5 1.5,7.5 4,7.5 2,9 3,11.5 0,10 -3,11.5 -2,9 -4,7.5 -1.5,7.5" fill="#d4af37" />
+              <circle cx="0" cy="16" r="7" fill="#d4af37" stroke="#92400e" strokeWidth="1" />
+              <circle cx="0" cy="16" r="4" fill="#020617" />
+              <polygon points="0,13 1.5,15.5 4,15.5 2,17 3,19.5 0,18 -3,19.5 -2,17 -4,15.5 -1.5,15.5" fill="#d4af37" />
 
               {/* Speaker's Microphones */}
-              <path d="M -12 -2 L -10 -12 L -6 -10" fill="none" stroke="#cbd5e1" strokeWidth="1" />
-              <circle cx="-6" cy="-10" r="1.5" fill="#94a3b8" />
-              <path d="M 12 -2 L 10 -12 L 6 -10" fill="none" stroke="#cbd5e1" strokeWidth="1" />
-              <circle cx="6" cy="-10" r="1.5" fill="#94a3b8" />
-
-              {/* Speaker Chair & Side Chairs */}
-              <rect x="-16" y="-24" width="8" height="8" rx="1.5" fill="#1e293b" stroke="#475569" strokeWidth="0.8" />
-              <rect x="8" y="-24" width="8" height="8" rx="1.5" fill="#1e293b" stroke="#475569" strokeWidth="0.8" />
-              <rect x="-7" y="-28" width="14" height="12" rx="2" fill="#78350f" stroke="#d4af37" strokeWidth="1.2" />
+              <path d="M -16 6 L -14 -6 L -10 -4" fill="none" stroke="#cbd5e1" strokeWidth="1" />
+              <circle cx="-10" cy="-4" r="1.5" fill="#94a3b8" />
+              <path d="M 16 6 L 14 -6 L 10 -4" fill="none" stroke="#cbd5e1" strokeWidth="1" />
+              <circle cx="10" cy="-4" r="1.5" fill="#94a3b8" />
 
               {/* Presidium Label */}
               <text
                 x="0"
-                y="-33"
+                y="-48"
                 textAnchor="middle"
                 fill="#d4af37"
-                fontSize="9"
+                fontSize="8.5"
                 fontWeight="bold"
                 letterSpacing="1.5"
                 fontFamily="serif"
               >
-                MESA DIRETORA
+                MESA DIRETORA &bull; {house === 'camara' ? 'CÂMARA' : 'SENADO'}
               </text>
+
+              {/* Dynamic President Portrait & Badge */}
+              <g
+                className="cursor-pointer group"
+                onClick={() => {
+                  if (currentPresident) {
+                    const fakeDep = {
+                      id: currentPresident.id,
+                      nome: currentPresident.nome,
+                      partidoId: currentPresident.partidoId,
+                      partido: currentPresident.partido,
+                      estado: currentPresident.estado,
+                      uf: currentPresident.estado,
+                      foto: currentPresident.foto,
+                      dna: currentPresident.dna,
+                      cargo: currentPresident.cargo,
+                      idade: 55,
+                      competencia: 85,
+                      cadeirasControle: 1,
+                      custoApoio: 60,
+                      experiencia: 25,
+                      traits: ['Articulador', 'Institucional', 'Liderança'],
+                      bloco: 'centrao'
+                    } as Deputado;
+
+                    if (onOpenDossier) {
+                      onOpenDossier(fakeDep);
+                    } else {
+                      setSelectedDeputyModal(fakeDep);
+                    }
+                  }
+                }}
+              >
+                {/* Portrait Outer Halo Ring */}
+                <circle
+                  cx="0"
+                  cy="-18"
+                  r="23"
+                  fill="#0f172a"
+                  stroke="#d4af37"
+                  strokeWidth="2"
+                  className="transition-all duration-200 group-hover:stroke-amber-300 group-hover:scale-105"
+                />
+
+                {/* President Photo Clip */}
+                <clipPath id="presidiumPhotoClip">
+                  <circle cx="0" cy="-18" r="21" />
+                </clipPath>
+                
+                <image
+                  href={currentPresident.foto || 'https://www.camara.leg.br/internet/deputado/bandep/204379.jpg'}
+                  x="-21"
+                  y="-39"
+                  width="42"
+                  height="42"
+                  clipPath="url(#presidiumPhotoClip)"
+                  preserveAspectRatio="xMidYMid slice"
+                  referrerPolicy="no-referrer"
+                  onError={(e: any) => {
+                    const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(currentPresident.nome)}&background=0f172a&color=fbbf24&size=250&bold=true`;
+                    if (e.currentTarget.getAttribute('href') !== fallback) {
+                      e.currentTarget.setAttribute('href', fallback);
+                    }
+                  }}
+                />
+
+                {/* President Party Badge Pill */}
+                <rect
+                  x="-28"
+                  y="2"
+                  width="56"
+                  height="12"
+                  rx="6"
+                  fill="#020617"
+                  stroke="#d4af37"
+                  strokeWidth="1"
+                />
+                <text
+                  x="0"
+                  y="10.5"
+                  textAnchor="middle"
+                  fill="#fbbf24"
+                  fontSize="7.5"
+                  fontWeight="black"
+                  fontFamily="monospace"
+                >
+                  {currentPresident.partido} &bull; {currentPresident.estado}
+                </text>
+
+                {/* President Name Subtitle */}
+                <text
+                  x="0"
+                  y="26"
+                  textAnchor="middle"
+                  fill="#f8fafc"
+                  fontSize="8.5"
+                  fontWeight="bold"
+                  letterSpacing="0.5"
+                >
+                  {currentPresident.nome}
+                </text>
+              </g>
+
+              {/* House Subtitle */}
               <text
                 x="0"
-                y="24"
+                y="45"
                 textAnchor="middle"
                 fill="#94a3b8"
-                fontSize="7"
+                fontSize="6.5"
                 fontWeight="bold"
                 fontFamily="monospace"
               >
@@ -732,30 +942,33 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
               const dotRadius = house === 'senado' ? 7 : (isHovered ? 6.5 : 4.2);
 
               return (
-                <g key={`${seat.deputy.id}_${idx}`}>
+                <g key={`${seat.deputy.id}_${idx}`} className="transition-all duration-150">
+                  {/* Outer Bezel (Party Color Background) */}
+                  <circle
+                    cx={seat.x}
+                    cy={seat.y}
+                    r={dotRadius * 1.55}
+                    fill={seat.color}
+                    opacity={isDimmed ? 0.15 : (isHovered ? 1 : 0.8)}
+                    className="pointer-events-none"
+                  />
+                  
                   {/* LED Ambient Halo */}
                   {!isDimmed && (
                     <circle
                       cx={seat.x}
                       cy={seat.y}
-                      r={dotRadius * 1.8}
+                      r={dotRadius * 2.5}
                       fill={seat.color}
-                      opacity={isHovered ? 0.7 : 0.3}
+                      opacity={isHovered ? 0.95 : 0.42}
                       filter="url(#ledDotGlow)"
                       className="pointer-events-none"
                     />
                   )}
-                  {/* Main LED Dot */}
-                  <circle
-                    cx={seat.x}
-                    cy={seat.y}
-                    r={dotRadius}
-                    fill={seat.color}
-                    stroke={isHovered ? '#ffffff' : seat.isHighlighted ? '#060911' : 'none'}
-                    strokeWidth={isHovered ? 2 : 0.8}
-                    opacity={isDimmed ? 0.2 : 1}
-                    filter={isHovered ? "url(#ledActiveGlow)" : undefined}
-                    className="transition-all duration-150 cursor-pointer hover:scale-150"
+
+                  {/* Photo Node instead of LED Lens */}
+                  <g 
+                    className="transition-all duration-150 cursor-pointer"
                     onMouseEnter={(e) => {
                       const rect = e.currentTarget.getBoundingClientRect();
                       const container = e.currentTarget.closest('.relative')?.getBoundingClientRect();
@@ -769,10 +982,62 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
                     }}
                     onMouseLeave={() => setHoveredDeputy(null)}
                     onClick={() => {
-                      setSelectedDeputyModal(seat.deputy);
+                      if (onOpenDossier) {
+                        onOpenDossier(seat.deputy);
+                      } else {
+                        setSelectedDeputyModal(seat.deputy);
+                      }
                       if (onSelectDeputy) onSelectDeputy(seat.deputy);
                     }}
-                  />
+                  >
+                    <clipPath id={`clip_seat_${seat.deputy.id}`}>
+                      <circle cx={seat.x} cy={seat.y} r={dotRadius * 1.3} />
+                    </clipPath>
+                    
+                    <image
+                      href={seat.deputy.foto || getCachedPoliticianPortrait(seat.deputy.nome)}
+                      x={seat.x - dotRadius * 1.3}
+                      y={seat.y - dotRadius * 1.3}
+                      width={dotRadius * 2.6}
+                      height={dotRadius * 2.6}
+                      clipPath={`url(#clip_seat_${seat.deputy.id})`}
+                      preserveAspectRatio="xMidYMid slice"
+                      referrerPolicy="no-referrer"
+                      opacity={isDimmed ? 0.15 : (isHovered ? 0 : 1)}
+                      onError={(e: any) => {
+                        const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(seat.deputy.nome)}&background=0f172a&color=fbbf24&size=150&bold=true`;
+                        if (e.currentTarget.getAttribute('href') !== fallback) {
+                          e.currentTarget.setAttribute('href', fallback);
+                        }
+                      }}
+                    />
+                  </g>
+
+                  {/* Dynamic Photo on Hover (Larger) */}
+                  {isHovered && !isDimmed && (
+                    <g className="pointer-events-none transition-all duration-150 z-10">
+                      <clipPath id={`clip_hover_${seat.deputy.id}`}>
+                         <circle cx={seat.x} cy={seat.y} r={dotRadius * 3.5} />
+                      </clipPath>
+                      <image
+                         href={seat.deputy.foto || getCachedPoliticianPortrait(seat.deputy.nome)}
+                         x={seat.x - dotRadius * 3.5}
+                         y={seat.y - dotRadius * 3.5}
+                         width={dotRadius * 7}
+                         height={dotRadius * 7}
+                         clipPath={`url(#clip_hover_${seat.deputy.id})`}
+                         preserveAspectRatio="xMidYMid slice"
+                         referrerPolicy="no-referrer"
+                         onError={(e: any) => {
+                           const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(seat.deputy.nome)}&background=0f172a&color=fbbf24&size=150&bold=true`;
+                           if (e.currentTarget.getAttribute('href') !== fallback) {
+                             e.currentTarget.setAttribute('href', fallback);
+                           }
+                         }}
+                      />
+                      <circle cx={seat.x} cy={seat.y} r={dotRadius * 3.5} fill="none" stroke={seat.color} strokeWidth="1.5" />
+                    </g>
+                  )}
                 </g>
               );
             })}
@@ -818,36 +1083,71 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
       </div>
 
       {/* LEGEND STRIP & BLOC SUMMARY */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
-        <div className="flex items-center gap-2">
-          <span className="w-3 h-3 rounded-full bg-emerald-500 shrink-0" />
-          <div className="flex flex-col">
-            <span className="font-bold text-slate-200">Base Governamental</span>
-            <span className="text-[10px] text-slate-400">
-              {state.congresso.deputadosBase} Deputados ({(state.congresso.deputadosBase / totalSeats * 100).toFixed(0)}%)
-            </span>
-          </div>
-        </div>
+      <div className={`grid grid-cols-1 ${groupMode === 'postura' ? 'sm:grid-cols-2 md:grid-cols-4' : 'md:grid-cols-3'} gap-3 text-xs bg-slate-950/60 p-3.5 rounded-xl border border-slate-800`}>
+        {groupMode === 'postura' ? (
+          <>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-emerald-500 shrink-0" />
+              <div className="flex flex-col">
+                <span className="font-bold text-slate-200">Base / Leal</span>
+                <span className="text-[10px] text-slate-400">Opinião &ge; +40</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-amber-400 shrink-0" />
+              <div className="flex flex-col">
+                <span className="font-bold text-slate-200">Fisiológico / Independente</span>
+                <span className="text-[10px] text-slate-400">+10 a +39</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-rose-500 shrink-0" />
+              <div className="flex flex-col">
+                <span className="font-bold text-slate-200">Oposição Moderada</span>
+                <span className="text-[10px] text-slate-400">-30 a +9</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-purple-600 shrink-0" />
+              <div className="flex flex-col">
+                <span className="font-bold text-slate-200">Antagônico Radical</span>
+                <span className="text-[10px] text-slate-400">&lt; -30</span>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-emerald-500 shrink-0" />
+              <div className="flex flex-col">
+                <span className="font-bold text-slate-200">Base Governamental</span>
+                <span className="text-[10px] text-slate-400">
+                  {state.congresso.deputadosBase} Deputados ({(state.congresso.deputadosBase / totalSeats * 100).toFixed(0)}%)
+                </span>
+              </div>
+            </div>
 
-        <div className="flex items-center gap-2">
-          <span className="w-3 h-3 rounded-full bg-amber-400 shrink-0" />
-          <div className="flex flex-col">
-            <span className="font-bold text-slate-200">Centrão / Neutros</span>
-            <span className="text-[10px] text-slate-400">
-              {state.congresso.deputadosCentrao} Deputados ({(state.congresso.deputadosCentrao / totalSeats * 100).toFixed(0)}%)
-            </span>
-          </div>
-        </div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-amber-400 shrink-0" />
+              <div className="flex flex-col">
+                <span className="font-bold text-slate-200">Centrão / Neutros</span>
+                <span className="text-[10px] text-slate-400">
+                  {state.congresso.deputadosCentrao} Deputados ({(state.congresso.deputadosCentrao / totalSeats * 100).toFixed(0)}%)
+                </span>
+              </div>
+            </div>
 
-        <div className="flex items-center gap-2">
-          <span className="w-3 h-3 rounded-full bg-rose-500 shrink-0" />
-          <div className="flex flex-col">
-            <span className="font-bold text-slate-200">Oposição</span>
-            <span className="text-[10px] text-slate-400">
-              {state.congresso.deputadosOposicao} Deputados ({(state.congresso.deputadosOposicao / totalSeats * 100).toFixed(0)}%)
-            </span>
-          </div>
-        </div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-rose-500 shrink-0" />
+              <div className="flex flex-col">
+                <span className="font-bold text-slate-200">Oposição</span>
+                <span className="text-[10px] text-slate-400">
+                  {state.congresso.deputadosOposicao} Deputados ({(state.congresso.deputadosOposicao / totalSeats * 100).toFixed(0)}%)
+                </span>
+              </div>
+            </div>
+          </>
+        )}
       </div>
 
       {/* MODAL DETAIL FOR CLICKED DEPUTY */}
@@ -862,13 +1162,12 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
             </button>
 
             <div className="flex items-center gap-4">
-              <img
-                src={selectedDeputyModal.foto}
-                alt={selectedDeputyModal.nome}
-                className="w-16 h-20 rounded-xl object-cover border-2 border-indigo-500/60 shadow-md"
-                onError={(e) => {
-                  (e.target as HTMLElement).style.display = 'none';
-                }}
+              <PoliticianPortrait
+                dna={selectedDeputyModal.dna}
+                name={selectedDeputyModal.nome}
+                partyId={selectedDeputyModal.partidoId || selectedDeputyModal.partido}
+                fallbackSrc={selectedDeputyModal.foto}
+                className="w-16 h-20 rounded-xl border-2 border-indigo-500/60 shadow-md shrink-0"
               />
               <div>
                 <span className="text-xs font-mono font-bold bg-indigo-950 text-indigo-300 px-2 py-0.5 rounded border border-indigo-800">
@@ -915,10 +1214,23 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
               </div>
             )}
 
-            <div className="pt-2 flex justify-end">
+            <div className="pt-2 flex items-center justify-between gap-2">
+              {onOpenDossier && (
+                <button
+                  onClick={() => {
+                    const dep = selectedDeputyModal;
+                    setSelectedDeputyModal(null);
+                    onOpenDossier(dep);
+                  }}
+                  className="px-3.5 py-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5 transition-all"
+                >
+                  <span>📜</span>
+                  <span>Abrir Dossiê & Turnover</span>
+                </button>
+              )}
               <button
                 onClick={() => setSelectedDeputyModal(null)}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl cursor-pointer"
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl cursor-pointer ml-auto"
               >
                 Fechar Ficha
               </button>

@@ -3,6 +3,8 @@ import { GameState } from '../types';
 import { motion } from 'motion/react';
 import { Check, X, Info, Award, Target, Vote, ArrowRight, RefreshCw } from 'lucide-react';
 import { isPromiseMet } from '../utils/promisesLogic';
+import { DebugBadge } from './DebugBadge';
+import { resolveNumericCharacterId } from '../utils/politicianGenerator';
 import { executarRenovacaoMandatoDeputados } from '../data/bancoSuplentes';
 import { gerarBancoDeputados } from '../data/deputados';
 
@@ -193,22 +195,34 @@ export function ReelectionModal({ state, onComplete }: ReelectionModalProps) {
             <div className="grid grid-cols-2 gap-4">
               <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700 text-center">
                 <span className="text-xs uppercase tracking-widest text-emerald-400 font-bold block mb-2">Sua Chapa</span>
-                <div className="text-lg font-bold text-white">{state.presidente.nome} {state.presidente.sobrenome}</div>
+                <div className="text-lg font-bold text-white flex items-center justify-center gap-1.5 flex-wrap">
+                  <span>{state.presidente.nome} {state.presidente.sobrenome}</span>
+                  {state.debugMode && <DebugBadge id={state.presidente.characterId || state.presidente.id || 1001} />}
+                </div>
                 <div className="text-xs text-slate-400">{state.presidente.partido}</div>
                 <div className="mt-3 text-sm text-slate-300">
                   Força Eleitoral: <strong className="text-emerald-300">{baseForcaPresidente}</strong>
                 </div>
-                <div className="mt-1 text-[10px] text-slate-500">Popularidade: {popRate}% | Congresso: {congressoRate}%</div>
+                <div className="mt-1 text-[10px] text-slate-500 flex items-center justify-center gap-1 flex-wrap">
+                  <span>Popularidade: {popRate}% | Congresso: {congressoRate}%</span>
+                  {state.debugMode && <DebugBadge id={`trait_${(state.presidente.reputacao || 'pragmatico').toLowerCase().replace(/[^a-z0-9]/g, '_')}`} />}
+                </div>
               </div>
 
               <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700 text-center">
                 <span className="text-xs uppercase tracking-widest text-rose-400 font-bold block mb-2">Adversário</span>
-                <div className="text-lg font-bold text-white">{oponente.nome} {oponente.sobrenome}</div>
+                <div className="text-lg font-bold text-white flex items-center justify-center gap-1.5 flex-wrap">
+                  <span>{oponente.nome} {oponente.sobrenome}</span>
+                  {state.debugMode && <DebugBadge id={oponente.characterId || resolveNumericCharacterId(oponente, oponente.nome)} />}
+                </div>
                 <div className="text-xs text-slate-400">{oponente.partido}</div>
                 <div className="mt-3 text-sm text-slate-300">
                   Força Eleitoral: <strong className="text-rose-300">{baseForcaOponente}</strong>
                 </div>
-                <div className="mt-1 text-[10px] text-slate-500">Reputação: {oponente.reputacao}</div>
+                <div className="mt-1 text-[10px] text-slate-500 flex items-center justify-center gap-1 flex-wrap">
+                  <span>Reputação: {oponente.reputacao}</span>
+                  {state.debugMode && <DebugBadge id={`trait_${oponente.reputacao.toLowerCase().replace(/[^a-z0-9]/g, '_')}`} />}
+                </div>
               </div>
             </div>
 

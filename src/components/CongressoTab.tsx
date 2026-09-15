@@ -11,6 +11,10 @@ import { COMISSOES_PERMANENTES, getComissaoBySigla } from '../data/commissions';
 import { AgendaCongressoBanner } from './AgendaCongressoBanner';
 import { MesaDiretoraModal } from './MesaDiretoraModal';
 import { Avatar } from './Avatar';
+import { DebugBadge } from './DebugBadge';
+import { PoliticianDossierModal } from './PoliticianDossierModal';
+import { TITLE_IDS } from '../types/office';
+import { getCharacterActiveTraits } from '../utils/traitEvaluator';
 import { 
   Landmark, 
   Users, 
@@ -115,6 +119,7 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
   const [suplenteOrdemFilter, setSuplenteOrdemFilter] = useState<string>('todos');
   const [suplenteSortBy, setSuplenteSortBy] = useState<'ordem' | 'competencia' | 'votos' | 'experiencia' | 'nome'>('ordem');
   const [selectedSuplenteDetail, setSelectedSuplenteDetail] = useState<Suplente | null>(null);
+  const [selectedDossierPolitician, setSelectedDossierPolitician] = useState<any | null>(null);
 
   const parties = state.partidos || [];
   const agreements = state.acordosBarganha || [];
@@ -217,7 +222,9 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
 
     // Também verifica suplentes na câmara que possuem substituiuDeputadoNome
     (state.deputados || []).filter(d => d.isSuplenteEmExercicio && d.substituiuDeputadoNome).forEach(sup => {
-      if (!list.some(c => c.nome === sup.substituiuDeputadoNome)) {
+      const isLicenciado = (state.deputadosLicenciados || []).some(l => l.nome === sup.substituiuDeputadoNome) ||
+        (state.ministros || []).some(m => m.nome === sup.substituiuDeputadoNome);
+      if (!isLicenciado && !list.some(c => c.nome === sup.substituiuDeputadoNome)) {
         list.push({
           id: `rec_sup_${sup.id}`,
           nome: sup.substituiuDeputadoNome!,
@@ -429,7 +436,25 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
       {/* HEMICICLE & PARTIES SECTION */}
       <div className="space-y-6">
         {/* Full Interactive Semi-Oval Plenário Hemicycle */}
-        <PlenarioHemiciclo state={state} />
+        <PlenarioHemiciclo 
+          state={state} 
+          onOpenDossier={(dep) => {
+            sound.playClick();
+            setSelectedDossierPolitician({
+              characterId: dep.characterId || 200000,
+              nome: dep.nome,
+              partido: dep.partido || dep.partidoId?.toUpperCase(),
+              estado: dep.estado || dep.uf,
+              cargo: 'Deputado Federal',
+              foto: dep.foto,
+              traits: dep.traits,
+              idade: dep.idade,
+              competencia: dep.competencia,
+              lealdade: dep.fidelidadeGoverno ?? dep.lealdade,
+              titleId: TITLE_IDS.TITLE_DEPUTY
+            });
+          }}
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Quick Emendas Release */}
@@ -473,7 +498,7 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
         </div>
 
         {/* Parties List and Details */}
-        <div className="lg:col-span-5 bg-slate-900 rounded-xl p-5 border border-slate-800 flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-[#070a12] rounded-md p-5 border border-slate-800/80 flex flex-col justify-between shadow-xl">
           <div className="space-y-3">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -543,46 +568,46 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                   <div
                     key={p.id}
                     onClick={() => setActivePartyId(p.id)}
-                    className={`p-3 rounded-lg border transition-all cursor-pointer flex items-center justify-between ${
+                    className={`p-3 rounded-none border transition-all cursor-pointer flex items-center justify-between font-mono tabular-nums ${
                       isActive 
-                        ? 'bg-slate-800 border-amber-500/60 shadow-md' 
-                        : 'bg-slate-950 border-slate-800/80 hover:border-slate-700'
+                        ? 'bg-[#121829] border-[#d4af37] text-amber-400 shadow-[inset_0_1px_3px_rgba(255,255,255,0.05)]' 
+                        : 'bg-[#070a12]/80 border-slate-800/60 text-slate-400 hover:border-[#d4af37]/30 hover:bg-[#0c101d]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
                       <div 
-                        className="w-3 h-8 rounded-full" 
+                        className="w-1.5 h-7 shrink-0" 
                         style={{ backgroundColor: p.cor }} 
                       />
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <strong className="text-slate-100 text-xs">{p.sigla}</strong>
-                          <span className={`text-[10px] px-1.5 py-0.2 rounded font-bold uppercase ${
-                            p.posicaoAtual === 'base' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' :
-                            p.posicaoAtual === 'centrao' ? 'bg-amber-950 text-amber-400 border border-amber-800' :
-                            'bg-rose-950 text-rose-400 border border-rose-800'
+                          <strong className="text-slate-100 text-xs font-sans font-bold">{p.sigla}</strong>
+                          <span className={`text-[9px] px-1.5 py-0.2 rounded-sm font-sans font-bold uppercase border ${
+                            p.posicaoAtual === 'base' ? 'bg-emerald-950/40 text-emerald-400 border-emerald-800/60' :
+                            p.posicaoAtual === 'centrao' ? 'bg-amber-950/40 text-amber-400 border-amber-800/60' :
+                            'bg-rose-950/40 text-rose-400 border-rose-800/60'
                           }`}>
                             {p.posicaoAtual}
                           </span>
                           {hasPact && (
-                            <span className="text-[10px] bg-indigo-950 text-indigo-300 px-1 py-0.2 rounded border border-indigo-800 font-bold">
-                              🤝 Pacto
+                            <span className="text-[9px] bg-indigo-950/40 text-indigo-300 px-1 py-0.2 rounded-sm border border-indigo-800/60 font-sans font-bold uppercase">
+                              Pacto
                             </span>
                           )}
                           {hasFachada && (
-                            <span className="text-[10px] bg-rose-950 text-rose-300 px-1.5 py-0.2 rounded border border-rose-800 font-bold animate-pulse" title="Ciúme Orçamentário: Pasta de Fachada (< R$ 3,0 Bi) reduz o apoio da bancada!">
-                              ⚡ Ciúme Orçamentário
+                            <span className="text-[9px] bg-rose-950/40 text-rose-300 px-1.5 py-0.2 rounded-sm border border-rose-800/60 font-sans font-bold animate-pulse uppercase">
+                              Fachada
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] text-slate-400 block mt-0.5">
-                          {p.deputados} Deputados &bull; Fundo: R$ {p.orcamentoPartidario ?? Math.round(p.deputados * 2.5)}M &bull; Caixa: <strong className="text-amber-400 font-mono">R$ {p.caixaParalelo || 0} Mi</strong>
+                        <span className="text-[10px] text-slate-400 block mt-0.5 font-mono">
+                          DEP: {p.deputados} &bull; RECURSOS: R$ {p.orcamentoPartidario ?? Math.round(p.deputados * 2.5)}M &bull; COFRE: <strong className="text-amber-400 font-mono">R$ {p.caixaParalelo || 0}M</strong>
                         </span>
                       </div>
                     </div>
 
                     <div className="text-right">
-                      <span className="text-[10px] text-slate-400 block">Lealdade</span>
+                      <span className="text-[9px] text-slate-500 block font-mono uppercase">Lealdade</span>
                       <strong className={`font-mono text-xs ${
                         p.lealdade >= 70 ? 'text-emerald-400' :
                         p.lealdade >= 40 ? 'text-amber-400' : 'text-rose-400'
@@ -601,7 +626,7 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
             <div className="mt-4 pt-3 border-t border-slate-800 bg-slate-950 p-3 rounded-lg space-y-3 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <Avatar name={activeParty.liderBancada} fallbackIcon="🏛️" className="w-8 h-8 rounded-lg shrink-0" />
+                  <Avatar name={activeParty.liderBancada} identifier={activeParty.liderBancada} partyId={activeParty.id} fallbackIcon="🏛️" className="w-8 h-8 rounded-lg shrink-0" />
                   <div>
                     <span className="font-bold text-slate-200 block text-xs">
                       Líder: {activeParty.liderBancada}
@@ -670,16 +695,24 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                         }}
                         className="bg-slate-900 hover:bg-slate-850 p-1.5 rounded-lg border border-slate-800 hover:border-amber-500/40 flex items-center gap-2 cursor-pointer transition-all"
                       >
-                        <Avatar src={dep.foto} name={dep.nome} fallbackIcon="🏛️" className="w-8 h-8 rounded-lg shrink-0" />
+                        <Avatar src={dep.foto} name={dep.nome} identifier={dep.id} partyId={dep.partidoId || dep.partido} dna={dep.dna} fallbackIcon="🏛️" className="w-8 h-8 rounded-lg shrink-0" />
                         <div className="min-w-0 flex-1">
                           <strong className="text-[11px] text-slate-200 block truncate flex items-center gap-1">
                             <span>{dep.nome}</span>
+                            {state.debugMode && (
+                              <>
+                                <DebugBadge id={dep.characterId || dep.id} />
+                                <span className="text-[9px] font-mono font-bold px-1 rounded bg-purple-950 text-purple-300 border border-purple-800">
+                                  #400
+                                </span>
+                              </>
+                            )}
                             {dep.lealdadeComprada && (
                               <span className="text-emerald-400 font-bold" title="Voto Fiel Comprado">🤝</span>
                             )}
                           </strong>
                           <span className="text-[9px] text-slate-400 font-mono block">
-                            {dep.estado || 'BR'} &bull; Comp: {dep.competencia}% &bull; Caixa: R$ {dep.caixaPessoal || 0}M
+                            Deputado &bull; {dep.estado || 'BR'} &bull; Comp: {dep.competencia}%
                           </span>
                         </div>
                       </div>
@@ -1498,6 +1531,9 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                           <Avatar 
                             src={c.foto} 
                             name={c.nome} 
+                            identifier={c.id}
+                            partyId={c.partidoSigla}
+                            dna={c.dna}
                             fallbackIcon={c.cargo === 'Ministro de Estado' ? '👔' : '🏛️'} 
                             className="w-12 h-12 rounded-xl grayscale contrast-125 border border-red-800/80 shrink-0" 
                           />
@@ -1701,6 +1737,9 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                               <Avatar
                                 src={sup.foto}
                                 name={sup.nome}
+                                identifier={sup.id}
+                                partyId={sup.partidoId}
+                                dna={sup.dna}
                                 fallbackIcon="👤"
                                 className="w-12 h-12 rounded-xl bg-slate-900 border border-slate-800 shrink-0"
                               />
@@ -1947,16 +1986,41 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                           key={dep.id}
                           className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 hover:border-amber-500/50 transition-all flex flex-col justify-between gap-3 group"
                         >
-                          <div className="flex items-start gap-3">
-                            <Avatar
-                              src={dep.foto}
-                              name={dep.nome}
-                              fallbackIcon="🏛️"
-                              className="w-12 h-12 rounded-xl group-hover:scale-105 transition-transform shrink-0"
-                            />
+                          <div 
+                            onClick={() => {
+                              sound.playClick();
+                              setSelectedDossierPolitician({
+                                characterId: dep.characterId || 200000,
+                                titleId: TITLE_IDS.TITLE_DEPUTY,
+                                nome: dep.nome,
+                                partido: party?.sigla || dep.partidoId.toUpperCase(),
+                                estado: dep.estado,
+                                cargo: 'Deputado Federal',
+                                foto: dep.foto,
+                                traits: dep.traits,
+                                idade: dep.idade,
+                                competencia: dep.competencia,
+                                lealdade: dep.lealdade
+                              });
+                            }}
+                            className="flex items-start gap-3 cursor-pointer select-none"
+                            title="Clique para abrir o Dossiê do Deputado"
+                          >
+                            <div className="group-hover:scale-105 transition-transform shrink-0 rounded-xl">
+                              <Avatar
+                                src={dep.foto}
+                                name={dep.nome}
+                                identifier={dep.id}
+                                partyId={dep.partidoId}
+                                dna={dep.dna}
+                                fallbackIcon="🏛️"
+                                className="w-12 h-12 rounded-xl pointer-events-none"
+                              />
+                            </div>
                             <div className="min-w-0 flex-1">
-                              <h4 className="font-bold text-slate-100 text-xs truncate" title={dep.nome}>
-                                {dep.nome}
+                              <h4 className="font-bold text-slate-100 text-xs truncate flex items-center gap-1 flex-wrap group-hover:text-amber-400 transition-colors" title={dep.nome}>
+                                <span>{dep.nome}</span>
+                                {state.debugMode && <DebugBadge id={dep.characterId || dep.id} />}
                               </h4>
                               <div className="flex items-center gap-1.5 mt-0.5">
                                 <span
@@ -1973,43 +2037,16 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                                   {dep.estado || 'DF'} &bull; {dep.idade} anos
                                 </span>
                               </div>
-                            </div>
-                          </div>
-
-                          <div className="space-y-1.5 text-[11px] pt-2 border-t border-slate-800/80 font-mono">
-                            <div className="flex justify-between items-center text-slate-300">
-                              <span className="text-slate-400">Ideologia:</span>
-                              <strong className="text-purple-400 uppercase text-[10px]">
-                                {dep.ideology || (dep.traits.includes('conservador') ? 'Conservador' : dep.traits.includes('progressista') ? 'Progressista' : 'Centro')}
-                              </strong>
-                            </div>
-                            <div className="flex justify-between items-center text-slate-300">
-                              <span className="text-slate-400">Lealdade Gov:</span>
-                              <strong className="text-emerald-400">
-                                {dep.fidelidadeGoverno ?? dep.lealdade ?? 50}%
-                              </strong>
-                            </div>
-                            <div className="flex justify-between items-center text-slate-300">
-                              <span className="text-slate-400">Fid. Partidária:</span>
-                              <strong className="text-blue-400">
-                                {dep.opiniaoPresidente ?? dep.lealdade ?? 50}%
-                              </strong>
-                            </div>
-                            <div className="flex justify-between items-center text-slate-300">
-                              <span className="text-slate-400">Corrupção:</span>
-                              <strong className="text-rose-400">
-                                {dep.corrupcao ?? dep.corrupcaoRisco ?? 10}%
-                              </strong>
-                            </div>
-                            <div className="flex justify-between items-center text-slate-300">
-                              <span className="text-slate-400">Emendas Recebidas:</span>
-                              <strong className="text-amber-400">
-                                R$ {dep.emendasRecebidas || 0} Bi
-                              </strong>
-                            </div>
-                            <div className="flex justify-between items-center text-slate-300">
-                              <span className="text-slate-400">Competência:</span>
-                              <strong className="text-slate-300">{dep.competencia}%</strong>
+                              <div className="flex items-center gap-1 mt-1 flex-wrap">
+                                <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                                  Deputado Federal
+                                </span>
+                                {state.debugMode && (
+                                  <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-purple-950 text-purple-300 border border-purple-700">
+                                    [Title ID: #{TITLE_IDS.TITLE_DEPUTY}]
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
 
@@ -2018,7 +2055,7 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                             {dep.isSuplenteEmExercicio && (
                               <span
                                 className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-700"
-                                title={dep.substituiuDeputadoNome ? `Assumiu a vaga parlamentar após cassação de ${dep.substituiuDeputadoNome}` : 'Suplente em exercício'}
+                                title={dep.substituiuDeputadoNome ? `Assumiu a vaga parlamentar após o afastamento de ${dep.substituiuDeputadoNome}` : 'Suplente em exercício'}
                               >
                                 🔄 Suplente {dep.substituiuDeputadoNome ? `(Subst. ${dep.substituiuDeputadoNome.split(' ')[0]})` : ''}
                               </span>
@@ -2044,19 +2081,6 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                               </span>
                             )}
                           </div>
-
-                          {dep.traits && dep.traits.length > 0 && (
-                            <div className="flex flex-wrap gap-1">
-                              {dep.traits.slice(0, 3).map((t, idx) => (
-                                <span
-                                  key={idx}
-                                  className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800"
-                                >
-                                  {t}
-                                </span>
-                              ))}
-                            </div>
-                          )}
 
                           {/* Botões de Articulação Individual */}
                           <div className="space-y-1 mt-1">
@@ -2123,6 +2147,17 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
           onClose={() => setIsSuplentesModalOpen(false)}
           bancoSuplentes={bancoSuplentesList}
           parties={parties}
+        />
+      )}
+
+      {/* Modal Dossiê do Político / Traços Condicionais */}
+      {selectedDossierPolitician && (
+        <PoliticianDossierModal
+          isOpen={Boolean(selectedDossierPolitician)}
+          onClose={() => setSelectedDossierPolitician(null)}
+          state={state}
+          politician={selectedDossierPolitician}
+          onUpdateState={onUpdateState}
         />
       )}
     </div>

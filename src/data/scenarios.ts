@@ -1,4 +1,7 @@
 import { GameState, Ideology, PoliticalParty } from '../types';
+import { PRESET_CHARACTER_IDS } from '../types/politician';
+import { syncAllNumericCharacterIds } from '../utils/politicianGenerator';
+import { initializeCongressOfficeSlots } from '../utils/congress';
 import { INITIAL_MINISTERS } from './ministers';
 import { BRAZIL_GOVERNORS } from './governors';
 import { INITIAL_STF } from './stf';
@@ -14,6 +17,7 @@ import { initAnnualBudgetPlan } from '../utils/annualBudgetLogic';
 import { calculateSocialClassesForSM } from '../utils/economySimulation';
 import { rollActions } from '../utils/actionLogic';
 import { getInitialPreexistingSlots } from '../utils/industrySlotLogic';
+import { getPoliticianDynamicAge, getPoliticianDynamicHealth } from '../utils/politicianEvaluator';
 
 export interface PresetScenario {
   id: string;
@@ -22,6 +26,7 @@ export interface PresetScenario {
   descricao: string;
   dificuldade: 'facil' | 'realista' | 'hardcore';
   presidenteDefault: {
+    characterId?: number;
     nome: string;
     sobrenome: string;
     partido: string;
@@ -50,6 +55,7 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     descricao: 'Reeleito pelo Partido dos Trabalhadores, busca consolidar programas sociais no terceiro mandato consecutivo. A oposição continua ferrenha.',
     dificuldade: 'realista',
     presidenteDefault: {
+      characterId: PRESET_CHARACTER_IDS.LULA,
       nome: 'Luiz Inácio',
       sobrenome: 'Lula da Silva',
       partido: 'PT',
@@ -76,6 +82,7 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     descricao: 'Assumindo o legado da direita pelo PL, seu foco é o conservadorismo e o liberalismo econômico, mas enfrentará forte oposição da esquerda.',
     dificuldade: 'realista',
     presidenteDefault: {
+      characterId: PRESET_CHARACTER_IDS.BOLSONARO,
       nome: 'Flávio',
       sobrenome: 'Bolsonaro',
       partido: 'PL',
@@ -102,6 +109,7 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     descricao: 'Eleito de forma surpreendente, promete destravar a mentalidade do país. Terá que lidar com a absoluta falta de base tradicional no Congresso.',
     dificuldade: 'hardcore',
     presidenteDefault: {
+      characterId: PRESET_CHARACTER_IDS.MARCAL,
       nome: 'Pablo',
       sobrenome: 'Marçal',
       partido: 'PRTB',
@@ -128,6 +136,7 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     descricao: 'O ex-governador de Minas assume pelo Partido Novo com promessa de austeridade brutal. O funcionalismo público e a oposição prometem greves.',
     dificuldade: 'realista',
     presidenteDefault: {
+      characterId: PRESET_CHARACTER_IDS.ZEMA,
       nome: 'Romeu',
       sobrenome: 'Zema',
       partido: 'NOVO',
@@ -154,6 +163,7 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     descricao: 'Pelo PSD, com forte base no agronegócio e discurso focado em segurança pública. Tem apoio de setores moderados e de direita.',
     dificuldade: 'realista',
     presidenteDefault: {
+      characterId: PRESET_CHARACTER_IDS.CAIADO,
       nome: 'Ronaldo',
       sobrenome: 'Caiado',
       partido: 'PSD',
@@ -180,6 +190,7 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     descricao: 'Representando o Partido Missão, chega à presidência prometendo renovação e embate cultural, mas precisará provar que sabe negociar com a velha política.',
     dificuldade: 'hardcore',
     presidenteDefault: {
+      characterId: PRESET_CHARACTER_IDS.RENAN_SANTOS,
       nome: 'Renan',
       sobrenome: 'Santos',
       partido: 'Missão',
@@ -206,6 +217,7 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     descricao: 'Candidato pelo Avante, prometeu cuidar da saúde mental da nação e surpreendeu nas urnas. Falta base política e experiência executiva.',
     dificuldade: 'hardcore',
     presidenteDefault: {
+      characterId: PRESET_CHARACTER_IDS.CURY,
       nome: 'Augusto',
       sobrenome: 'Cury',
       partido: 'Avante',
@@ -232,6 +244,7 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     descricao: 'A candidata da Unidade Popular (UP) venceu contra todas as expectativas. Vai tentar estatizar bancos e fazer reforma agrária sob ameaça de impeachment imediato.',
     dificuldade: 'hardcore',
     presidenteDefault: {
+      characterId: PRESET_CHARACTER_IDS.SAMARA_MARTINS,
       nome: 'Samara',
       sobrenome: 'Martins',
       partido: 'UP',
@@ -252,6 +265,8 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     }
   }
 ];
+
+import { rehydratePresetTraitsInState } from './presetPoliticians';
 
 export function createInitialGameState(scenarioId: string = 'frente_ampla_equilibrio'): GameState {
   const scenario = PRESET_SCENARIOS.find(s => s.id === scenarioId) || PRESET_SCENARIOS[0];
@@ -329,10 +344,11 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
 
   const initialGameState: GameState = {
     id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(),
+    debugMode: false,
     lastSavedAt: Date.now(),
     mes: 1,
     ano: 1,
-    presidente: { ...scenario.presidenteDefault },
+    presidente: { id: 'pres-001', ...scenario.presidenteDefault },
     dificuldade: scenario.dificuldade,
     isNegotiatingMinisterios: true,
     negotiationState: null,
@@ -452,6 +468,7 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
     bancoJuristas: JSON.parse(JSON.stringify(JURISTAS_DATABASE)),
     bancoSuplentes: JSON.parse(JSON.stringify(BANCO_SUPLENTES_DATABASE)),
     pgr: {
+      id: 'pgr-paulo-gonet',
       nome: 'Paulo Gonet Branco',
       cargo: 'Procurador-Geral da República',
       idade: 63,
@@ -537,9 +554,40 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
     slotsOcupados: getInitialPreexistingSlots(),
     aprovacaoMunicipal: {},
     pibRegional: {},
-    statusJogo: 'jogando'
+    statusJogo: 'jogando',
+    vicePresident: {
+      nome: 'Geraldo',
+      sobrenome: 'Alckmin',
+      partido: 'PSB',
+      ideologia: scenario.presidenteDefault.ideologia === 'esquerda' || scenario.presidenteDefault.ideologia === 'social_democrata' ? 'centro' : 'direita',
+      traco: 'Articulador',
+      apoioCongressoBonus: 10,
+      apoioRegiaoId: 'sudeste',
+      apoioRegiaoBonus: 15,
+      lealdade: 90,
+      descricao: 'Político experiente de São Paulo, ex-governador e ex-adversário. Atua como pilar de estabilidade na articulação política nacional.'
+    }
   };
 
   initialGameState.planoOrcamentarioAnual = initAnnualBudgetPlan(initialGameState, 1);
+  syncAllNumericCharacterIds(initialGameState);
+  initializeCongressOfficeSlots(initialGameState);
+  rehydratePresetTraitsInState(initialGameState);
+
+  // Inicializa a Idade e Saúde dinâmicas calculadas pelo motor para todos os atores políticos
+  const updateInitialEntityAgeAndHealth = (entity: any) => {
+    if (!entity) return;
+    entity.idade = getPoliticianDynamicAge(entity, 2026, 1);
+    entity.saude = getPoliticianDynamicHealth(entity, initialGameState);
+  };
+
+  if (initialGameState.presidente) updateInitialEntityAgeAndHealth(initialGameState.presidente);
+  if (initialGameState.pgr) updateInitialEntityAgeAndHealth(initialGameState.pgr);
+  if (Array.isArray(initialGameState.deputados)) initialGameState.deputados.forEach(updateInitialEntityAgeAndHealth);
+  if (Array.isArray(initialGameState.ministros)) initialGameState.ministros.forEach(updateInitialEntityAgeAndHealth);
+  if (Array.isArray(initialGameState.governadores)) initialGameState.governadores.forEach(updateInitialEntityAgeAndHealth);
+  if (Array.isArray(initialGameState.bancoSuplentes)) initialGameState.bancoSuplentes.forEach(updateInitialEntityAgeAndHealth);
+  if (initialGameState.stf?.ministros) initialGameState.stf.ministros.forEach(updateInitialEntityAgeAndHealth);
+
   return initialGameState;
 }

@@ -122,7 +122,7 @@ export const VetoDeliberationModal: React.FC<VetoDeliberationModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-slate-900 rounded-2xl border border-rose-500/50 p-5 sm:p-7 max-w-2xl w-full shadow-2xl space-y-5 my-auto max-h-[92vh] overflow-y-auto">
+      <div className="bg-[#0c101d] rounded-lg border-2 border-[#d4af37]/30 p-5 sm:p-7 max-w-2xl w-full shadow-2xl space-y-5 my-auto max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="text-center space-y-2 border-b border-slate-800 pb-4">
           <div className="w-12 h-12 rounded-full bg-rose-950/90 border border-rose-500/50 text-rose-300 flex items-center justify-center mx-auto text-xl shadow">
@@ -360,7 +360,7 @@ export const VetoDeliberationModal: React.FC<VetoDeliberationModalProps> = ({
 
               <button
                 onClick={() => onFinishDeliberation(law.id)}
-                className="w-full py-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm shadow-lg transition-colors cursor-pointer"
+                className="w-full py-3.5 rounded-sm bg-[#060911]/85 hover:bg-[#d4af37]/10 text-[#d4af37] border border-[#d4af37]/30 font-bold text-xs sm:text-sm shadow-lg transition-all cursor-pointer uppercase tracking-wider"
               >
                 Concluir e Registrar no Diário do Congresso
               </button>

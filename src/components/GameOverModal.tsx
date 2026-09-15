@@ -45,7 +45,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 font-sans">
-      <div className="bg-slate-900 rounded-2xl border border-amber-500/50 p-6 sm:p-8 max-w-xl w-full shadow-2xl space-y-6 text-center">
+      <div className="bg-[#0c101d] rounded-lg border-2 border-[#d4af37]/30 p-6 sm:p-8 max-w-xl w-full shadow-2xl space-y-6 text-center">
         {/* Presidential Crest & Icon */}
         <div className="space-y-2">
           <div className="w-16 h-16 rounded-2xl bg-slate-800 border-2 border-amber-500/60 flex items-center justify-center text-3xl mx-auto shadow-lg">
@@ -99,10 +99,10 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               sound.playClick();
               setShowStats(true);
             }}
-            className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-bold text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+            className="w-full py-3.5 rounded-sm bg-[#060911]/80 hover:bg-[#d4af37]/10 text-[#d4af37] border border-[#d4af37]/30 font-bold text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 uppercase tracking-wider font-mono"
           >
             <BarChart2 size={16} />
-            <span>📊 Ver Estatísticas Detalhadas & Exportar Card (JPEG)</span>
+            <span>Ver Estatísticas Detalhadas & Exportar Card</span>
           </button>
 
           <button
@@ -110,7 +110,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               sound.playClick();
               onRestart();
             }}
-            className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-sm shadow-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+            className="w-full py-3.5 rounded-sm bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 font-bold text-xs sm:text-sm shadow-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 border border-amber-400/40 uppercase tracking-wider"
           >
             <RotateCcw size={16} />
             <span>Iniciar Novo Mandato Presidencial</span>

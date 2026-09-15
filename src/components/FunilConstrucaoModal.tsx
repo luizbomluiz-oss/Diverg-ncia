@@ -524,6 +524,24 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
                         </span>
                       </div>
 
+                      {/* INSUMO CRÍTICO WARNER BLOCK */}
+                      {(() => {
+                        const seg = state.economia?.segmentos?.find(s => s.id === item.id);
+                        if (!seg || !seg.insumoRequeridoId) return null;
+                        const upstream = state.economia?.segmentos?.find(s => s.id === seg.insumoRequeridoId);
+                        if (!upstream || upstream.saldoComercialBi >= 0) return null;
+
+                        const deficitPct = Math.round((upstream.saldoComercialBi / upstream.demandaNacionalBi) * 100);
+                        return (
+                          <div className="my-1.5 p-2 rounded bg-rose-500/10 border border-rose-500/20 text-[10px] text-rose-300 flex items-start gap-1.5 leading-tight">
+                            <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                            <span>
+                              Atenção: Operará com capacidade reduzida devido ao déficit de {upstream.produtoGerado || seg.insumoNome} ({deficitPct}% no mercado nacional).
+                            </span>
+                          </div>
+                        );
+                      })()}
+
                       {/* INDICADORES DO PRODUTO */}
                       <div className="grid grid-cols-2 gap-2 my-2 py-2 px-3 rounded-lg bg-slate-900/80 text-[11px] border border-slate-800/80">
                         <div>
@@ -826,25 +844,44 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
                   
                   {/* PROGRESSION TABLE / METRICS PER LEVEL */}
                   {selectedProduct && (
-                    <div className="bg-slate-900/60 rounded-xl border border-slate-800 p-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-[10px] font-mono">
-                      <div className="space-y-1">
-                        <span className="text-slate-500 uppercase block">Custo Incremental</span>
-                        <strong className="text-amber-400 block">{selectedProduct.custoInicialFormatado} / Nível</strong>
+                    <div className="space-y-2">
+                      <div className="bg-slate-900/60 rounded-xl border border-slate-800 p-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-[10px] font-mono">
+                        <div className="space-y-1">
+                          <span className="text-slate-500 uppercase block">Custo Incremental</span>
+                          <strong className="text-amber-400 block">{selectedProduct.custoInicialFormatado} / Nível</strong>
+                        </div>
+                        <div className="space-y-1">
+                          <span className="text-slate-500 uppercase block">Produção Adicional</span>
+                          <strong className="text-emerald-400 block">+{selectedProduct.producaoAnualBi} / Nível</strong>
+                        </div>
+                        <div className="space-y-1">
+                          <span className="text-slate-500 uppercase block">PIB Regional (+%)</span>
+                          <strong className="text-sky-400 block">+{((selectedProduct.building.multiplicadores.pib - 1.0) * 1.5).toFixed(2)}% / Nível</strong>
+                        </div>
+                        <div className="space-y-1">
+                          <span className="text-slate-500 uppercase block">Consumo de Insumo</span>
+                          <strong className="text-rose-400 block">
+                            {selectedProduct.building.insumos.length > 0 ? `-${(selectedProduct.producaoAnualBi * 0.8).toFixed(2)} Bi / Nível` : 'Nenhum'}
+                          </strong>
+                        </div>
                       </div>
-                      <div className="space-y-1">
-                        <span className="text-slate-500 uppercase block">Produção Adicional</span>
-                        <strong className="text-emerald-400 block">+{selectedProduct.producaoAnualBi} / Nível</strong>
-                      </div>
-                      <div className="space-y-1">
-                        <span className="text-slate-500 uppercase block">PIB Regional (+%)</span>
-                        <strong className="text-sky-400 block">+{((selectedProduct.building.multiplicadores.pib - 1.0) * 1.5).toFixed(2)}% / Nível</strong>
-                      </div>
-                      <div className="space-y-1">
-                        <span className="text-slate-500 uppercase block">Consumo de Insumo</span>
-                        <strong className="text-rose-400 block">
-                          {selectedProduct.building.insumos.length > 0 ? `-${(selectedProduct.producaoAnualBi * 0.8).toFixed(2)} Bi / Nível` : 'Nenhum'}
-                        </strong>
-                      </div>
+
+                      {(() => {
+                        const seg = state.economia?.segmentos?.find(s => s.id === selectedProduct.id);
+                        if (!seg || !seg.insumoRequeridoId) return null;
+                        const upstream = state.economia?.segmentos?.find(s => s.id === seg.insumoRequeridoId);
+                        if (!upstream || upstream.saldoComercialBi >= 0) return null;
+
+                        const deficitPct = Math.round((upstream.saldoComercialBi / upstream.demandaNacionalBi) * 100);
+                        return (
+                          <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-300 flex items-start gap-2 leading-relaxed">
+                            <AlertTriangle className="w-4.5 h-4.5 text-rose-400 shrink-0 mt-0.5" />
+                            <span>
+                              <strong>Alerta de Insumo Crítico Faltante:</strong> A construção desta planta operará com capacidade e eficiência reduzidas devido ao déficit nacional de {upstream.produtoGerado || seg.insumoNome} ({deficitPct}% no mercado nacional). Considere licitar {upstream.nome} primeiro no PAC para restabelecer o suprimento de insumos.
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

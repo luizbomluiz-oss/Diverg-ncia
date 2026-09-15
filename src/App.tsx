@@ -3,19 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Ideology, 
   GameState, 
-  Deputy, 
+  Deputy,
+  Deputado, 
   Minister, 
   LawProject, 
   SocialClass, 
   SpecialGroup, 
   BargainAgreement, 
-  AVAILABLE_PROMISES 
+  AVAILABLE_PROMISES,
+  PoliticianDNA
 } from './types';
 import { createInitialGameState, PRESET_SCENARIOS } from './data/scenarios';
+import { CANDIDATE_MINISTERS_POOL } from './data/ministers';
 import { 
   advanceMonthSimulation, 
   sancionarLei, 
@@ -27,6 +30,7 @@ import {
 } from './utils/simulation';
 import { IDEOLOGY_PROFILES, PROFESSION_PROFILES } from './data/politicalProfiles';
 import { applyGovernmentActionOnSegment } from './utils/economySimulation';
+import { generatePolitician } from './utils/politicianGenerator';
 import { pautarLeiNoPlenario } from './utils/legislative';
 import { consumePresidentialAction } from './utils/actionLogic';
 import { sound } from './utils/audio';
@@ -43,6 +47,7 @@ import { STFTab } from './components/STFTab';
 import { PGRTab } from './components/PGRTab';
 import { GeopoliticaTab } from './components/GeopoliticaTab';
 import { ImpeachmentBanner } from './components/ImpeachmentBanner';
+import { CampanhaTab } from './components/CampanhaTab';
 import { VotingModal } from './components/VotingModal';
 import { BargainModal } from './components/BargainModal';
 import { SancaoVetoModal } from './components/SancaoVetoModal';
@@ -76,8 +81,138 @@ import {
   Globe,
   ChevronLeft,
   ChevronRight,
-  X
+  X,
+  Coins,
+  TrendingUp,
+  Vote
 } from 'lucide-react';
+
+const TAB_THEMES: Record<string, 'stf' | 'congresso' | 'economia' | 'social' | 'gabinete'> = {
+  gabinete: 'gabinete',
+  congresso: 'congresso',
+  economia: 'economia',
+  social: 'social', // PAC
+  federacao: 'social', // Regiões maps to PAC / Blueprint theme
+  ministerios: 'gabinete',
+  opiniao: 'gabinete',
+  stf: 'stf',
+  pgr: 'stf',
+  geopolitica: 'gabinete',
+};
+
+const THEMES = {
+  stf: {
+    bgClass: "bg-gradient-to-br from-[#1a100c] via-[#0d0705] to-[#040201]",
+    themeClass: "theme-stf",
+    glow: (
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(212,175,55,0.06),transparent_65%)] pointer-events-none select-none z-0" />
+    ),
+    watermark: (
+      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1.5" className="absolute right-10 bottom-10 w-[450px] h-[330px] text-[#d4af37] opacity-[0.045] pointer-events-none select-none z-0 transition-opacity duration-300">
+        <path d="M100,200 L700,200 M120,200 L120,450 M180,200 L180,450 M240,200 L240,450 M300,200 L300,450 M360,200 L360,450 M420,200 L420,450 M480,200 L480,450 M540,200 L540,450 M600,200 L600,450 M660,200 L660,450" />
+        <path d="M80,180 L720,180 L700,200 L100,200 Z" />
+        <path d="M80,450 L720,450 L740,480 L60,480 Z" />
+        <path d="M400,100 C390,100 380,110 380,120 C380,130 390,140 400,140 C410,140 420,130 420,120 C420,110 410,100 400,100 Z M385,140 L415,140 L430,220 L370,220 Z M350,170 L450,170 M350,165 L350,175 M450,165 L450,175" />
+      </svg>
+    )
+  },
+  congresso: {
+    bgClass: "bg-gradient-to-br from-[#0a1826] via-[#050c13] to-[#020508]",
+    themeClass: "theme-congresso",
+    glow: (
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(6,182,212,0.06),transparent_55%)] pointer-events-none select-none z-0" />
+    ),
+    watermark: (
+      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1.5" className="absolute right-10 bottom-10 w-[450px] h-[330px] text-cyan-400 opacity-[0.035] pointer-events-none select-none z-0 transition-opacity duration-300">
+        <rect x="360" y="150" width="35" height="300" rx="2" />
+        <rect x="405" y="150" width="35" height="280" rx="2" />
+        <rect x="395" y="220" width="10" height="40" />
+        <path d="M150,420 L650,420 L680,450 L120,450 Z" />
+        <path d="M220,420 C220,360 300,360 300,420 Z" />
+        <path d="M500,390 C500,430 580,430 580,390 Z M500,390 L580,390" />
+      </svg>
+    )
+  },
+  economia: {
+    bgClass: "bg-gradient-to-br from-[#081d14] via-[#040f0a] to-[#010503]",
+    themeClass: "theme-economia",
+    glow: (
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(16,185,129,0.05),transparent_65%)] pointer-events-none select-none z-0" />
+    ),
+    watermark: (
+      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1" className="absolute inset-0 w-full h-full text-emerald-500 opacity-[0.025] pointer-events-none select-none z-0 transition-opacity duration-300">
+        <path d="M0,50 Q200,150 400,50 T800,50 M0,150 Q200,250 400,150 T800,150 M0,250 Q200,350 400,250 T800,250 M0,350 Q200,450 400,350 T800,350 M0,450 Q200,550 400,450 T800,450" />
+        <path d="M50,0 Q150,200 50,400 T50,800 M150,0 Q250,200 150,400 T150,800 M250,0 Q350,200 250,400 T250,800 M350,0 Q450,200 350,400 T350,800 M450,0 Q550,200 450,400 T450,800" strokeDasharray="3,3" />
+        <path d="M100,500 L100,400 M100,420 L150,380 M150,450 L150,320 M200,350 L200,280 M200,300 L250,240 M250,260 L250,180 M300,220 L300,120 M350,180 L350,100 M400,150 L400,220" strokeWidth="2" />
+        <rect x="85" y="420" width="30" height="50" fill="currentColor" opacity="0.15" />
+        <rect x="135" y="340" width="30" height="70" fill="currentColor" opacity="0.15" />
+        <rect x="185" y="300" width="30" height="40" fill="currentColor" opacity="0.15" />
+        <rect x="235" y="200" width="30" height="80" fill="currentColor" opacity="0.15" />
+        <rect x="285" y="140" width="30" height="70" fill="currentColor" opacity="0.15" />
+      </svg>
+    )
+  },
+  social: {
+    bgClass: "bg-gradient-to-br from-[#12161f] via-[#0a0d14] to-[#05060a]",
+    themeClass: "theme-social",
+    glow: (
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(217,119,6,0.05),transparent_65%)] pointer-events-none select-none z-0" />
+    ),
+    watermark: (
+      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1" className="absolute inset-0 w-full h-full text-[#3b82f6] opacity-[0.045] pointer-events-none select-none z-0 transition-opacity duration-300">
+        <g strokeWidth="0.5">
+          <line x1="0" y1="50" x2="800" y2="50" />
+          <line x1="0" y1="100" x2="800" y2="100" />
+          <line x1="0" y1="150" x2="800" y2="150" />
+          <line x1="0" y1="200" x2="800" y2="200" />
+          <line x1="0" y1="250" x2="800" y2="250" />
+          <line x1="0" y1="300" x2="800" y2="300" />
+          <line x1="0" y1="350" x2="800" y2="350" />
+          <line x1="0" y1="400" x2="800" y2="400" />
+          <line x1="0" y1="450" x2="800" y2="450" />
+          <line x1="0" y1="500" x2="800" y2="500" />
+          <line x1="550" y1="0" x2="550" y2="600" />
+          <line x1="50" y1="0" x2="50" y2="600" />
+          <line x1="100" y1="0" x2="100" y2="600" />
+          <line x1="150" y1="0" x2="150" y2="600" />
+          <line x1="200" y1="0" x2="200" y2="600" />
+          <line x1="250" y1="0" x2="250" y2="600" />
+          <line x1="300" y1="0" x2="300" y2="600" />
+          <line x1="350" y1="0" x2="350" y2="600" />
+          <line x1="400" y1="0" x2="400" y2="600" />
+          <line x1="450" y1="0" x2="450" y2="600" />
+          <line x1="500" y1="0" x2="500" y2="600" />
+          <line x1="550" y1="0" x2="550" y2="600" />
+          <line x1="600" y1="0" x2="600" y2="600" />
+          <line x1="650" y1="0" x2="650" y2="600" />
+          <line x1="700" y1="0" x2="700" y2="600" />
+          <line x1="750" y1="0" x2="750" y2="600" />
+        </g>
+        <path d="M600,500 L600,150 L750,100 M600,180 L750,180 M600,150 L500,150 L600,180" strokeWidth="2" />
+        <path d="M590,500 L610,500" strokeWidth="3" />
+        <circle cx="200" cy="450" r="40" strokeWidth="1.5" strokeDasharray="5,5" />
+        <circle cx="200" cy="450" r="15" strokeWidth="1.2" />
+        <path d="M150,490 L250,490 M160,500 L240,500" strokeWidth="2" />
+      </svg>
+    )
+  },
+  gabinete: {
+    bgClass: "bg-gradient-to-br from-[#090d16] via-[#04060a] to-[#010203]",
+    themeClass: "theme-gabinete",
+    glow: (
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(56,189,248,0.04),transparent_60%)] pointer-events-none select-none z-0" />
+    ),
+    watermark: (
+      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1.2" className="absolute right-10 bottom-10 w-[450px] h-[330px] text-sky-400 opacity-[0.035] pointer-events-none select-none z-0 transition-opacity duration-300">
+        <circle cx="400" cy="300" r="220" strokeDasharray="5,10" />
+        <circle cx="400" cy="300" r="160" strokeDasharray="2,4" />
+        <circle cx="400" cy="300" r="70" />
+        <path d="M150,300 L650,300 M400,50 L400,550" strokeDasharray="4,4" />
+        <path d="M350,120 C380,110 420,130 450,150 C480,170 520,180 540,210 C560,240 550,280 520,310 C490,340 450,380 430,420 C410,460 390,480 370,490 C350,500 340,480 330,450 C320,420 300,390 280,380 C260,370 240,350 250,320 C260,290 280,270 270,240 C260,210 270,180 290,160 C310,140 330,130 350,120 Z" fill="none" stroke="currentColor" strokeWidth="2" />
+      </svg>
+    )
+  }
+};
 
 export default function App() {
   const [gameState, setGameState] = useState<GameState | null>(null);
@@ -130,6 +265,26 @@ export default function App() {
     setSoundEnabled(nextVal);
     sound.enabled = nextVal;
   };
+
+  const handleToggleDebugMode = useCallback(() => {
+    setGameState(prev => {
+      if (!prev) return null;
+      const nextDebug = !prev.debugMode;
+      showToast(nextDebug ? '🐞 Modo Debug ATIVADO: IDs e telemetria visíveis' : '🐞 Modo Debug DESATIVADO');
+      return { ...prev, debugMode: nextDebug };
+    });
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+        e.preventDefault();
+        handleToggleDebugMode();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleToggleDebugMode]);
 
   // Advance 1 Month in Presidency
   const handleAdvanceMonth = () => {
@@ -535,11 +690,34 @@ export default function App() {
     return power;
   };
 
-  const handleReplaceMinister = (pastaId: string, newMinister: Minister) => {
+  const handleReplaceMinister = (pastaId: string, newMinisterCandidate: Minister | Deputado | any) => {
     setGameState(prev => {
       if (!prev) return prev;
       
-      // If we are in initial negotiation, don't consume actions yet
+      const candidateId = newMinisterCandidate.politicianId || newMinisterCandidate.id;
+      const candidateName = newMinisterCandidate.nome;
+
+      // Search strictly for the real candidate in global state arrays without fallback generation
+      let realCandidate: any = 
+        prev.deputados.find(d => d.id === candidateId || d.id === newMinisterCandidate.id) ||
+        (prev.deputadosLicenciados && prev.deputadosLicenciados.find(d => d.id === candidateId || d.id === newMinisterCandidate.id)) ||
+        (prev.bancoSuplentes && prev.bancoSuplentes.find(s => s.id === candidateId || s.id === newMinisterCandidate.id)) ||
+        CANDIDATE_MINISTERS_POOL.find(m => m.id === candidateId || m.id === newMinisterCandidate.id);
+
+      if (!realCandidate && candidateName && candidateName !== 'A Definir') {
+        realCandidate = 
+          prev.deputados.find(d => d.nome === candidateName) ||
+          (prev.deputadosLicenciados && prev.deputadosLicenciados.find(d => d.nome === candidateName)) ||
+          (prev.bancoSuplentes && prev.bancoSuplentes.find(s => s.nome === candidateName)) ||
+          CANDIDATE_MINISTERS_POOL.find(m => m.nome === candidateName);
+      }
+
+      // 1. Proibição Absoluta de Fallback de Geração: early return if real candidate not found
+      if (!realCandidate) {
+        console.error("Erro na nomeação: Político candidato não foi encontrado no estado global:", candidateId || candidateName);
+        return prev;
+      }
+
       let next: GameState;
       if (!prev.isNegotiatingMinisterios) {
         const consumed = consumePresidentialAction(prev, 'Nomeação de Ministro');
@@ -553,90 +731,151 @@ export default function App() {
       }
 
       const idx = next.ministros.findIndex(m => m.id === pastaId || m.pasta === pastaId);
-      if (idx !== -1) {
-        const oldMinister = next.ministros[idx];
-        next.ministros[idx] = { 
-          ...newMinister, 
-          id: oldMinister.id, 
-          pasta: oldMinister.pasta,
-          orcamentoMinisterioMi: oldMinister.orcamentoMinisterioMi || newMinister.orcamentoMinisterioMi || 5000,
-          mesesSobEscandalo: 0,
-          sobInvestigacaoMPF: false,
-          tagAcusadoRoubo: false
-        };
+      if (idx === -1) {
+        console.error("Erro na nomeação: Pasta ministerial não foi encontrada:", pastaId);
+        return prev;
+      }
 
-        // Handle Party Loyalty Impact (A "Briga por Ministérios")
-        // Did any party demand this ministry?
-        const demandingParty = next.partidos.find(p => p.exigenciaMinisterio?.toLowerCase() === oldMinister.pasta.toLowerCase());
+      const oldMinister = next.ministros[idx];
+      const ministryName = oldMinister.pasta || pastaId;
+
+      // Exonerate old minister (if they were a deputy returning to Chamber)
+      if (!next.deputadosLicenciados) next.deputadosLicenciados = [];
+      const oldDepIndex = next.deputadosLicenciados.findIndex(d => d.nome === oldMinister.nome || d.id === oldMinister.politicianId);
+      if (oldDepIndex !== -1) {
+        const oldDep = next.deputadosLicenciados[oldDepIndex];
+        oldDep.currentRole = 'Deputado Federal';
+        next.deputadosLicenciados.splice(oldDepIndex, 1);
+        next.deputados.push(oldDep);
         
-        if (demandingParty) {
-          // Are we giving it to the party that demanded it?
-          // We can check if the new minister is from that party by looking up the deputados
-          const dep = next.deputados.find(d => d.nome === newMinister.nome);
-          const newMinisterParty = dep ? dep.partidoId : null;
-
-          if (newMinisterParty === demandingParty.id) {
-            // Party got what it wanted
-            demandingParty.lealdade = Math.min(100, demandingParty.lealdade + 25);
-            demandingParty.exigenciaMinisterio = undefined; // Demand met
-            if (!prev.isNegotiatingMinisterios) showToast(`🤝 O partido ${demandingParty.sigla} ficou satisfeito com a nomeação!`);
-          } else {
-            // Party was bypassed
-            demandingParty.lealdade = Math.max(0, demandingParty.lealdade - 30);
-            if (!prev.isNegotiatingMinisterios) showToast(`⚠️ O partido ${demandingParty.sigla} se sentiu traído pela perda do ministério!`);
-          }
-        } else {
-          // If no specific demand, reward the party and bring their linked deputies & support
-          const dep = next.deputados.find(d => d.nome === newMinister.nome);
-          if (dep && dep.partidoId && dep.partidoId !== 'SEM PARTIDO') {
-             const party = next.partidos.find(p => p.id === dep.partidoId);
-             if (party) {
-               party.lealdade = Math.min(100, party.lealdade + 30);
-               party.posicaoAtual = 'base';
-
-               // Party appointee is loyal to party, has low loyalty to President (25%) and low integrity (25%) to divert funds
-               next.ministros[idx].partidoId = party.id;
-               next.ministros[idx].partidoSigla = party.sigla;
-               next.ministros[idx].lealdade = 25; // Baixa lealdade com o Presidente
-               next.ministros[idx].integridade = 25; // Baixa integridade (prioriza caixa paralelo do partido)
-               next.ministros[idx].perfil = 'politico_centrao';
-
-               if (!next.acordosBarganha) next.acordosBarganha = [];
-               next.acordosBarganha = next.acordosBarganha.filter(a => a.partidoId !== party.id);
-               next.acordosBarganha.push({
-                 id: `pacto_min_${party.id}_${Date.now()}`,
-                 partidoId: party.id,
-                 partidoSigla: party.sigla,
-                 tipoPauta: 'governabilidade_geral',
-                 mesFirmado: next.mes,
-                 duracaoMeses: 24,
-                 emendasBi: 0,
-                 ministerioCedido: {
-                   ministerioId: pastaId,
-                   ministerioNome: oldMinister.pasta || pastaId,
-                   ministroNome: dep.nome
-                 }
-               } as any);
-
-               const baseCalc = next.partidos.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.deputados, 0);
-               const centraoCalc = next.partidos.filter(p => p.posicaoAtual === 'centrao').reduce((acc, p) => acc + p.deputados, 0);
-               const oposicaoCalc = next.partidos.filter(p => p.posicaoAtual === 'oposicao').reduce((acc, p) => acc + p.deputados, 0);
-               next.congresso.deputadosBase = baseCalc;
-               next.congresso.deputadosCentrao = centraoCalc;
-               next.congresso.deputadosOposicao = oposicaoCalc;
-               next.congresso.governabilidade = Math.round((baseCalc / 513) * 100);
-
-               if (!prev.isNegotiatingMinisterios) {
-                 showToast(`🤝 ${dep.nome} (${party.sigla}) assumiu a pasta e integrou sua bancada de ${party.deputados} deputados à base aliada (+30% lealdade)!`);
-               }
-             }
-          }
+        const supIndex = next.deputados.findIndex(d => d.isSuplenteEmExercicio && d.substituiuDeputadoNome === oldDep.nome);
+        if (supIndex !== -1) {
+          next.deputados.splice(supIndex, 1);
         }
       }
-      
-      if (!prev.isNegotiatingMinisterios) {
-        showToast(`Nomeação confirmada: ${newMinister.nome} assume o ${newMinister.pasta || pastaId}.`);
+
+      // 2. Preservação Total das Propriedades do Político:
+      const partyObj = realCandidate.partidoId ? next.partidos.find(p => p.id === realCandidate.partidoId || p.sigla === realCandidate.partidoId) : undefined;
+      const partySigla = partyObj ? partyObj.sigla : newMinisterCandidate.partidoSigla || realCandidate.partidoId;
+      const isPartyDep = realCandidate.partidoId && realCandidate.partidoId !== 'SEM PARTIDO';
+
+      next.ministros[idx] = { 
+        ...realCandidate, // Preserves 100% of real candidate properties (id, nome, foto, dna, traits, gender, stats, etc.)
+        id: oldMinister.id,
+        pasta: ministryName,
+        politicianId: realCandidate.id,
+        currentRole: `Ministro(a) ${ministryName}`,
+        nome: realCandidate.nome,
+        partidoId: realCandidate.partidoId,
+        partidoSigla: partySigla,
+        perfil: newMinisterCandidate.perfil || (isPartyDep ? 'politico_centrao' : (realCandidate.traits?.includes('tecnico') ? 'tecnico' : 'politico_centrao')),
+        competencia: newMinisterCandidate.competencia || realCandidate.competencia || 70,
+        forcaPolitica: newMinisterCandidate.forcaPolitica || ((realCandidate.cadeirasControle || 1) * 5),
+        lealdade: newMinisterCandidate.lealdade ?? (isPartyDep ? 25 : 75),
+        integridade: newMinisterCandidate.integridade ?? (isPartyDep ? 25 : 80),
+        biografia: newMinisterCandidate.biografia || realCandidate.biografia || `Nomeado(a) para o ${ministryName}.`,
+        salario: 41650,
+        orcamentoMinisterioMi: oldMinister.orcamentoMinisterioMi || newMinisterCandidate.orcamentoMinisterioMi || 5000,
+        mesesSobEscandalo: 0,
+        sobInvestigacaoMPF: false,
+        tagAcusadoRoubo: false,
+        traits: realCandidate.traits || []
+      };
+
+      // 4. Gestão de Suplência na Câmara (Art. 56 CF/88):
+      const realDepIndex = next.deputados.findIndex(d => d.id === realCandidate.id || d.nome === realCandidate.nome);
+      if (realDepIndex !== -1) {
+        const realDep = next.deputados[realDepIndex];
+        realDep.currentRole = `Ministro(a) ${ministryName}`;
+        next.deputados.splice(realDepIndex, 1);
+        next.deputadosLicenciados.push(realDep);
+        
+        // Promover o primeiro Suplente do mesmo partido/estado
+        if (!next.bancoSuplentes) next.bancoSuplentes = [];
+        let supIndex = next.bancoSuplentes.findIndex(s => s.partidoId === realDep.partidoId && s.estado === realDep.estado);
+        if (supIndex === -1) {
+          supIndex = next.bancoSuplentes.findIndex(s => s.partidoId === realDep.partidoId);
+        }
+        if (supIndex === -1) {
+          supIndex = next.bancoSuplentes.findIndex(s => s.estado === realDep.estado);
+        }
+        if (supIndex === -1 && next.bancoSuplentes.length > 0) {
+          supIndex = 0;
+        }
+
+        if (supIndex !== -1) {
+          const s = next.bancoSuplentes[supIndex];
+          next.bancoSuplentes.splice(supIndex, 1);
+          const newSuplentePolitician: Deputado = {
+            id: s.id,
+            nome: s.nome,
+            partidoId: s.partidoId || realDep.partidoId,
+            partido: s.partidoId || realDep.partidoId,
+            estado: s.estado || realDep.estado,
+            idade: s.idade || 50,
+            competencia: s.competencia || 65,
+            cadeirasControle: 1,
+            custoApoio: s.custoApoio || 15,
+            experiencia: s.experiencia || 10,
+            traits: s.traits || ['pragmatico'],
+            foto: s.foto || '/photos/politician_default.jpg',
+            isSuplenteEmExercicio: true,
+            substituiuDeputadoNome: realDep.nome,
+            currentRole: 'Deputado Federal (Suplente)'
+          };
+          next.deputados.push(newSuplentePolitician);
+        }
       }
+
+      // Party demands and bargaining impacts
+      const demandingParty = next.partidos.find(p => p.exigenciaMinisterio?.toLowerCase() === ministryName.toLowerCase());
+      if (demandingParty) {
+        if (realCandidate.partidoId === demandingParty.id) {
+          demandingParty.lealdade = Math.min(100, demandingParty.lealdade + 25);
+          demandingParty.exigenciaMinisterio = undefined;
+          if (!prev.isNegotiatingMinisterios) showToast(`🤝 O partido ${demandingParty.sigla} ficou satisfeito com a nomeação!`);
+        } else {
+          demandingParty.lealdade = Math.max(0, demandingParty.lealdade - 30);
+          if (!prev.isNegotiatingMinisterios) showToast(`⚠️ O partido ${demandingParty.sigla} se sentiu traído pela perda do ministério!`);
+        }
+      } else if (isPartyDep && partyObj) {
+        partyObj.lealdade = Math.min(100, partyObj.lealdade + 30);
+        partyObj.posicaoAtual = 'base';
+
+        if (!next.acordosBarganha) next.acordosBarganha = [];
+        next.acordosBarganha = next.acordosBarganha.filter(a => a.partidoId !== partyObj.id);
+        next.acordosBarganha.push({
+          id: `pacto_min_${partyObj.id}_${Date.now()}`,
+          partidoId: partyObj.id,
+          partidoSigla: partyObj.sigla,
+          tipoPauta: 'governabilidade_geral',
+          mesFirmado: next.mes,
+          duracaoMeses: 24,
+          emendasBi: 0,
+          ministerioCedido: {
+            ministerioId: pastaId,
+            ministerioNome: ministryName,
+            ministroNome: realCandidate.nome
+          }
+        } as any);
+
+        const baseCalc = next.partidos.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.deputados, 0);
+        const centraoCalc = next.partidos.filter(p => p.posicaoAtual === 'centrao').reduce((acc, p) => acc + p.deputados, 0);
+        const oposicaoCalc = next.partidos.filter(p => p.posicaoAtual === 'oposicao').reduce((acc, p) => acc + p.deputados, 0);
+        next.congresso.deputadosBase = baseCalc;
+        next.congresso.deputadosCentrao = centraoCalc;
+        next.congresso.deputadosOposicao = oposicaoCalc;
+        next.congresso.governabilidade = Math.round((baseCalc / 513) * 100);
+
+        if (!prev.isNegotiatingMinisterios) {
+          showToast(`🤝 ${realCandidate.nome} (${partyObj.sigla}) assumiu a pasta e integrou sua bancada de ${partyObj.deputados} deputados à base aliada (+30% lealdade)!`);
+        }
+      }
+
+      if (!prev.isNegotiatingMinisterios) {
+        showToast(`Nomeação confirmada: ${realCandidate.nome} assume o ${ministryName}.`);
+      }
+
       return next;
     });
   };
@@ -653,7 +892,12 @@ export default function App() {
       const next = consumed.state;
       const minister = next.ministros.find(m => m.id === pastaId);
       if (minister) {
-        const dep = next.deputados.find(d => d.nome === minister.nome);
+        let oldDepIndex = -1;
+        if (next.deputadosLicenciados) {
+          oldDepIndex = next.deputadosLicenciados.findIndex(d => d.nome === minister.nome);
+        }
+        const licensedDep = oldDepIndex !== -1 && next.deputadosLicenciados ? next.deputadosLicenciados[oldDepIndex] : undefined;
+        const dep = licensedDep || next.deputados.find(d => d.nome === minister.nome);
         const partidoId = dep ? dep.partidoId : minister.partidoId;
 
         if (partidoId) {
@@ -687,6 +931,18 @@ export default function App() {
             });
 
             showToast(`⚠️ Demissão de ${minister.nome}: O partido ${partido.sigla} rompeu com o Planalto (-40% Lealdade) e bancada se revoltou!`);
+          }
+        }
+        
+        if (oldDepIndex !== -1 && next.deputadosLicenciados) {
+          const oldDep = next.deputadosLicenciados[oldDepIndex];
+          oldDep.currentRole = 'Deputado Federal';
+          next.deputadosLicenciados.splice(oldDepIndex, 1);
+          next.deputados.push(oldDep);
+          
+          const supIndex = next.deputados.findIndex(d => d.isSuplenteEmExercicio && d.substituiuDeputadoNome === oldDep.nome);
+          if (supIndex !== -1) {
+            next.deputados.splice(supIndex, 1);
           }
         }
 
@@ -900,6 +1156,7 @@ export default function App() {
     ideologia: any;
     slogan: string;
     foto?: string;
+    dna?: PoliticianDNA;
     idade?: number;
     profissao?: string;
     corPele?: string;
@@ -916,6 +1173,7 @@ export default function App() {
       fresh.presidente.ideologia = customData.ideologia;
       fresh.presidente.slogan = customData.slogan;
       if (customData.foto) fresh.presidente.foto = customData.foto;
+      if (customData.dna) fresh.presidente.dna = customData.dna;
       if (customData.idade) fresh.presidente.idade = customData.idade;
       if (customData.profissao) fresh.presidente.profissao = customData.profissao;
       if (customData.corPele) fresh.presidente.corPele = customData.corPele;
@@ -1256,29 +1514,36 @@ export default function App() {
     );
   }
 
+  const currentThemeId = TAB_THEMES[activeTab] || 'gabinete';
+  const currentTheme = THEMES[currentThemeId] || THEMES.gabinete;
+
   const pendingSanctionsCount = gameState.leis.filter(l => l.status === 'aguardando_sancao').length;
   const readyVotingCount = gameState.leis.filter(l => l.status === 'pronta_votacao' || l.status === 'disponivel').length;
+
+  const isElectoralPeriod = (gameState.mes >= 37 && gameState.mes <= 48) || (gameState.mes >= 85 && gameState.mes <= 96);
 
   const navTabs = [
     { 
       id: 'gabinete' as const, 
-      label: 'Gabinete & Despacho', 
+      label: 'Gabinete', 
       icon: Building2, 
       count: gameState.decisoesPendentes.length + pendingSanctionsCount 
     },
     { 
       id: 'congresso' as const, 
-      label: 'Congresso (513)', 
+      label: 'Congresso', 
       icon: Landmark, 
       count: readyVotingCount + pendingSanctionsCount > 0 ? readyVotingCount + pendingSanctionsCount : null 
     },
-    { id: 'economia' as const, label: 'Economia & Indústria', icon: DollarSign, count: null },
-    { id: 'social' as const, label: 'Social & Povo', icon: Heart, count: null },
-    { id: 'ministerios' as const, label: 'Ministérios (10)', icon: Briefcase, count: null },
-    { id: 'opiniao' as const, label: 'Opinião & Redes', icon: Users, count: null },
-    { id: 'federacao' as const, label: 'Federação (27)', icon: MapPin, count: null },
-    { id: 'stf' as const, label: 'STF & Justiça', icon: Scale, count: null },
-    { id: 'pgr' as const, label: 'PGR & MPF', icon: ShieldAlert, count: (gameState.inqueritosMPF || []).length > 0 ? (gameState.inqueritosMPF || []).length : null },
+    ...(isElectoralPeriod ? [{ id: 'campanha' as const, label: 'Campanha', icon: Vote, count: 'TSE' }] : []),
+    { id: 'economia' as const, label: 'Economia', icon: DollarSign, count: null },
+    { id: 'social' as const, label: 'PAC', icon: TrendingUp, count: null },
+    { id: 'loa' as const, label: 'LOA', icon: Coins, count: null },
+    { id: 'federacao' as const, label: 'Regiões', icon: MapPin, count: null },
+    { id: 'ministerios' as const, label: 'Ministérios', icon: Briefcase, count: null },
+    { id: 'opiniao' as const, label: 'Opinião', icon: Users, count: null },
+    { id: 'stf' as const, label: 'STF', icon: Scale, count: null },
+    { id: 'pgr' as const, label: 'PGR', icon: ShieldAlert, count: (gameState.inqueritosMPF || []).length > 0 ? (gameState.inqueritosMPF || []).length : null },
     { id: 'geopolitica' as const, label: 'Geopolítica', icon: Globe, count: null }
   ];
 
@@ -1294,17 +1559,75 @@ export default function App() {
         onToggleSound={handleToggleSound}
         onExitToMenu={() => setGameState(null)}
         onOpenTutorial={() => setIsTutorialOpen(true)}
+        onToggleDebugMode={handleToggleDebugMode}
       />
 
+      {/* Global Horizontal Navigation Bar (Gabinete de Estado Style) */}
+      <nav className="fixed top-14 left-0 right-0 h-11 bg-[#0b0e17] border-b border-[#d4af37]/30 z-40 flex items-center justify-start px-4 md:px-6 shadow-xl select-none overflow-x-auto no-scrollbar scroll-smooth">
+        <div className="flex items-center gap-1.5 h-full py-1 shrink-0">
+          {navTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isL = tab.id === 'loa';
+            const isActive = !isL && activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  sound.playClick();
+                  if (isL) {
+                    setIsAnnualBudgetModalOpen(true);
+                  } else {
+                    setActiveTab(tab.id as any);
+                  }
+                }}
+                className={`flex items-center gap-2 px-3 py-1.5 h-8 rounded-sm border transition-all text-[11px] font-mono font-bold tracking-wider uppercase select-none ${
+                  isActive
+                    ? 'bg-gradient-to-b from-[#221c10] to-[#0d0a06] border-[#d4af37]/50 text-amber-400 shadow-[0_0_10px_rgba(212,175,55,0.15)] border-b-2 border-b-amber-400'
+                    : 'bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 border-slate-800/80 text-slate-400 hover:border-amber-500/30 hover:text-slate-200'
+                }`}
+              >
+                <Icon size={13} className={isActive ? 'text-[#d4af37]' : 'text-slate-400'} />
+                <span>{tab.label}</span>
+                {tab.count !== null && tab.count > 0 && (
+                  <span className={`px-1 rounded font-sans font-black text-[9px] leading-none ${
+                    isActive ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800/80 text-slate-300'
+                  }`}>
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+
+          <div className="h-5 w-[1px] bg-slate-800 mx-1 shrink-0" />
+
+          {/* Quick Newspaper / Jornal do Mês in Header Navbar */}
+          <button
+            onClick={() => {
+              sound.playClick();
+              setIsMonthlyNewspaperOpen(true);
+            }}
+            className="flex items-center gap-2 px-3 py-1.5 h-8 rounded-sm border border-amber-500/30 bg-[#16120c] text-[#d4af37] hover:bg-[#251e12] transition-all text-[11px] font-mono font-bold tracking-wider uppercase select-none"
+            title="Ler Edição do Jornal do Mês"
+          >
+            <Newspaper size={13} className="text-[#d4af37]" />
+            <span>Jornal do Mês</span>
+          </button>
+        </div>
+      </nav>
+
       {/* Main Grand Strategy Body */}
-      <div className="flex-1 flex flex-row pt-14 overflow-hidden w-full relative">
+      <div className="flex-1 flex flex-row pt-[100px] overflow-hidden w-full relative">
         
         {/* Central Operations Viewport (Full Screen Width) */}
-        <main className="flex-1 w-full h-full p-6 overflow-y-auto bg-[#060911] scrollbar-thin flex flex-col space-y-4">
-          <ImpeachmentBanner state={gameState} />
+        <main className={`flex-1 w-full h-full p-6 overflow-y-auto scrollbar-thin flex flex-col space-y-4 relative ${currentTheme.bgClass} ${currentTheme.themeClass} theme-transition`}>
+          {currentTheme.glow}
+          {currentTheme.watermark}
+          <div className="relative z-10 w-full flex flex-col space-y-4 flex-1">
+            <ImpeachmentBanner state={gameState} />
 
-          {/* Active Tab Screen */}
-          <div className="flex-1 w-full">
+            {/* Active Tab Screen */}
+            <div className="flex-1 w-full">
             {activeTab === 'federacao' && (
               <FederacaoTab
                 state={gameState}
@@ -1409,62 +1732,16 @@ export default function App() {
                 onCloseAutoOpen={() => setAutoOpenPGR(false)}
               />
             )}
+
+            {activeTab === 'campanha' && (
+              <CampanhaTab
+                state={gameState}
+                onUpdateState={setGameState}
+              />
+            )}
+          </div>
           </div>
         </main>
-
-        {/* Tactical Icon Sidebar (Far Right Navigation) */}
-        <aside className="w-16 bg-[#0c101d] border-l border-slate-800/80 flex flex-col items-center py-3.5 space-y-2 shrink-0 z-30 shadow-2xl overflow-y-auto no-scrollbar">
-          {navTabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => {
-                  sound.playClick();
-                  setActiveTab(tab.id);
-                }}
-                className={`relative group w-11 h-11 rounded-md flex flex-col items-center justify-center transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-[#d4af37] text-[#060911] font-bold shadow-lg shadow-[#d4af37]/20 border border-[#d4af37]'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-[#060911]'
-                }`}
-                title={tab.label}
-              >
-                <Icon size={18} />
-                {tab.count !== null && tab.count > 0 && (
-                  <span className={`absolute -top-1 -right-1 px-1.5 py-0.5 text-[8px] font-mono tabular-nums font-black rounded-md shadow-md animate-pulse ${
-                    isActive ? 'bg-[#060911] text-[#d4af37]' : 'bg-[#d4af37] text-[#060911]'
-                  }`}>
-                    {tab.count}
-                  </span>
-                )}
-                {/* CK3-style Tooltip (Slides beautifully to the left) */}
-                <div className="absolute right-14 scale-0 group-hover:scale-100 transition-all duration-150 origin-right z-50 bg-[#060911] border border-slate-800 text-slate-200 text-[10px] font-bold px-2 py-1 rounded-md shadow-2xl whitespace-nowrap">
-                  {tab.label}
-                </div>
-              </button>
-            );
-          })}
-
-          <div className="w-8 border-t border-slate-800/80 my-1.5 shrink-0" />
-
-          {/* Quick Newspaper / Jornal do Mês in Sidebar */}
-          <button
-            onClick={() => {
-              sound.playClick();
-              setIsMonthlyNewspaperOpen(true);
-            }}
-            className="relative group w-11 h-11 rounded-md flex flex-col items-center justify-center text-[#d4af37] hover:text-[#e5c158] hover:bg-[#060911] transition-all cursor-pointer shrink-0"
-            title="Ler Edição do Jornal do Mês"
-          >
-            <Newspaper size={18} />
-            <div className="absolute right-14 scale-0 group-hover:scale-100 transition-all duration-150 origin-right z-50 bg-[#060911] border border-slate-800 text-slate-200 text-[10px] font-bold px-2 py-1 rounded-md shadow-2xl whitespace-nowrap">
-              📰 Jornal do Mês
-            </div>
-          </button>
-        </aside>
-
       </div>
 
       {/* Toast Notification Alert */}
@@ -1480,20 +1757,7 @@ export default function App() {
         <MinisterialManagementModal 
           state={gameState} 
           onAppoint={(pastaId, deputy) => {
-            handleReplaceMinister(pastaId, {
-              id: `min_${deputy.id}`,
-              pasta: pastaId,
-              nome: deputy.nome,
-              perfil: deputy.traits.includes('tecnico') ? 'tecnico' : 'politico_centrao',
-              competencia: deputy.competencia,
-              forcaPolitica: getRealInfluence(deputy, deputy.partidoId, gameState) * 5,
-              lealdade: 60,
-              integridade: 70,
-              foto: '👤',
-              biografia: `Deputado(a) com perfil: ${deputy.traits.join(', ')}.`,
-              salario: 41650,
-              traits: deputy.traits
-            });
+            handleReplaceMinister(pastaId, deputy);
           }}
           onClose={() => {
             setIsMinisterialManagementOpen(false);

@@ -34,13 +34,13 @@ export const D20RollModal: React.FC<D20RollModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
-      <div className="bg-slate-900 border border-amber-500/50 rounded-2xl w-full max-w-lg p-6 space-y-5 shadow-2xl relative text-center">
+      <div className="bg-[#0c101d] border-2 border-[#d4af37]/30 rounded-lg w-full max-w-lg p-6 space-y-5 shadow-2xl relative text-center">
         <button
           onClick={() => {
             sound.playClick();
             onClose();
           }}
-          className="absolute top-4 right-4 text-slate-400 hover:text-white p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 cursor-pointer"
+          className="absolute top-4 right-4 p-2 rounded-md bg-[#060911]/80 text-[#d4af37] border border-[#d4af37]/30 hover:bg-[#d4af37]/10 transition cursor-pointer"
         >
           <X size={18} />
         </button>
@@ -102,7 +102,7 @@ export const D20RollModal: React.FC<D20RollModalProps> = ({
             onClose();
           }}
           disabled={isRolling}
-          className="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-black text-sm uppercase tracking-wide cursor-pointer shadow-lg transition-all disabled:opacity-50"
+          className="w-full py-3.5 rounded-sm bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer shadow-lg transition-all disabled:opacity-50 border border-amber-400/40"
         >
           Entendido (Acompanhar no STF)
         </button>

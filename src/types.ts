@@ -1,3 +1,10 @@
+import { OfficeSlot } from './types/politician';
+import { PoliticianDNA } from './utils/portraitGenerator';
+export * from './types/politician';
+export * from './types/office';
+export * from './types/trait';
+export type { PoliticianDNA } from './utils/portraitGenerator';
+
 export type Ideology = 
   | 'extrema_esquerda'
   | 'esquerda' 
@@ -248,6 +255,8 @@ export interface BaseEntity {
 // 2. Individual Deputy Entity (Unified with Deputado)
 export interface Deputy extends BaseEntity {
   id: string;
+  characterId?: number; // Numeric unique entity ID (e.g. 204379)
+  titleId?: number; // Numeric Title ID (e.g. 400 for TITLE_DEPUTY)
   name?: string; // Standard (alias of nome, optional for legacy scenarios/generators)
   partyId?: string; // Standard (alias of partidoId, optional for legacy scenarios/generators)
   uf?: string; // Standard (alias of estado, optional for legacy scenarios/generators)
@@ -275,6 +284,8 @@ export interface Deputy extends BaseEntity {
   experiencia: number;
   traits: Trait[];
   foto: string;
+  avatarUrl?: string;
+  dna?: PoliticianDNA;
   caixaPessoal?: number;
   lealdadeComprada?: boolean;
   opiniaoPresidente?: number;
@@ -283,6 +294,7 @@ export interface Deputy extends BaseEntity {
   cassadoPeloSTF?: boolean;
   isSuplenteEmExercicio?: boolean;
   substituiuDeputadoNome?: string;
+  currentRole?: string;
 }
 
 export type Deputado = Deputy;
@@ -290,6 +302,7 @@ export type Deputado = Deputy;
 // 3. Unified Global Character Entity (Ministers, President, Governors, Justices)
 export interface Character extends BaseEntity {
   id: string;
+  characterId: number; // Numeric unique integer entity ID (e.g. 1001)
   name: string;
   role: 'PRESIDENTE' | 'MINISTRO' | 'GOVERNADOR' | 'JUIZ_STF' | 'PGR' | string;
   partyId: string;
@@ -346,6 +359,7 @@ export interface Character extends BaseEntity {
 export interface Party extends BaseEntity {
   id: string;
   sigla: string;
+  memberIds?: number[]; // Array de characterId numéricos dos deputados membros
   nome?: string; // Standard (optional for legacy scenarios/generators)
   ideologia?: Ideology; // Standard (optional for legacy scenarios/generators)
   deputadosIds?: string[]; // Standard (optional for legacy scenarios/generators)
@@ -438,6 +452,7 @@ export interface BargainAgreement {
   ministerioCedido?: {
     ministerioId: string;
     ministerioNome: string;
+    ministroId?: string;
     ministroNome: string;
   };
   concessaoTexto: boolean;
@@ -457,6 +472,8 @@ export interface CongressState {
   senadoresOposicao: number; // e.g. 35
   relacaoPresidenteCamara: number; // 0-100
   relacaoPresidenteSenado: number; // 0-100
+  presidenteCamaraOccupantId?: number | null; // e.g. 1016 (Arthur Lira)
+  presidenteSenadoOccupantId?: number | null; // e.g. 1015 (Rodrigo Pacheco)
   presidenteCamaraNome?: string;
   presidenteSenadoNome?: string;
   membrosComissoesNomes?: string[];
@@ -467,10 +484,12 @@ export interface CongressState {
   riscoImpeachment: number; // 0-100
 }
 
-export type Trait = 'ruralista' | 'sindicalista' | 'tecnico' | 'progressista' | 'conservador' | 'liberall' | 'desenvolvimentista' | 'centrao' | 'seguranca' | 'evangelico' | 'lider' | 'popular' | 'impopular';
+export type Trait = 'charismatic' | 'pessimistic' | 'honorable' | 'dishonorable' | 'centralizer' | 'populist' | 'technocrat' | 'conciliator' | 'inflexible' | 'austerity_focused' | 'pragmatic' | 'spendthrift' | 'master_orator' | 'radical' | 'paranoid' | 'nationalist' | 'diplomat' | 'corruptible' | 'visionary' | 'reactionary' | string;
 
 export interface Minister {
   id: string;
+  characterId?: number; // Numeric unique entity ID
+  titleId?: number; // Numeric Title ID (e.g. 600 for TITLE_MINISTER)
   pasta: string;
   nome: string;
   perfil: 'tecnico' | 'politico_centrao' | 'aliado_raiz' | 'empresarial' | 'diplomata';
@@ -488,6 +507,7 @@ export interface Minister {
   traits?: Trait[]; // Add traits to Ministers
   partidoId?: string; // Partido do ministro
   partidoSigla?: string;
+  politicianId?: string; // ID original do político/deputado para seed de retratos
   caixaPessoal?: number; // R$ Milhões desviados para patrimônio pessoal
   tagAcusadoRoubo?: boolean; // Se foi acusado de roubo/desvio e não foi cassado pelo STF
   sobInvestigacaoMPF?: boolean; // Inquérito ativo no MPF
@@ -498,6 +518,7 @@ export interface Minister {
 
 export interface Suplente {
   id: string;
+  characterId?: number; // Numeric unique entity ID
   nome: string;
   partidoId: string;
   estado: string;
@@ -508,6 +529,7 @@ export interface Suplente {
   custoApoio: number;
   traits: Trait[];
   foto: string;
+  dna?: PoliticianDNA;
   votosEleicao?: number;
   biografia?: string;
   status: 'disponivel' | 'empossado' | 'renunciou';
@@ -525,6 +547,7 @@ export interface PoliticoCassado {
   cargo: 'Deputado Federal' | 'Ministro de Estado';
   partidoSigla: string;
   foto: string;
+  dna?: PoliticianDNA;
   mesCassacao: number;
   anoCassacao: number;
   motivo: string;
@@ -540,7 +563,11 @@ export interface MinisterProject {
   efeitoTexto: string;
 }
 
-export interface Governor {
+export interface Governor extends BaseEntity {
+  id: string; // Persistent ID e.g. 'gov-sp'
+  characterId?: number; // Numeric unique entity ID
+  titleId?: number; // Numeric Title ID (e.g. 200 for TITLE_GOVERNOR)
+  traits?: string[];
   uf: string;
   estado: string;
   regiao: RegionId;
@@ -548,10 +575,49 @@ export interface Governor {
   partido: string;
   aprovacaoLocal: number; // 0-100
   afinidadeGoverno: number; // 0-100
+  caixaPessoal?: number;
+  biografia?: string;
+  foto?: string;
+}
+
+export type Governador = Governor;
+
+export interface Prefeito extends BaseEntity {
+  id: string; // Persistent ID e.g. 'pref-sc-florianopolis'
+  characterId?: number; // Numeric unique entity ID
+  titleId?: number; // Numeric Title ID (e.g. 500 for TITLE_MAYOR)
+  traits?: string[];
+  nome: string;
+  partido: string;
+  municipioId: string;
+  municipioNome: string;
+  uf: string;
+  alinhamentoGoverno: number; // 0-100
+  aprovacaoLocal: number; // 0-100
+  foto?: string;
+  biografia?: string;
+  caixaPessoal?: number;
+}
+
+export interface Presidente extends BaseEntity {
+  id: string; // Persistent ID e.g. 'pres-001'
+  characterId?: number; // Numeric unique entity ID (e.g. 1001)
+  traits?: string[];
+  nome: string;
+  sobrenome?: string;
+  partido: string;
+  popularidade?: number;
+  aprovacao?: number;
+  rejeicao?: number;
+  foto?: string;
+  slogan?: string;
+  reputacao?: string;
+  biografia?: string;
 }
 
 export interface STFJustice {
-  id: number;
+  id: string | number; // Persistent unique ID e.g. 'stf-barroso' or 1
+  characterId?: number; // Numeric unique entity ID (e.g. 1017)
   nome: string;
   indicadoPor: string;
   idade: number;
@@ -567,6 +633,8 @@ export interface STFJustice {
   biografia?: string;
   audienciasRealizadas?: number;
 }
+
+export type MinistroSTF = STFJustice;
 
 export interface SabatinaOpcao {
   id: string;
@@ -714,7 +782,9 @@ export interface PGRInvestigation {
   status: 'investigando' | 'denunciado' | 'arquivado' | 'condenado';
 }
 
-export interface PGRProfile {
+export interface PGRProfile extends BaseEntity {
+  id: string; // Persistent unique ID e.g. 'pgr-paulo-gonet'
+  characterId?: number; // Numeric unique entity ID (e.g. 1019)
   nome: string;
   cargo: string;
   idade: number; // >= 35 anos (Art. 128, § 1º)
@@ -748,6 +818,8 @@ export interface PGRProfile {
     motivoFim: 'fim_mandato_bienal' | 'destituicao_senado' | 'renuncia';
   }>;
 }
+
+export type ProcuradorPGR = PGRProfile;
 
 export interface SocialPost {
   id: string;
@@ -798,6 +870,8 @@ export interface LawProject {
   titulo: string;
   tipo: LegislativeType;
   descricao: string;
+  votedBy?: number[]; // Array de IDs numéricos de deputados que votaram a favor
+  votedAgainst?: number[]; // Array de IDs numéricos de deputados que votaram contra
   votosNecessariosCamara: number; // 308 for PEC (3/5), 257 for PLP (Absoluta), 257 for PL/MPV (Simples dos presentes)
   votosNecessariosSenado: number; // 49 for PEC, 41 for PLP, 41 for PL
   ritoVotacao?: 'dois_turnos' | 'turno_unico' | 'comissao_mista_plenario';
@@ -870,7 +944,7 @@ export interface LawProject {
   plenarioVotacaoSTF?: {
     placarSim: number;
     placarNao: number;
-    detalhesVotos: Array<{ ministroId: number; ministroNome: string; voto: 'sim' | 'nao'; justificativa: string }>;
+    detalhesVotos: Array<{ ministroId: string | number; ministroNome: string; voto: 'sim' | 'nao'; justificativa: string }>;
     resultado: 'procedente' | 'improcedente';
     mesJulgamento: number;
     anoJulgamento: number;
@@ -1116,6 +1190,7 @@ export interface ActionRollDetails {
 }
 
 export interface OponenteReeleicao {
+  characterId?: number; // Numeric unique entity ID
   nome: string;
   sobrenome: string;
   partido: string;
@@ -1129,6 +1204,7 @@ export interface InqueritoMPF {
   titulo: string;
   ministerioId: string;
   ministerioNome: string;
+  ministroId?: string;
   ministroNome: string;
   partidoId: string;
   partidoSigla: string;
@@ -1148,14 +1224,29 @@ export interface InqueritoMPF {
   };
 }
 
+export interface CargoSlotsState {
+  presidencia: OfficeSlot;
+  presidenciaCamara: OfficeSlot;
+  presidenciaSenado: OfficeSlot;
+  pgr: OfficeSlot;
+  presidenciaSTF: OfficeSlot;
+  ministerios?: Record<string, OfficeSlot>;
+  [key: string]: any;
+}
+
 export interface GameState {
   id: string;
+  debugMode?: boolean; // Global debug & inspection mode toggle
   lastSavedAt: number;
   mes: number; // 1 to 96
   ano: number; // 1 to 8
   mandatoAtual?: number; // 1 or 2
   reeleicaoAdversario?: OponenteReeleicao;
   presidente: {
+    id?: string;
+    characterId?: number;
+    titleId?: number; // e.g. 100 for TITLE_PRESIDENT
+    traits?: string[]; // e.g. ['orador_populista', 'lider']
     nome: string;
     sobrenome: string;
     partido: string;
@@ -1167,6 +1258,7 @@ export interface GameState {
     profissao?: string;
     corPele?: string;
     genero?: 'masculino' | 'feminino';
+    dna?: PoliticianDNA;
   };
   dificuldade: 'facil' | 'realista' | 'hardcore';
   isNegotiatingMinisterios: boolean;
@@ -1179,8 +1271,11 @@ export interface GameState {
   congresso: CongressState;
   partidos: PoliticalParty[];
   deputados: Deputado[];
+  deputadosLicenciados?: Deputado[];
+  cargoSlots?: CargoSlotsState;
   ministros: Minister[];
   governadores: Governor[];
+  prefeitos?: Record<string, Prefeito>;
   stf: {
     ministros: STFJustice[];
     ministrosAposentados?: STFJustice[];
@@ -1260,6 +1355,86 @@ export interface GameState {
   fatorEficienciaMunicipal?: Record<string, number>; // chave: municipioId -> Fator 0.10 a 1.00 (Decaimento Assintótico)
   fatorEficienciaMicrorregiao?: Record<string, number>; // chave: microrregiaoId -> Fator 0.10 a 1.00 (Decaimento Assintótico)
   fatorEficienciaEstadual?: Record<string, number>;  // chave: UF -> Fator 0.10 a 1.00 (Decaimento Assintótico)
+
+  // Entes Federativos Autônomos (Motor Descentralizado para Expansão Governador/Prefeito)
+  entesMunicipais?: Record<string, FederativeEntity>; // chave: municipioId
+  entesEstaduais?: Record<string, FederativeEntity>;  // chave: UF
+  enteUniao?: FederativeEntity;                        // Ente Federativo Central
+  vicePresident?: VicePresident;
+  campanhaEleitoral?: ElectionCampaignState;
+}
+
+export interface VicePresident {
+  nome: string;
+  sobrenome: string;
+  partido: string;
+  ideologia: Ideology;
+  traco: 'Articulador' | 'Radical' | 'Tecno-burocrata' | 'Moderado' | 'Carismático' | 'Pragmático';
+  apoioCongressoBonus: number;
+  apoioRegiaoId: RegionId;
+  apoioRegiaoBonus: number;
+  lealdade: number; // 0-100
+  descricao: string;
+}
+
+export interface PollResults {
+  player: number;
+  opponent: number;
+  undecided: number;
+}
+
+export interface ElectionCampaignState {
+  active: boolean;
+  budget: number; // R$ Milhões de Fundo Eleitoral
+  allocated: {
+    tvRadio: number;
+    socialMedia: number;
+    comicios: number;
+    debates: number;
+  };
+  alliances: string[];
+  promises: string[];
+  opponent: OponenteReeleicao;
+  rejectionPlayer: number;
+  rejectionOpponent: number;
+  debatesOccurred: number;
+  polls: {
+    regions: Record<RegionId, PollResults>;
+    classes: Record<SocialClass, PollResults>;
+    general: PollResults;
+  };
+}
+
+export interface FederativeEntity {
+  id: string;                      // Ex: "SP", "sp-capital", "brasil-uniao"
+  nome: string;                    // Ex: "Estado de São Paulo", "São Paulo (Capital)", "Governo Federal (União)"
+  esfera: 'municipio' | 'estado' | 'uniao';
+  uf?: string;                     // Ex: "SP"
+  caixaDisponivel: number;         // Saldo acumulado em R$ Bi
+  arrecadacaoPropria: number;      // Impostos locais recolhidos no mês/ciclo em R$ Bi
+  repassesEnviados: number;        // Valores repassados para a esfera superior: 30% em R$ Bi
+  repassesRecebidos: number;       // Valores recebidos da esfera inferior/superior em R$ Bi
+  capacidadeInvestimento: number;  // Valor livre após despesas obrigatórias para obras/PAC em R$ Bi
+  despesasObrigatorias?: number;   // Custeio operacional e folha básica em R$ Bi
+}
+
+export interface EstadoUFData {
+  uf: string;
+  nome: string;
+  caixaAtual: number; // Saldo financeiro do Estado em R$ Bi (ex: 1.5 = R$ 1.5 Bi)
+  repasseLOA: number; // Repasse orçamentário mensal/anual em R$ Bi
+  percentualRecursosProprios70: number; // 70% Recursos Próprios
+  percentualFundoFederal30: number; // 30% Fundo de Liberação / PAC
+}
+
+export interface MunicipioData {
+  id: string;
+  name: string;
+  uf: string;
+  caixaAtual: number; // Saldo financeiro do Município em R$ Bi (ex: 0.045 = R$ 45 Mi)
+  repasseLOA: number; // Repasse orçamentário mensal/anual em R$ Bi
+  percentualRecursosProprios70: number; // 70% Recursos Próprios
+  percentualFundoFederal30: number; // 30% Fundo de Liberação / PAC
 }
 
 
@@ -1854,6 +2029,7 @@ export interface ConstrucaoEmAndamento {
   custoInicial?: number;
   nivel?: number;
   status?: 'em_obras' | 'na_fila';
+  financiamento?: 'local' | 'federal';
 }
 
 export interface SlotOcupado {

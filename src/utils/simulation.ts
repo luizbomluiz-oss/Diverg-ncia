@@ -1,4 +1,4 @@
-import { GameState, SocialPost, MonthlyDecision, PoliticalParty, LawProject } from '../types';
+import { GameState, SocialPost, MonthlyDecision, PoliticalParty, LawProject, ConstrucaoEmAndamento } from '../types';
 import { POOL_DECISIONS } from '../data/events';
 import { INITIAL_PARTIES } from '../data/parties';
 import { calculateLawVoteEstimate, calculateVetoOverrideEstimate, advanceLegislativeMonth } from './legislative';
@@ -8,10 +8,33 @@ import { simulateMonthlyEconomySegments } from './economySimulation';
 import { initAnnualBudgetPlan } from './annualBudgetLogic';
 import { MINISTER_PROJECTS } from '../data/ministers';
 import { getMinisterEffect } from './ministerEffects';
+import { getPoliticianEffectiveStats, getAttributeModifier } from './politicianEvaluator';
 import { simularDesviosMensais, processarInqueritosMensais, redefinirLiderancasPartidariasAnual } from './desvioCorrupcaoLogic';
 import { evaluatePromise } from './promisesLogic';
-import { processMonthlyBuildQueue } from './industrySlotLogic';
+import { processMonthlyBuildQueue, isMunicipioSlotAvailable, getOccupiedSlotsCountInMicrorregiao, getMicrorregiaoCapacity } from './industrySlotLogic';
 import { simulateMonthlyFederativeCashflow } from './federativeFiscalLogic';
+import { BRAZIL_MICROREGIONS_BY_UF, BRAZIL_STATES_LOCATIONS } from '../data/brazilLocationsData';
+import { INDUSTRY_CATALOG } from '../data/industryCatalog';
+import { 
+  evaluateArticulationCongress, 
+  evaluatePragmatismBargain, 
+  evaluateLeadershipPartyFidelity,
+  calculateAdjustedCPIIncrease,
+  calculateAdjustedImpeachmentRisk 
+} from './congressEvaluator';
+import { 
+  evaluateVisionEconomyAndPAC, 
+  evaluatePragmatismCrises, 
+  evaluateLeadershipCabinet,
+  applyScandalPopularityLoss,
+  applyMinisterialLeadershipBonus,
+  processAnnualPoliticianHealthAging
+} from './gameEngine';
+import { 
+  evaluateIntegrityCampaign, 
+  evaluateCharismaCampaign,
+  calculateCenterOrganicCeiling 
+} from './campaignEvaluator';
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -39,6 +62,9 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
       next.historicoOrcamentosAnuais.push(next.planoOrcamentarioAnual);
     }
     next.planoOrcamentarioAnual = initAnnualBudgetPlan(next, next.ano);
+
+    // Processamento Anual de Envelhecimento Biológico e Saúde de todas as figuras públicas (sem flutuações mensais)
+    processAnnualPoliticianHealthAging(next);
 
     // Redefinição anual das lideranças partidárias no Congresso baseada em patrimônio/caixa
     const liderancasResult = redefinirLiderancasPartidariasAnual(next);
@@ -448,28 +474,35 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   // Simulate Federative Fiscal Cashflow & Health (Caixas Independentes, PIB Local & Decaimento Assintótico)
   simulateMonthlyFederativeCashflow(next);
 
+  // Sistema de Autonomia de Investimento Local e Seleção Inteligente de Obras para Municípios e Estados
+  simulateLocalAutonomousInvestments(next);
+
   // Process Industrial Slots Build Queue (Fila de Construções)
   processMonthlyBuildQueue(next);
 
   // Reset monthly emendas budget
   next.emendasDisponibilizadasEsteMes = 0;
 
-  // 2. Ministers contribution
+  // 2. Ministers contribution com modulação de Liderança e Visão Estratégica
+  const { pibGrowthMultiplier } = evaluateVisionEconomyAndPAC(next);
+
   next.ministros.forEach(m => {
     // Competência individual impactando áreas específicas
     const { value: rawEffect } = getMinisterEffect(m.competencia);
+    // Sinergia com Liderança Executiva Presidencial
+    const synergyEffect = applyMinisterialLeadershipBonus(rawEffect, next);
     // Teto de Desempenho (Capacidade de Execução baseada no orçamento LOA, onde R$ 10.000 Mi é 100%)
     const ceiling = Math.min(1.0, (m.orcamentoMinisterioMi || 5000) / 10000);
-    const effect = rawEffect > 0 ? rawEffect * ceiling : rawEffect;
+    const effect = synergyEffect > 0 ? synergyEffect * ceiling : synergyEffect;
 
     // Mapeamento de pastas para efeitos (usando IDs ou nomes de pasta)
     const pasta = m.pasta.toLowerCase();
 
     if (pasta.includes('fazenda')) {
       next.economia.inflation = Number((next.economia.inflation - effect * 0.5).toFixed(2));
-      next.economia.pibGrowth = Number((next.economia.pibGrowth + effect * 0.2).toFixed(2));
+      next.economia.pibGrowth = Number((next.economia.pibGrowth + effect * 0.2 * pibGrowthMultiplier).toFixed(2));
     } else if (pasta.includes('casa civil') || pasta.includes('infraestrutura') || pasta.includes('cidades')) {
-      next.economia.pibGrowth = Number((next.economia.pibGrowth + effect * 0.4).toFixed(2));
+      next.economia.pibGrowth = Number((next.economia.pibGrowth + effect * 0.4 * pibGrowthMultiplier).toFixed(2));
     } else if (pasta.includes('saúde') || pasta.includes('educação')) {
       next.popularidade.geral = Math.min(100, Math.max(0, Number((next.popularidade.geral + effect * 0.3).toFixed(1))));
     } else if (pasta.includes('justiça')) {
@@ -573,11 +606,38 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   next.congresso.senadoresBase = next.partidos.filter(p => p.posicaoAtual === 'base').reduce((acc, p) => acc + p.senadores, 0);
   next.congresso.senadoresOposicao = 81 - next.congresso.senadoresBase;
 
-  next.congresso.governabilidade = Math.round((baseCalculated / 513) * 100);
+  // Vice President dynamics
+  let vpGovBonus = 0;
+  if (next.vicePresident) {
+    const vpPartyInfo = next.partidos.find(p => p.sigla === next.vicePresident?.partido);
+    const isVpPartyAlly = vpPartyInfo && (vpPartyInfo.posicaoAtual === 'base' || vpPartyInfo.posicaoAtual === 'centrao');
+    
+    if (isVpPartyAlly) {
+      vpGovBonus += next.vicePresident.apoioCongressoBonus || 8;
+    }
 
-  // Impeachment risk check
+    // Lealdade decays if popular approval is low
+    if (next.popularidade.geral < 35) {
+      const declineAmount = vpPartyInfo?.posicaoAtual === 'oposicao' ? 8 : 4;
+      next.vicePresident.lealdade = Math.max(0, next.vicePresident.lealdade - declineAmount);
+    } else if (next.popularidade.geral > 55) {
+      next.vicePresident.lealdade = Math.min(100, next.vicePresident.lealdade + 3);
+    }
+  }
+
+  const { supportMultiplier, governabilityBonusPoints } = evaluateArticulationCongress(next);
+  next.congresso.governabilidade = Math.min(100, Math.max(0, Math.round(((baseCalculated / 513) * 100) * supportMultiplier) + vpGovBonus + governabilityBonusPoints));
+
+  // Impeachment risk check com Resistência de Articulação Presidencial
+  let rawRiskIncr = 15;
+  if (next.vicePresident && next.vicePresident.lealdade < 50) {
+    // Vice is conspiring!
+    rawRiskIncr += 10;
+  }
+  const impeachmentRiskIncr = calculateAdjustedImpeachmentRisk(rawRiskIncr, next);
+
   if (next.popularidade.geral < 25 && next.congresso.deputadosBase < 172) {
-    next.congresso.riscoImpeachment = Math.min(100, next.congresso.riscoImpeachment + 15);
+    next.congresso.riscoImpeachment = Math.min(100, next.congresso.riscoImpeachment + impeachmentRiskIncr);
   } else if (next.popularidade.geral > 45) {
     next.congresso.riscoImpeachment = Math.max(0, next.congresso.riscoImpeachment - 10);
   }
@@ -593,7 +653,7 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   if (next.economia.confiancaEmpresarial > 65) deltaAB += 1.5;
   next.popularidade.classes.classe_ab = Math.max(5, Math.min(95, Math.round(next.popularidade.classes.classe_ab + deltaAB)));
 
-  // 4.2 Classe Média (Classe C)
+  // 4.2 Classe Média (Classe C - Eleitores de Centro com modulação de Integridade)
   let deltaC = 0;
   if (next.economia.unemployment < 7.0) deltaC += 2;
   if (next.economia.unemployment > 8.5) deltaC -= 2.5;
@@ -601,7 +661,11 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   if (next.economia.selic > 12.5) deltaC -= 2;
   if (next.economia.inflation > 5.5) deltaC -= 2;
   if (next.economia.pibGrowth > 2.0) deltaC += 1;
-  next.popularidade.classes.classe_c = Math.max(5, Math.min(95, Math.round(next.popularidade.classes.classe_c + deltaC)));
+
+  const { centerApprovalMultiplier } = evaluateIntegrityCampaign(next);
+  if (deltaC > 0) deltaC = Number((deltaC * centerApprovalMultiplier).toFixed(2));
+  const centerCeiling = calculateCenterOrganicCeiling(95, next);
+  next.popularidade.classes.classe_c = Math.max(5, Math.min(centerCeiling, Math.round(next.popularidade.classes.classe_c + deltaC)));
 
   // 4.3 Pobres (Classe D/E)
   let deltaDE = 0;
@@ -775,9 +839,16 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     (next.popularidade.classes.classe_de * 0.50)
   );
 
-  // Amortecedor de carisma popular para comunicador
-  if (presProfissao === 'comunicador' && weightedPop < prevState.popularidade.geral) {
-    weightedPop = Math.round(prevState.popularidade.geral - ((prevState.popularidade.geral - weightedPop) * 0.75));
+  // Amortecimento ou ampliação de popularidade pelo Carisma Presidencial (+1% por pt > 10; -5% por pt < 10)
+  const { pollVoteGainMultiplier, mod: charismaMod } = evaluateCharismaCampaign(next);
+  if (weightedPop < prevState.popularidade.geral) {
+    const drop = prevState.popularidade.geral - weightedPop;
+    // Se carisma for alto, atenua a perda; se for baixo (< 10), intensifica o desgaste
+    const charismaDampener = Math.max(0.25, 1 - charismaMod);
+    weightedPop = Math.round(prevState.popularidade.geral - (drop * charismaDampener));
+  } else if (weightedPop > prevState.popularidade.geral) {
+    const gain = weightedPop - prevState.popularidade.geral;
+    weightedPop = Math.round(prevState.popularidade.geral + (gain * pollVoteGainMultiplier));
   }
 
   next.popularidade.geral = Math.max(5, Math.min(95, weightedPop));
@@ -938,11 +1009,12 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   const isPopBaixaOposicao = next.popularidade.geral < 40;
   const isEconCriseOposicao = (next.economia?.inflation || 0) >= 5.5 || (next.economia?.unemployment || 0) >= 9.0;
   if (isPopBaixaOposicao && isEconCriseOposicao) {
-    // Aumenta o clima de CPI
-    next.congresso.climaCPI = Math.min(100, (next.congresso.climaCPI || 0) + 12);
+    // Aumenta o clima de CPI modulado pela Resistência de Articulação do Presidente
+    const cpiAumento = calculateAdjustedCPIIncrease(12, next);
+    next.congresso.climaCPI = Math.min(100, (next.congresso.climaCPI || 0) + cpiAumento);
     
     legislativeNews.push({
-      manchete: `📢 ESTRATÉGIA DA OPOSIÇÃO: Em razão da baixa aprovação (${next.popularidade.geral.toFixed(0)}%) e crise econômica, a oposição inicia discursos de desgaste no Congresso e protocola pedido de CPI (+12% Clima CPI)!`,
+      manchete: `📢 ESTRATÉGIA DA OPOSIÇÃO: Em razão da baixa aprovação (${next.popularidade.geral.toFixed(0)}%) e crise econômica, a oposição inicia discursos de desgaste no Congresso e protocola pedido de CPI (+${cpiAumento.toFixed(0)}% Clima CPI)!`,
       jornal: 'Congresso em Foco',
       tipo: 'ruim'
     });
@@ -959,6 +1031,7 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
 
   // 7.8 Desgaste de Popularidade Escalonado por Ministros Sob Investigação / Escândalo Ativo
   // A penalidade escala a cada mês que o ministro for mantido no cargo, e é DOBRADA se for do partido do presidente!
+  // O Pragmatismo do Presidente amortece a perda de aprovação durante crises e escândalos de governo.
   const ministrosInvestigados = next.ministros.filter(
     m => m.nome !== 'A Definir' && (m.sobInvestigacaoMPF || (next.inqueritosMPF || []).some(inq => inq.ministerioId === m.id && inq.status === 'em_investigacao'))
   );
@@ -997,16 +1070,25 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
       }
     });
 
-    next.popularidade.geral = Math.max(5, Number((next.popularidade.geral - desgasteTotalEscandalo).toFixed(1)));
-    next.popularidade.rejeicao = Math.min(95, Number((next.popularidade.rejeicao + desgasteTotalEscandalo).toFixed(1)));
+    // Amortecimento pragmático de perda de popularidade e atenuação da rejeição por integridade
+    const desgasteAjustado = applyScandalPopularityLoss(desgasteTotalEscandalo, next);
+    const { nationalRejectionDampener } = evaluateIntegrityCampaign(next);
+    const rejeicaoIncr = Number((desgasteAjustado * nationalRejectionDampener).toFixed(1));
+
+    next.popularidade.geral = Math.max(5, Number((next.popularidade.geral - desgasteAjustado).toFixed(1)));
+    next.popularidade.rejeicao = Math.min(95, Number((next.popularidade.rejeicao + rejeicaoIncr).toFixed(1)));
   }
 
   // 7.9 Desgaste de Popularidade por Ministros com Tag "Acusado de Roubo" no Governo
   const ministrosAcusados = next.ministros.filter(m => m.nome !== 'A Definir' && m.tagAcusadoRoubo);
   if (ministrosAcusados.length > 0) {
-    const desgaste = ministrosAcusados.length * 1.5;
+    const rawDesgaste = ministrosAcusados.length * 1.5;
+    const desgaste = applyScandalPopularityLoss(rawDesgaste, next);
+    const { nationalRejectionDampener } = evaluateIntegrityCampaign(next);
+    const rejeicaoIncr = Number((desgaste * nationalRejectionDampener).toFixed(1));
+
     next.popularidade.geral = Math.max(5, Number((next.popularidade.geral - desgaste).toFixed(1)));
-    next.popularidade.rejeicao = Math.min(95, Number((next.popularidade.rejeicao + desgaste).toFixed(1)));
+    next.popularidade.rejeicao = Math.min(95, Number((next.popularidade.rejeicao + rejeicaoIncr).toFixed(1)));
   }
 
   // 8. Generate new decisions and crises (Temporarily disabled as requested)
@@ -1069,22 +1151,83 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
 
       if (next.processoImpeachment.mesesRestantes <= 0) {
         // TIME EXPIRED: IMPEACHMENT VOTE APPROVED!
-        next.statusJogo = 'impeachment';
-        next.resultadoFinal = {
-          pontuacao: Math.max(100, Math.round(next.popularidade.geral * 5 + next.economia.pibGrowth * 20)),
-          tituloConquistado: 'Impeachmado pelo Congresso Nacional',
-          motivoFim: `O prazo de ${next.processoImpeachment.mesesTotais} mês(es) se esgotou e o Plenário aprovou o Impeachment! O governo não alcançou os 60% de aprovação no Congresso (${congressoAprov.toFixed(0)}%) e na População (${popularAprov.toFixed(0)}%).`,
-          destaques: [
-            `Mandato cassado no Mês ${next.mes}`,
-            `Aprovação no Congresso: ${congressoAprov.toFixed(0)}% (Necessário: 60%)`,
-            `Aprovação Popular: ${popularAprov.toFixed(0)}% (Necessário: 60%)`
-          ]
-        };
-        next.noticiasRecentes.unshift({
-          manchete: `🚨 URGENTE: CONGRESSO APROVA IMPEACHMENT DO PRESIDENTE DA REPÚBLICA! Mandato encerrado!`,
-          jornal: 'Jornal Nacional',
-          tipo: 'ruim'
-        });
+        if (next.vicePresident) {
+          // Dynamic Succession!
+          const oldPresName = `${next.presidente.nome} ${next.presidente.sobrenome}`;
+          const newPres = next.vicePresident;
+          
+          next.presidente = {
+            nome: newPres.nome,
+            sobrenome: newPres.sobrenome,
+            partido: newPres.partido,
+            ideologia: newPres.ideologia,
+            slogan: `Governo de Conciliação - Gestão ${newPres.nome}`,
+            foto: `/photos/${newPres.nome.toLowerCase()}_${newPres.sobrenome.toLowerCase()}.jpg`,
+            idade: 55,
+            profissao: 'Professor de Direito Constitucional',
+            corPele: 'branca',
+            genero: 'masculino',
+            reputacao: newPres.traco,
+            traits: [newPres.traco.toLowerCase()]
+          };
+
+          // Cabinet alignment changes: Vice's party is now the main ruling party
+          next.partidos.forEach(p => {
+            if (p.sigla === newPres.partido) {
+              p.lealdade = Math.min(100, p.lealdade + 35);
+              p.posicaoAtual = 'base';
+            }
+          });
+
+          // Empty the Vice President slot or nominate a new transition Vice
+          next.vicePresident = {
+            nome: 'Michel',
+            sobrenome: 'Temerino',
+            partido: 'MDB',
+            ideologia: 'centro',
+            traco: 'Articulador',
+            apoioCongressoBonus: 12,
+            apoioRegiaoId: 'sudeste',
+            apoioRegiaoBonus: 10,
+            lealdade: 80,
+            descricao: 'Liderança histórica do Parlamento, mestre no presidencialismo de coalizão.'
+          };
+
+          next.processoImpeachment.aberto = false;
+          next.congresso.riscoImpeachment = 20;
+
+          next.noticiasRecentes.unshift({
+            manchete: `🚨 IMPEACHMENT CONCLUÍDO: ${oldPresName} perde o mandato presidencial! Vice-Presidente ${newPres.nome} ${newPres.sobrenome} assume o cargo em posse solene no Congresso!`,
+            jornal: 'Jornal do Senado',
+            tipo: 'ruim'
+          });
+
+          next.noticiasRecentes.unshift({
+            manchete: `🇧🇷 BRASIL SOB NOVA DIREÇÃO: Presidente ${newPres.nome} assume o Palácio do Planalto e promete unificar a nação.`,
+            jornal: 'G1 Política',
+            tipo: 'boa'
+          });
+
+          if (!next.historyLog) next.historyLog = [];
+          next.historyLog.unshift(`🚨 SUCESSÃO CONSTITUCIONAL: Impeachment decretado para o antigo Presidente. Vice ${newPres.nome} ${newPres.sobrenome} foi empossado como Chefe de Estado.`);
+        } else {
+          next.statusJogo = 'impeachment';
+          next.resultadoFinal = {
+            pontuacao: Math.max(100, Math.round(next.popularidade.geral * 5 + next.economia.pibGrowth * 20)),
+            tituloConquistado: 'Impeachmado pelo Congresso Nacional',
+            motivoFim: `O prazo de ${next.processoImpeachment.mesesTotais} mês(es) se esgotou e o Plenário aprovou o Impeachment! O governo não alcançou os 60% de aprovação no Congresso (${congressoAprov.toFixed(0)}%) e na População (${popularAprov.toFixed(0)}%).`,
+            destaques: [
+              `Mandato cassado no Mês ${next.mes}`,
+              `Aprovação no Congresso: ${congressoAprov.toFixed(0)}% (Necessário: 60%)`,
+              `Aprovação Popular: ${popularAprov.toFixed(0)}% (Necessário: 60%)`
+            ]
+          };
+          next.noticiasRecentes.unshift({
+            manchete: `🚨 URGENTE: CONGRESSO APROVA IMPEACHMENT DO PRESIDENTE DA REPÚBLICA! Mandato encerrado!`,
+            jornal: 'Jornal Nacional',
+            tipo: 'ruim'
+          });
+        }
       } else {
         // Still pending countdown
         next.noticiasRecentes.unshift({
@@ -1118,11 +1261,14 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
         tipo: 'ruim'
       });
     } else if (congressoAprov < 50 && popularAprov < 50) {
-      // Roll 1D6 for chance of opening
+      // Roll 1D6 for chance of opening com Resistência de Articulação Presidencial
       const d6RollImpeachment = Math.floor(Math.random() * 6) + 1;
+      const { impeachmentResistanceMultiplier } = evaluateArticulationCongress(next);
+      const baseThreshold = (next.vicePresident && next.vicePresident.lealdade < 50) ? 4 : 3;
+      const openedThreshold = Math.max(1, Math.round(baseThreshold / impeachmentResistanceMultiplier));
       
-      if (d6RollImpeachment < 3) {
-        // OPEN IMPEACHMENT! (Roll 1-2)
+      if (d6RollImpeachment < openedThreshold) {
+        // OPEN IMPEACHMENT! (Roll 1-2 or 1-3 if Vice conspirator)
         const d12RollVotacao = Math.floor(Math.random() * 12) + 1;
         next.processoImpeachment = {
           aberto: true,
@@ -1134,7 +1280,7 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
         };
         next.congresso.riscoImpeachment = 90;
         next.noticiasRecentes.unshift({
-          manchete: `⚡ URGENTE: PROCESSO DE IMPEACHMENT ABERTO NO CONGRESSO! Aprovação caiu abaixo de 50% (Sorteio: ${d6RollImpeachment} < 3). Votação do impeachment em ${d12RollVotacao} mês(es) (D12: ${d12RollVotacao}). Suba a aprovação no Congresso e População para 60%!`,
+          manchete: `⚡ URGENTE: PROCESSO DE IMPEACHMENT ABERTO NO CONGRESSO! Aprovação caiu abaixo de 50% (Sorteio: ${d6RollImpeachment} < ${openedThreshold}). Votação do impeachment em ${d12RollVotacao} mês(es) (D12: ${d12RollVotacao}). Suba a aprovação no Congresso e População para 60%!`,
           jornal: 'G1 Política',
           tipo: 'ruim'
         });
@@ -2141,9 +2287,10 @@ export function calculateMesaNegotiationCost(
   // Discount based on Presidential Relationship with House Speaker
   const descontoRelacao = Number(((relacao / 100) * 0.45).toFixed(2));
 
-  // Final Cost calculation
-  const rawCost = baseCost * fatorPressaoBancadas * (1 - descontoRelacao);
-  const custoEmendasBi = Number(Math.max(0.3, Math.min(5.0, rawCost)).toFixed(1));
+  // Final Cost calculation com modulação de Pragmatismo Presidencial
+  const { emendaCostMultiplier } = evaluatePragmatismBargain(state);
+  const rawCost = baseCost * fatorPressaoBancadas * (1 - descontoRelacao) * emendaCostMultiplier;
+  const custoEmendasBi = Number(Math.max(0.2, Math.min(5.0, rawCost)).toFixed(1));
 
   let pressaoDescricao = 'Mesa Diretora com ambiente favorável e diálogo fluido.';
   if (fatorPressaoBancadas >= 1.8) {
@@ -2370,6 +2517,386 @@ export function executeMinisterProject(prevState: GameState, pastaId: string): {
   }
 
   return { success: true, state: next, message: successMsg };
+}
+
+/**
+ * Algoritmo de Escolha por Maior Retorno Econômico (Maior Valor/ROI)
+ * ValorAgregado = (Incremento no PIB Local * Taxa de Arrecadação) + Alinhamento com Cadeias Faltantes
+ */
+export function avaliarMaiorRetorno(
+  state: GameState,
+  building: any, // IndustryBuilding
+  uf: string,
+  muniId: string
+): number {
+  // 1. Incremento no PIB Local (baseado em multiplicadores de pib do catálogo)
+  const pibMult = building.multiplicadores?.pib || 1.3;
+  const incrementoPibLocal = (pibMult - 1.0) * 1.5;
+
+  // 2. Taxa de Arrecadação: Multiplicador de arrecadação do catálogo
+  const taxaArrecadacao = building.multiplicadores?.arrecadacao || 1.0;
+
+  // Base ROI: (Incremento no PIB Local * Taxa de Arrecadação)
+  let valorAgregado = incrementoPibLocal * taxaArrecadacao;
+
+  // 3. Alinhamento com Cadeias Faltantes
+  let alinhamentoCadeias = 0;
+
+  // A. Check if the building's product matches any economy segment that has a commercial deficit or supply deficit
+  if (state.economiaSegmentos) {
+    const matchedSegment = state.economiaSegmentos.find(s =>
+      s.produtoGerado?.toLowerCase().includes(building.produtoFinal.toLowerCase()) ||
+      building.produtoFinal.toLowerCase().includes(s.produtoGerado?.toLowerCase() || '') ||
+      s.nome.toLowerCase().includes(building.nome.toLowerCase())
+    );
+
+    if (matchedSegment) {
+      if (matchedSegment.saldoComercialBi < 0) {
+        // Add a bonus proportional to the trade deficit severity
+        alinhamentoCadeias += Math.min(2.5, Math.abs(matchedSegment.saldoComercialBi) * 0.5);
+      }
+      if (matchedSegment.suprimentoInsumoPct < 100) {
+        // Add a bonus for fulfilling missing input requirements
+        alinhamentoCadeias += (100 - matchedSegment.suprimentoInsumoPct) * 0.02;
+      }
+    }
+  }
+
+  // B. Check if building matches local State Vocations
+  const stateInfo = BRAZIL_STATES_LOCATIONS.find(s => s.uf === uf);
+  if (stateInfo && stateInfo.vocacoes) {
+    const isVocational = stateInfo.vocacoes.some(v =>
+      v.toLowerCase().includes(building.nome.toLowerCase()) ||
+      building.nome.toLowerCase().includes(v.toLowerCase()) ||
+      v.toLowerCase().includes(building.produtoFinal.toLowerCase()) ||
+      building.produtoFinal.toLowerCase().includes(v.toLowerCase())
+    );
+    if (isVocational) {
+      alinhamentoCadeias += 1.2;
+    }
+  }
+
+  return Number((valorAgregado + alinhamentoCadeias).toFixed(3));
+}
+
+export interface AutonomousInvestmentInspection {
+  caixaProprioBi: number;
+  pibLocalBi: number;
+  minReservaBi: number;
+  saldoDisponivelParaObraBi: number;
+  temMargemAutoInvestimento: boolean;
+  melhorObraRoiId: string | null;
+  melhorObraRoiNome: string | null;
+  melhorObraScore: number;
+  custoMelhorObraBi: number;
+}
+
+/**
+ * Inspeciona a viabilidade fiscal de investimento autônomo e identifica a obra com maior ROI
+ */
+export function inspectAutonomousInvestmentForEntity(
+  state: GameState,
+  type: 'municipio' | 'estado',
+  id: string,
+  uf: string,
+  microId?: string
+): AutonomousInvestmentInspection {
+  if (type === 'municipio') {
+    const caixa = state.caixaMunicipal?.[id] ?? 0;
+    const pibLocal = state.pibMunicipal?.[id] ?? 1.2;
+    const minReserva = 0.10 * pibLocal;
+    const saldoDisponivel = Math.max(0, caixa - minReserva);
+
+    let bestOption: { id: string; nome: string; score: number; cost: number } | null = null;
+
+    for (const building of INDUSTRY_CATALOG) {
+      const isTypeInMacroActive = microId && Object.values(state.slotsOcupados || {}).some(
+        slot => slot.microrregiaoId === microId && slot.tipoIndustriaId === building.id
+      );
+      const isTypeInMacroPending = microId && (state.construcoesEmAndamento || []).some(
+        obra => obra.microrregiaoId === microId && obra.tipoIndustriaId === building.id
+      );
+      if (isTypeInMacroActive || isTypeInMacroPending) continue;
+
+      const cost = building.custoInicialBi || (building.custoInicial ? building.custoInicial / 1_000_000_000 : 0.5);
+      const score = avaliarMaiorRetorno(state, building, uf, id);
+
+      if (!bestOption || score > bestOption.score) {
+        bestOption = { id: building.id, nome: building.nome, score, cost };
+      }
+    }
+
+    const temMargem = !!bestOption && caixa >= bestOption.cost && (caixa - bestOption.cost) >= minReserva;
+
+    return {
+      caixaProprioBi: caixa,
+      pibLocalBi: pibLocal,
+      minReservaBi: minReserva,
+      saldoDisponivelParaObraBi: saldoDisponivel,
+      temMargemAutoInvestimento: temMargem,
+      melhorObraRoiId: bestOption?.id || null,
+      melhorObraRoiNome: bestOption?.nome || null,
+      melhorObraScore: bestOption?.score || 0,
+      custoMelhorObraBi: bestOption?.cost || 0
+    };
+  } else {
+    const caixa = state.caixaEstadual?.[uf] ?? 0;
+    const stateInfo = BRAZIL_STATES_LOCATIONS.find(s => s.uf === uf);
+    const pibLocal = state.pibEstadual?.[uf] ?? stateInfo?.pibBi ?? 50;
+    const minReserva = 0.10 * pibLocal;
+    const saldoDisponivel = Math.max(0, caixa - minReserva);
+
+    let bestOption: { id: string; nome: string; score: number; cost: number } | null = null;
+
+    for (const building of INDUSTRY_CATALOG) {
+      const cost = building.custoInicialBi || (building.custoInicial ? building.custoInicial / 1_000_000_000 : 0.5);
+      const score = avaliarMaiorRetorno(state, building, uf, `${uf.toLowerCase()}-capital`);
+
+      if (!bestOption || score > bestOption.score) {
+        bestOption = { id: building.id, nome: building.nome, score, cost };
+      }
+    }
+
+    const temMargem = !!bestOption && caixa >= bestOption.cost && (caixa - bestOption.cost) >= minReserva;
+
+    return {
+      caixaProprioBi: caixa,
+      pibLocalBi: pibLocal,
+      minReservaBi: minReserva,
+      saldoDisponivelParaObraBi: saldoDisponivel,
+      temMargemAutoInvestimento: temMargem,
+      melhorObraRoiId: bestOption?.id || null,
+      melhorObraRoiNome: bestOption?.nome || null,
+      melhorObraScore: bestOption?.score || 0,
+      custoMelhorObraBi: bestOption?.cost || 0
+    };
+  }
+}
+
+/**
+ * Sistema de Autonomia de Investimento Local e Seleção Inteligente de Obras para Municípios e Estados
+ */
+export function simulateLocalAutonomousInvestments(state: GameState): void {
+  if (!state.caixaMunicipal) state.caixaMunicipal = {};
+  if (!state.caixaEstadual) state.caixaEstadual = {};
+  if (!state.construcoesEmAndamento) state.construcoesEmAndamento = [];
+  if (!state.slotsOcupados) state.slotsOcupados = {};
+
+  if (state.debugMode) {
+    console.log(`[DEBUG-AUTONOMIA] Início da simulação de investimentos autônomos locais - Mês ${state.mes}`);
+  }
+
+  // 1. MUNICÍPIOS: Processamento de Autonomia de Investimento Local (Max 1 obra por município por mês)
+  for (const [uf, microList] of Object.entries(BRAZIL_MICROREGIONS_BY_UF)) {
+    for (const micro of microList) {
+      const totalMunisInMicro = micro.municipios?.length || 1;
+      
+      for (const muni of micro.municipios) {
+        // A. Checa se o slot do município está livre
+        if (!isMunicipioSlotAvailable(state, muni.id)) {
+          continue;
+        }
+
+        // B. Checa capacidade da Microrregião
+        const occupied = getOccupiedSlotsCountInMicrorregiao(state, micro.id, micro);
+        const capacity = getMicrorregiaoCapacity(totalMunisInMicro);
+        if (occupied >= capacity) {
+          continue;
+        }
+
+        // C. Filtra opções de obras/indústrias permitidas no território (regra de unicidade de tipo de indústria)
+        const availableOptions = INDUSTRY_CATALOG.filter(building => {
+          const isTypeInMacroActive = Object.values(state.slotsOcupados || {}).some(
+            slot => slot.microrregiaoId === micro.id && slot.tipoIndustriaId === building.id
+          );
+          const isTypeInMacroPending = (state.construcoesEmAndamento || []).some(
+            obra => obra.microrregiaoId === micro.id && obra.tipoIndustriaId === building.id
+          );
+          return !isTypeInMacroActive && !isTypeInMacroPending;
+        });
+
+        if (availableOptions.length === 0) {
+          continue;
+        }
+
+        // D. Calcula maior retorno econômico de cada obra e filtra as viáveis pelo orçamento do município
+        const currentCash = state.caixaMunicipal[muni.id] || 0;
+        const pibLocal = state.pibMunicipal?.[muni.id] || muni.pibBi || 1.2;
+        const minReserva = 0.10 * pibLocal;
+
+        const viableOptions = availableOptions
+          .map(building => {
+            const cost = building.custoInicialBi || (building.custoInicial ? building.custoInicial / 1_000_000_000 : 0.5);
+            const score = avaliarMaiorRetorno(state, building, uf, muni.id);
+            return { building, cost, score };
+          })
+          .filter(opt => {
+            // Regra de Margem de Segurança Fiscal: caixa remanescente após dedução do custo >= 10% do PIB local
+            return currentCash >= opt.cost && (currentCash - opt.cost) >= minReserva;
+          });
+
+        if (viableOptions.length === 0) {
+          continue;
+        }
+
+        // Ordena por maior retorno econômico/fiscal (score)
+        viableOptions.sort((a, b) => b.score - a.score);
+        const selected = viableOptions[0];
+
+        // E. Executa a construção e desconta do caixa do município
+        state.caixaMunicipal[muni.id] = Number((currentCash - selected.cost).toFixed(3));
+
+        const months = selected.building.tempoConstrucao || 12;
+        const maintenanceCost = Math.round((selected.building.custoInicial || (selected.cost * 1_000_000_000)) / months);
+
+        const novaObra: ConstrucaoEmAndamento = {
+          id: `muni_auto_${muni.id}_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+          uf: uf,
+          microrregiaoId: micro.id,
+          municipioId: muni.id,
+          tipoIndustriaId: selected.building.id,
+          mesesRestantes: months,
+          custoManutencaoMensal: maintenanceCost,
+          nomeIndustria: `${selected.building.nome} (Nível 1)`,
+          nomeMunicipio: muni.nome,
+          microrregiaoNome: micro.nome,
+          produtoFinal: selected.building.produtoFinal,
+          custoInicial: selected.building.custoInicial || (selected.cost * 1_000_000_000),
+          nivel: 1,
+          status: 'na_fila',
+          financiamento: 'local'
+        };
+
+        state.construcoesEmAndamento.push(novaObra);
+
+        // Console Telemetry
+        console.log(`[DEBUG-AUTONOMIA] Município ID: ${muni.id} atingiu saldo (R$ ${currentCash.toFixed(2)}Bi) > Custo (R$ ${selected.cost.toFixed(2)}Bi). Iniciando obra ID: ${selected.building.id}.`);
+
+        // F. Registro de transparência no Diário Oficial e Situation Room feed
+        const logMsg = `🏛️ Investimento Autônomo: A Prefeitura de ${muni.nome} (${uf}) iniciou a construção de ${selected.building.nome} utilizando R$ ${selected.cost.toFixed(2)}Bi de caixa próprio.`;
+        
+        if (!state.historyLog) state.historyLog = [];
+        state.historyLog.unshift(logMsg);
+
+        if (!state.noticiasRecentes) state.noticiasRecentes = [];
+        state.noticiasRecentes.unshift({
+          manchete: logMsg,
+          jornal: `Gazeta Municipal de ${muni.nome}`,
+          tipo: 'boa'
+        });
+      }
+    }
+  }
+
+  // 2. ESTADOS: Processamento de Autonomia de Investimento Local (Max 1 obra por estado por mês)
+  for (const stateInfo of BRAZIL_STATES_LOCATIONS) {
+    const uf = stateInfo.uf;
+    const currentCash = state.caixaEstadual[uf] || 0;
+    const pibLocal = state.pibEstadual?.[uf] || stateInfo.pibBi || 50;
+    const minReserva = 0.10 * pibLocal;
+
+    // Se o caixa estadual é insuficiente para sequer a obra mais barata com margem, pula
+    if (currentCash < 0.10) {
+      continue;
+    }
+
+    // A. Encontra todos os municípios elegíveis e disponíveis no estado
+    const microList = BRAZIL_MICROREGIONS_BY_UF[uf] || [];
+    const viableStateOptions: Array<{
+      muni: any;
+      micro: any;
+      building: any;
+      cost: number;
+      score: number;
+    }> = [];
+
+    for (const micro of microList) {
+      const totalMunisInMicro = micro.municipios?.length || 1;
+      
+      for (const muni of micro.municipios) {
+        if (!isMunicipioSlotAvailable(state, muni.id)) {
+          continue;
+        }
+
+        const occupied = getOccupiedSlotsCountInMicrorregiao(state, micro.id, micro);
+        const capacity = getMicrorregiaoCapacity(totalMunisInMicro);
+        if (occupied >= capacity) {
+          continue;
+        }
+
+        // Filtra opções de indústrias permitidas
+        const availableOptions = INDUSTRY_CATALOG.filter(building => {
+          const isTypeInMacroActive = Object.values(state.slotsOcupados || {}).some(
+            slot => slot.microrregiaoId === micro.id && slot.tipoIndustriaId === building.id
+          );
+          const isTypeInMacroPending = (state.construcoesEmAndamento || []).some(
+            obra => obra.microrregiaoId === micro.id && obra.tipoIndustriaId === building.id
+          );
+          return !isTypeInMacroActive && !isTypeInMacroPending;
+        });
+
+        for (const building of availableOptions) {
+          const cost = building.custoInicialBi || (building.custoInicial ? building.custoInicial / 1_000_000_000 : 0.5);
+          
+          // Regra de Margem de Segurança Fiscal para o Estado
+          if (currentCash >= cost && (currentCash - cost) >= minReserva) {
+            const score = avaliarMaiorRetorno(state, building, uf, muni.id);
+            viableStateOptions.push({ muni, micro, building, cost, score });
+          }
+        }
+      }
+    }
+
+    if (viableStateOptions.length === 0) {
+      continue;
+    }
+
+    // Ordena pelo maior retorno econômico/fiscal (score)
+    viableStateOptions.sort((a, b) => b.score - a.score);
+    const selected = viableStateOptions[0];
+
+    // B. Executa a construção e desconta do caixa do Estado
+    state.caixaEstadual[uf] = Number((currentCash - selected.cost).toFixed(3));
+
+    const months = selected.building.tempoConstrucao || 12;
+    const maintenanceCost = Math.round((selected.building.custoInicial || (selected.cost * 1_000_000_000)) / months);
+
+    const novaObra: ConstrucaoEmAndamento = {
+      id: `state_auto_${uf}_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+      uf: uf,
+      microrregiaoId: selected.micro.id,
+      municipioId: selected.muni.id,
+      tipoIndustriaId: selected.building.id,
+      mesesRestantes: months,
+      custoManutencaoMensal: maintenanceCost,
+      nomeIndustria: `${selected.building.nome} (Nível 1)`,
+      nomeMunicipio: selected.muni.nome,
+      microrregiaoNome: selected.micro.nome,
+      produtoFinal: selected.building.produtoFinal,
+      custoInicial: selected.building.custoInicial || (selected.cost * 1_000_000_000),
+      nivel: 1,
+      status: 'na_fila',
+      financiamento: 'local'
+    };
+
+    state.construcoesEmAndamento.push(novaObra);
+
+    // Console Telemetry
+    console.log(`[DEBUG-AUTONOMIA] Estado ID: ${uf} atingiu saldo (R$ ${currentCash.toFixed(2)}Bi) > Custo (R$ ${selected.cost.toFixed(2)}Bi). Iniciando obra ID: ${selected.building.id} em ${selected.muni.id}.`);
+
+    // C. Registro de transparência no Diário Oficial e Situation Room feed
+    const logMsg = `🏛️ Investimento Autônomo: O Governo de ${stateInfo.nome} iniciou a construção de ${selected.building.nome} em ${selected.muni.nome} utilizando R$ ${selected.cost.toFixed(2)}Bi de caixa próprio.`;
+
+    if (!state.historyLog) state.historyLog = [];
+    state.historyLog.unshift(logMsg);
+
+    if (!state.noticiasRecentes) state.noticiasRecentes = [];
+    state.noticiasRecentes.unshift({
+      manchete: logMsg,
+      jornal: `Diário Oficial do Estado de ${stateInfo.nome}`,
+      tipo: 'boa'
+    });
+  }
 }
 
 

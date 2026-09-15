@@ -28,7 +28,7 @@ export interface LawVoteEstimateResult {
   pactosAtivos: BargainAgreement[];
 }
 
-const TRAIT_IMPACT_MAP: Record<Trait, { impactKey: keyof LawProject, weight: number }[]> = {
+const TRAIT_IMPACT_MAP: Record<string, { impactKey: keyof LawProject, weight: number }[]> = {
   'ruralista': [{ impactKey: 'impactoAgro', weight: 2.0 }],
   'sindicalista': [{ impactKey: 'impactoClasses', weight: 1.5 }],
   'tecnico': [{ impactKey: 'impactoMercado', weight: 1.0 }, { impactKey: 'impactoFiscal', weight: 0.8 }],
@@ -37,11 +37,19 @@ const TRAIT_IMPACT_MAP: Record<Trait, { impactKey: keyof LawProject, weight: num
   'liberall': [{ impactKey: 'impactoMercado', weight: 2.0 }, { impactKey: 'impactoFiscal', weight: 1.0 }],
   'desenvolvimentista': [{ impactKey: 'impactoInfraestrutura', weight: 2.0 }, { impactKey: 'impactoPIB', weight: 1.2 }],
   'centrao': [{ impactKey: 'impactoInfraestrutura', weight: 1.0 }],
-  'seguranca': [{ impactKey: 'impactoCriminalidade', weight: -2.0 }], // Criminalidade negativa = positivo para seguranca
+  'seguranca': [{ impactKey: 'impactoCriminalidade', weight: -2.0 }],
   'evangelico': [{ impactKey: 'impactoEvangelicos', weight: 2.0 }],
   'lider': [],
   'popular': [{ impactKey: 'impactoPopularidade', weight: 1.5 }],
   'impopular': [],
+  'technocrat': [{ impactKey: 'impactoMercado', weight: 1.0 }, { impactKey: 'impactoFiscal', weight: 0.8 }],
+  'visionary': [{ impactKey: 'impactoIDH', weight: 1.5 }, { impactKey: 'impactoPopularidade', weight: 0.8 }, { impactKey: 'impactoMeioAmbiente', weight: 1.5 }],
+  'reactionary': [{ impactKey: 'impactoEvangelicos', weight: 2.0 }],
+  'austerity_focused': [{ impactKey: 'impactoMercado', weight: 2.0 }, { impactKey: 'impactoFiscal', weight: 1.0 }],
+  'nationalist': [{ impactKey: 'impactoAgro', weight: 2.0 }],
+  'populist': [{ impactKey: 'impactoPopularidade', weight: 1.5 }],
+  'pragmatic': [{ impactKey: 'impactoInfraestrutura', weight: 1.0 }],
+  'charismatic': [{ impactKey: 'impactoPopularidade', weight: 1.5 }]
 };
 
 export function calculateDeputyVote(

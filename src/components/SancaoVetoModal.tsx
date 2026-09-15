@@ -59,7 +59,7 @@ export const SancaoVetoModal: React.FC<SancaoVetoModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-slate-900 rounded-2xl border border-amber-500/40 p-5 sm:p-7 max-w-3xl w-full shadow-2xl space-y-6 my-auto max-h-[94vh] overflow-y-auto">
+      <div className="bg-[#0c101d] rounded-lg border-2 border-[#d4af37]/30 p-5 sm:p-7 max-w-3xl w-full shadow-2xl space-y-6 my-auto max-h-[94vh] overflow-y-auto">
         {/* Header Oficial da Presidência */}
         <div className="text-center space-y-2 border-b border-slate-800 pb-4">
           <div className="inline-block">
@@ -253,7 +253,7 @@ export const SancaoVetoModal: React.FC<SancaoVetoModalProps> = ({
         <div className="flex items-center justify-between gap-3 border-t border-slate-800 pt-4">
           <button
             onClick={onClose}
-            className="px-4 py-2.5 rounded-sm bg-[#060911]/80 hover:bg-slate-800 text-slate-300 border border-slate-700/60 text-xs font-semibold uppercase tracking-wider cursor-pointer transition-all"
+            className="px-4 py-2.5 rounded-sm bg-[#060911]/80 hover:bg-[#d4af37]/10 text-[#d4af37] border border-[#d4af37]/30 text-xs font-semibold uppercase tracking-wider cursor-pointer transition-all"
           >
             Decidir Mais Tarde
           </button>

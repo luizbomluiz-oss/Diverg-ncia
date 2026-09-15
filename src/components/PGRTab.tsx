@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { GameState, PGRProfile, PGRInvestigation } from '../types';
 import { Avatar } from './Avatar';
+import { DebugBadge } from './DebugBadge';
 import { sound } from '../utils/audio';
 import { PGRNominationModal } from './PGRNominationModal';
 import { PGRDestitutionModal } from './PGRDestitutionModal';
+import { PoliticianDossierModal } from './PoliticianDossierModal';
+import { TITLE_IDS } from '../types/office';
 import { 
   ShieldAlert, 
   Scale, 
@@ -40,6 +43,25 @@ export const PGRTab: React.FC<PGRTabProps> = ({
   const [isNominationModalOpen, setIsNominationModalOpen] = useState(false);
   const [isDestitutionModalOpen, setIsDestitutionModalOpen] = useState(false);
   const [subAbaPGR, setSubAbaPGR] = useState<'ativos' | 'arquivados'>('ativos');
+
+  const [isDossierOpen, setIsDossierOpen] = useState(false);
+  const [dossierPolitician, setDossierPolitician] = useState<any>(null);
+
+  const openDossier = (personagem: any) => {
+    sound.playClick();
+    setDossierPolitician({
+      characterId: personagem.characterId || 1019,
+      nome: personagem.nome,
+      foto: personagem.foto,
+      partido: 'PGR',
+      cargo: personagem.cargo || 'Procurador-Geral da República',
+      idade: personagem.idade || 63,
+      biografia: personagem.biografia || 'Procurador-Geral da República de carreira.',
+      traits: personagem.traits || ['magistrate', 'academic_jurist'],
+      titleId: TITLE_IDS.TITLE_PGR,
+    });
+    setIsDossierOpen(true);
+  };
 
   React.useEffect(() => {
     if (autoOpenNomination) {
@@ -138,8 +160,12 @@ export const PGRTab: React.FC<PGRTabProps> = ({
 
       {/* Main PGR Profile Card */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-slate-900 rounded-xl p-5 border border-slate-800 space-y-4 shadow-lg flex flex-col items-center text-center">
-          <div className="relative">
+        <div 
+          onClick={() => openDossier(pgr)}
+          className="bg-slate-900 rounded-xl p-5 border border-slate-800 space-y-4 shadow-lg flex flex-col items-center text-center cursor-pointer hover:border-indigo-500/50 hover:bg-slate-900/90 transition-all duration-200 group"
+          title="Clique para abrir o Dossiê de Personagem"
+        >
+          <div className="relative group-hover:scale-105 transition-transform duration-200">
             <Avatar src={pgr.foto} name={pgr.nome} className="w-24 h-24 rounded-full text-xl shadow-md border-2 border-indigo-500/60" />
             <span className="absolute bottom-0 right-0 px-2 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-[10px] font-mono uppercase text-indigo-300 font-bold">
               {pgr.perfil}
@@ -147,7 +173,10 @@ export const PGRTab: React.FC<PGRTabProps> = ({
           </div>
 
           <div>
-            <h2 className="text-base font-bold text-slate-100 font-cinzel">{pgr.nome}</h2>
+            <h2 className="text-base font-bold text-slate-100 font-cinzel flex items-center justify-center gap-1 flex-wrap">
+              <span>{pgr.nome}</span>
+              {state.debugMode && <DebugBadge id={pgr.characterId || pgr.id || 1019} />}
+            </h2>
             <p className="text-xs text-slate-400 font-mono mt-0.5">{pgr.cargo} &bull; {pgr.idade || 63} anos</p>
             <div className="mt-1">
               <span className={`text-[10px] font-mono px-2 py-0.5 rounded border font-bold ${
@@ -445,6 +474,13 @@ export const PGRTab: React.FC<PGRTabProps> = ({
         state={state}
         onUpdateState={onUpdateState}
         showToast={showToast}
+      />
+
+      <PoliticianDossierModal
+        isOpen={isDossierOpen}
+        onClose={() => setIsDossierOpen(false)}
+        state={state}
+        politician={dossierPolitician}
       />
     </div>
   );

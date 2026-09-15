@@ -311,13 +311,87 @@ input[type=range]::-moz-range-thumb {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(6, 9, 17, 0.9);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(30, 41, 59, 0.8);
-  border-radius: 3px;
+  background: #1e293b;
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(51, 65, 85, 0.9);
+  background: rgba(217, 119, 6, 0.5);
+}
+
+/* Dynamic Tab Theme Switcher - Custom Scoped Panel Styles */
+
+/* 1. Theme STF / Poder Judiciário (Madeira Nobre & Ouro Velho) */
+.theme-stf .bg-slate-900, .theme-stf .bg-zinc-900, .theme-stf .bg-gray-900 {
+  background-color: #241611 !important; /* Rich Madera Nobre/Jacarandá */
+  border: 1px double rgba(212, 175, 55, 0.4) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
+}
+.theme-stf .border-slate-800, .theme-stf .border-slate-700 {
+  border-color: rgba(212, 175, 55, 0.25) !important;
+}
+.theme-stf {
+  --color-accent: #d4af37;
+}
+
+/* 2. Theme Congresso Nacional (Azul Plenário Brasília) */
+.theme-congresso .bg-slate-900, .theme-congresso .bg-zinc-900, .theme-congresso .bg-gray-900 {
+  background-color: #0e2235 !important; /* Azul Plenário */
+  border: 1px solid rgba(6, 182, 212, 0.35) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
+}
+.theme-congresso .border-slate-800, .theme-congresso .border-slate-700 {
+  border-color: rgba(6, 182, 212, 0.25) !important;
+}
+.theme-congresso {
+  --color-accent: #06b6d4;
+}
+
+/* 3. Theme Economia (Verde Dólar & Bloomberg Terminal) */
+.theme-economia .bg-slate-900, .theme-economia .bg-zinc-900, .theme-economia .bg-gray-900 {
+  background-color: #0b271b !important; /* Verde Câmbio Escuro */
+  border: 1px solid rgba(16, 185, 129, 0.4) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+}
+.theme-economia .border-slate-800, .theme-economia .border-slate-700 {
+  border-color: rgba(16, 185, 129, 0.25) !important;
+}
+.theme-economia {
+  --color-accent: #10b981;
+}
+
+/* 4. Theme PAC / Infraestrutura (Asfalto, Blueprint & Laranja Alerta) */
+.theme-social .bg-slate-900, .theme-social .bg-zinc-900, .theme-social .bg-gray-900 {
+  background-color: #161b26 !important; /* Cinza Titânio */
+  border: 1px solid rgba(217, 119, 6, 0.35) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+.theme-social .border-slate-800, .theme-social .border-slate-700 {
+  border-color: rgba(217, 119, 6, 0.25) !important;
+}
+.theme-social {
+  --color-accent: #d97706;
+}
+
+/* 5. Theme Gabinete Presidencial (Azul Noite Executivo & Bronze) */
+.theme-gabinete .bg-slate-900, .theme-gabinete .bg-zinc-900, .theme-gabinete .bg-gray-900 {
+  background-color: #0d1321 !important; /* Azul Noite */
+  border: 1px solid rgba(56, 189, 248, 0.25) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+.theme-gabinete .border-slate-800, .theme-gabinete .border-slate-700 {
+  border-color: rgba(56, 189, 248, 0.15) !important;
+}
+.theme-gabinete {
+  --color-accent: #38bdf8;
+}
+
+/* Elegant general transition wrapper for dynamic theme switching */
+.theme-transition {
+  transition: background-color 350ms cubic-bezier(0.4, 0, 0.2, 1),
+              border-color 350ms cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow 350ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 

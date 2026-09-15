@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { GameState, MonthlyDecision, LawProject } from '../types';
 import { sound } from '../utils/audio';
 import { Avatar } from './Avatar';
 import { MandateStatisticsModal } from './MandateStatisticsModal';
+import { PoliticianDossierModal } from './PoliticianDossierModal';
+import { DebugBadge } from './DebugBadge';
+import { TITLE_IDS } from '../types/office';
+import { getCharacterActiveTraits } from '../utils/traitEvaluator';
 import { evaluatePromise } from '../utils/promisesLogic';
 import { 
   FileText, 
@@ -35,11 +39,36 @@ export const GabineteTab: React.FC<GabineteTabProps> = ({
   onOpenSancaoModal
 }) => {
   const [showStatsModal, setShowStatsModal] = useState(false);
+  const [isDossierOpen, setIsDossierOpen] = useState(false);
+
+  const presidentEvaluation = useMemo(() => {
+    return getCharacterActiveTraits(
+      state.presidente.characterId || 1001,
+      TITLE_IDS.TITLE_PRESIDENT,
+      state.presidente.traits || ['orador_populista', 'lider'],
+      state
+    );
+  }, [state.presidente, state]);
 
   const handleExportFoto = async () => {
+    const svgEl = document.querySelector('#president-avatar-container svg');
+    if (svgEl) {
+      const svgData = new XMLSerializer().serializeToString(svgEl);
+      const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      const a = document.createElement('a');
+      a.href = svgUrl;
+      const sanitizedName = (state.presidente.nome || 'presidente').toLowerCase().replace(/\s+/g, '-');
+      a.download = `foto-oficial-${sanitizedName}.svg`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(svgUrl);
+      return;
+    }
+
     const fotoUrl = state.presidente.foto;
     if (!fotoUrl) {
-      alert('Nenhuma foto customizada definida para este mandato.');
       return;
     }
     try {
@@ -65,36 +94,82 @@ export const GabineteTab: React.FC<GabineteTabProps> = ({
       <div className="bg-[#0c101d]/90 rounded-lg p-5 border border-slate-800/80 shadow-2xl backdrop-blur-md">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="relative group shrink-0">
+            <div id="president-avatar-container" className="relative group shrink-0">
               <Avatar 
                 src={state.presidente.foto} 
                 name={`${state.presidente.nome} ${state.presidente.sobrenome}`} 
+                identifier={state.presidente.id}
+                gender={state.presidente.genero}
+                partyId={state.presidente.partido}
+                dna={state.presidente.dna}
                 fallbackIcon="🏛️" 
                 className="w-16 h-16 rounded-md border-2 border-[#d4af37]/60 shadow-lg text-3xl shrink-0" 
               />
-              {state.presidente.foto && (
-                <button
-                  type="button"
-                  onClick={handleExportFoto}
-                  className="absolute -bottom-1 -right-1 p-1.5 bg-[#d4af37] hover:bg-[#e5c158] text-[#060911] rounded-md shadow border border-[#d4af37] transition-all cursor-pointer hover:scale-110 active:scale-95"
-                  title="Exportar Foto Oficial do Mandato"
-                >
-                  <Download size={12} />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleExportFoto}
+                className="absolute -bottom-1 -right-1 p-1.5 bg-[#d4af37] hover:bg-[#e5c158] text-[#060911] rounded-md shadow border border-[#d4af37] transition-all cursor-pointer hover:scale-110 active:scale-95"
+                title="Exportar Foto / Retrato Oficial do Mandato"
+              >
+                <Download size={12} />
+              </button>
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl font-bold font-serif tracking-wider uppercase text-slate-100">
                   Gabinete d{state.presidente.genero === 'feminino' ? 'a Presidenta' : 'o Presidente'} {state.presidente.nome} {state.presidente.sobrenome}
                 </h1>
+                {state.debugMode && <DebugBadge id={state.presidente.characterId || state.presidente.id || 1001} />}
                 <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#d4af37]/20 text-[#d4af37] border border-[#d4af37]/40 uppercase tracking-wider font-serif">
                   3º Andar - Planalto
                 </span>
               </div>
-              <p className="text-sm text-slate-400 mt-0.5">
+              <p className="text-sm text-slate-400 mt-0.5 flex items-center gap-1 flex-wrap">
                 {state.presidente.idade ? `${state.presidente.idade} anos • ` : ''}"{state.presidente.slogan}" &bull; Partido: <span className="text-slate-300 font-medium">{state.presidente.partido}</span> &bull; <span className="text-emerald-400">{state.presidente.reputacao}</span>
+                {state.debugMode && <DebugBadge id={`trait_${(state.presidente.reputacao || 'pragmatico').toLowerCase().replace(/[^a-z0-9]/g, '_')}`} />}
               </p>
+
+              {/* Linha de Cargo Institucional e Traços Condicionais Ativos */}
+              <div className="flex items-center gap-2 mt-2 flex-wrap text-xs font-mono">
+                <span className="font-bold px-2.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
+                  <span>👑 Cargo: {state.presidente.genero === 'feminino' ? 'Presidenta da República' : 'Presidente da República'}</span>
+                </span>
+                {state.debugMode && (
+                  <span className="font-bold px-2 py-0.5 rounded-md bg-purple-950 text-purple-300 border border-purple-700">
+                    [Title ID: #{TITLE_IDS.TITLE_PRESIDENT}]
+                  </span>
+                )}
+                <button
+                  onClick={() => {
+                    sound.playClick();
+                    setIsDossierOpen(true);
+                  }}
+                  className="px-2.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-600 transition-colors flex items-center gap-1 font-bold cursor-pointer"
+                  title="Abrir Dossiê Completo e Traços Condicionais"
+                >
+                  <span>📋 Ver Dossiê & Traços</span>
+                </button>
+              </div>
+
+              {/* Badges de Traços */}
+              {presidentEvaluation.activeTraits.length > 0 && (
+                <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                  {presidentEvaluation.activeTraits.map((t, idx) => (
+                    <span
+                      key={idx}
+                      onClick={() => {
+                        sound.playClick();
+                        setIsDossierOpen(true);
+                      }}
+                      className="text-[10px] font-mono px-2 py-0.5 rounded-md border flex items-center gap-1 cursor-pointer transition-all bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500"
+                      title={t.description}
+                    >
+                      <span>{t.icone}</span>
+                      <strong className="font-bold">{t.name}</strong>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -327,6 +402,26 @@ export const GabineteTab: React.FC<GabineteTabProps> = ({
         <MandateStatisticsModal
           state={state}
           onClose={() => setShowStatsModal(false)}
+        />
+      )}
+
+      {isDossierOpen && (
+        <PoliticianDossierModal
+          isOpen={isDossierOpen}
+          onClose={() => setIsDossierOpen(false)}
+          state={state}
+          politician={{
+            characterId: state.presidente.characterId || 1001,
+            titleId: TITLE_IDS.TITLE_PRESIDENT,
+            nome: state.presidente.nome,
+            sobrenome: state.presidente.sobrenome,
+            partido: state.presidente.partido,
+            cargo: state.presidente.genero === 'feminino' ? 'Presidenta da República' : 'Presidente da República',
+            foto: state.presidente.foto,
+            dna: state.presidente.dna,
+            traits: state.presidente.traits || ['orador_populista', 'lider'],
+            idade: state.presidente.idade
+          }}
         />
       )}
     </div>

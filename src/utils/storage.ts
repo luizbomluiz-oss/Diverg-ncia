@@ -5,6 +5,13 @@ import { BRAZIL_MICROREGIONS_BY_UF } from '../data/brazilLocationsData';
 import { calculateSocialClassesForSM } from './economySimulation';
 import { getInitialPreexistingSlots } from './industrySlotLogic';
 import { updateFederativeFiscalHealth } from './federativeFiscalLogic';
+import { syncAllNumericCharacterIds } from './politicianGenerator';
+import { initializeCongressOfficeSlots } from './congress';
+import { INITIAL_TRAITS } from '../data/traitsData';
+import { ensureSTFJusticeTraits } from './stfLogic';
+import { normalizeTraitId, getTraitDefinition } from './traitEvaluator';
+import { rehydratePresetTraitsInState } from '../data/presetPoliticians';
+import { getPoliticianDynamicAge, getPoliticianDynamicHealth } from './politicianEvaluator';
 
 const STORAGE_KEY = 'planalto_saves';
 const MAX_SAVES = 5;
@@ -12,20 +19,101 @@ const MAX_SAVES = 5;
 function sanitizeGameState(state: GameState): GameState {
   if (!state) return state;
 
-  if (state.pgr && state.pgr.nome && state.pgr.nome.toLowerCase().includes('gonet')) {
-    state.pgr.foto = '/photos/paulo_gonet.jpg';
+  // Reidrata traits de políticos conhecidos e presets
+  rehydratePresetTraitsInState(state);
+
+  try {
+    localStorage.removeItem('divergencia_game_state');
+  } catch (e) {}
+
+  if (typeof state.debugMode !== 'boolean') {
+    state.debugMode = false;
   }
-  if (!state.countries) {
-    state.countries = JSON.parse(JSON.stringify(INITIAL_COUNTRIES));
+
+  if (state.presidente && !state.presidente.id) {
+    state.presidente.id = 'pres-001';
   }
-  if (!state.economiaSegmentos || !Array.isArray(state.economiaSegmentos) || state.economiaSegmentos.length !== 37 || (state.economiaSegmentos[0] && state.economiaSegmentos[0].id.startsWith('p0'))) {
-    state.economiaSegmentos = JSON.parse(JSON.stringify(INITIAL_ECONOMY_SEGMENTS));
+  if (state.pgr) {
+    if (!state.pgr.id) {
+      state.pgr.id = state.pgr.nome && state.pgr.nome.toLowerCase().includes('gonet') ? 'pgr-paulo-gonet' : 'pgr-001';
+    }
+    if (state.pgr.nome && state.pgr.nome.toLowerCase().includes('gonet')) {
+      state.pgr.foto = '/photos/paulo_gonet.jpg';
+    }
+  }
+
+  // Sanitize traits for president, ministers, deputies, governors
+  const sanitizeTraits = (traits: any[]) => {
+    if (!Array.isArray(traits)) return ['technocrat', 'pragmatic'];
+    return traits.map(t => {
+      const key = typeof t === 'string' ? t : (t?.id ? String(t.id) : String(t || ''));
+      const def = getTraitDefinition(key);
+      return def?.id || 'technocrat';
+    });
+  };
+
+  if (state.presidente && (state.presidente as any).traits) {
+    (state.presidente as any).traits = sanitizeTraits((state.presidente as any).traits);
+  }
+  if (Array.isArray(state.deputados)) {
+    state.deputados.forEach((d: any) => {
+      if (d.traits) d.traits = sanitizeTraits(d.traits);
+    });
+  }
+  if (Array.isArray(state.ministros)) {
+    state.ministros.forEach((m: any) => {
+      if (m.traits) m.traits = sanitizeTraits(m.traits);
+      if (!m.id) {
+        m.id = `min-${m.pastaId || m.nome.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+      }
+    });
   }
   if (Array.isArray(state.governadores)) {
     state.governadores.forEach((g: any) => {
+      if (!g.id && g.uf) {
+        g.id = `gov-${g.uf.toLowerCase()}`;
+      }
+      if (g.traits) g.traits = sanitizeTraits(g.traits);
       delete g.atendida;
       delete g.demandaAtual;
     });
+  }
+
+  // Reidrata e trava traits biográficas fixas de políticos conhecidos e presets
+  rehydratePresetTraitsInState(state);
+
+  // Sanitiza e sincroniza Idade e Saúde dinâmicas em todos os atores políticos
+  const currentYear = 2026 + (state.ano ? state.ano - 1 : 0);
+  const currentMonth = state.mes || 1;
+  const updateEntityAgeAndHealth = (entity: any) => {
+    if (!entity) return;
+    entity.idade = getPoliticianDynamicAge(entity, currentYear, currentMonth);
+    entity.saude = getPoliticianDynamicHealth(entity, state);
+  };
+
+  if (state.presidente) updateEntityAgeAndHealth(state.presidente);
+  if (state.pgr) updateEntityAgeAndHealth(state.pgr);
+  if (Array.isArray(state.deputados)) state.deputados.forEach(updateEntityAgeAndHealth);
+  if (Array.isArray(state.ministros)) state.ministros.forEach(updateEntityAgeAndHealth);
+  if (Array.isArray(state.governadores)) state.governadores.forEach(updateEntityAgeAndHealth);
+  if (Array.isArray(state.bancoSuplentes)) state.bancoSuplentes.forEach(updateEntityAgeAndHealth);
+
+  if (state.stf) {
+    if (Array.isArray(state.stf.ministros)) {
+      state.stf.ministros.forEach((m: any) => {
+        ensureSTFJusticeTraits(m, false);
+        updateEntityAgeAndHealth(m);
+      });
+    }
+    if (Array.isArray(state.stf.ministrosAposentados)) {
+      state.stf.ministrosAposentados.forEach((m: any) => {
+        ensureSTFJusticeTraits(m, true);
+        updateEntityAgeAndHealth(m);
+      });
+    }
+  }
+  if (!state.prefeitos) {
+    state.prefeitos = {};
   }
   if (!Array.isArray(state.construcoesEmAndamento)) {
     state.construcoesEmAndamento = [];
@@ -89,6 +177,10 @@ function sanitizeGameState(state: GameState): GameState {
       state.economia.classesSociais
     );
   }
+
+  // Sincroniza IDs Numéricos de Personagens e Slots Institucionais de Cargos
+  syncAllNumericCharacterIds(state);
+  initializeCongressOfficeSlots(state);
 
   return state;
 }

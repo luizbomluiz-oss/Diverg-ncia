@@ -69,6 +69,7 @@ export const MinisterialNegotiationModal: React.FC<MinisterialNegotiationModalPr
       const partySigla = partyObj ? partyObj.sigla : dep.partidoId;
       return {
         id: `dep_${dep.id}`,
+        politicianId: dep.id,
         pasta: selectedDemand.pastaId,
         nome: dep.nome,
         partidoId: dep.partidoId,

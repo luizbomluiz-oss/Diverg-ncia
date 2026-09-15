@@ -235,7 +235,7 @@ export const BargainModal: React.FC<BargainModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-      <div className="bg-slate-900 rounded-2xl border border-indigo-500/40 p-5 sm:p-7 max-w-4xl w-full shadow-2xl space-y-5 my-auto max-h-[92vh] overflow-y-auto">
+      <div className="bg-[#0c101d] rounded-lg border-2 border-[#d4af37]/30 p-5 sm:p-7 max-w-4xl w-full shadow-2xl space-y-5 my-auto max-h-[92vh] overflow-y-auto">
         {/* Header with Close */}
         <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
           <div className="flex items-center gap-3">
@@ -269,7 +269,7 @@ export const BargainModal: React.FC<BargainModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-lg bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition cursor-pointer"
+            className="p-2 rounded-md bg-[#060911]/80 text-[#d4af37] border border-[#d4af37]/30 hover:bg-[#d4af37]/10 transition cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -419,14 +419,30 @@ export const BargainModal: React.FC<BargainModalProps> = ({
                   </p>
 
                   <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setEmendaBi(prev => Math.max(0, prev - 1));
+                      }}
+                      className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/20 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                    >-</button>
                     <input 
                       type="range"
                       min={0}
                       max={Math.min(12, Math.max(1, state.economia.orcamentoLivre))}
                       value={emendaBi}
                       onChange={(e) => setEmendaBi(Number(e.target.value))}
-                      className="flex-1 accent-amber-400 cursor-pointer"
+                      className="flex-1 accent-[#d4af37] bg-slate-950 h-1 rounded-lg border border-slate-800/80 cursor-pointer"
                     />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setEmendaBi(prev => Math.min(Math.min(12, Math.max(1, state.economia.orcamentoLivre)), prev + 1));
+                      }}
+                      className="w-6 h-6 rounded bg-slate-800 hover:bg-slate-750 text-[#d4af37] border border-amber-500/20 font-bold font-mono text-xs flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+                    >+</button>
                     <span className="text-[10px] text-emerald-400 font-mono shrink-0">
                       +{breakdown.emendasBonus}% aceite
                     </span>

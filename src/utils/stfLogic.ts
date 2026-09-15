@@ -704,7 +704,7 @@ export function processMonthlySTFJudgements(state: GameState): {
 
       if (law.mesesRestantesSTF <= 0) {
         const detalhesVotos: Array<{
-          ministroId: number;
+          ministroId: string | number;
           ministroNome: string;
           voto: 'sim' | 'nao';
           justificativa: string;
@@ -861,6 +861,7 @@ export function checkSTFRetirements(
           motivo: 'compulsoria_75'
         }
       };
+      ensureSTFJusticeTraits(aposentado, true);
 
       retiredJustices.push(aposentado);
       next.stf.ministrosAposentados!.unshift(aposentado);
@@ -962,7 +963,7 @@ export function checkSTFRetirements(
  */
 export function retireJusticeVoluntarily(
   state: GameState,
-  justiceId: number
+  justiceId: string | number
 ): { success: boolean; message: string; state: GameState } {
   const next = JSON.parse(JSON.stringify(state)) as GameState;
   const justIndex = next.stf.ministros.findIndex(m => m.id === justiceId);
@@ -985,6 +986,7 @@ export function retireJusticeVoluntarily(
       motivo: 'voluntaria'
     }
   };
+  ensureSTFJusticeTraits(aposentado, true);
 
   if (!next.stf.ministrosAposentados) next.stf.ministrosAposentados = [];
   next.stf.ministrosAposentados.unshift(aposentado);
@@ -1291,6 +1293,7 @@ export function executeSenadoPlenaryVote(
       biografia: proc.jurista.biografia,
       audienciasRealizadas: 0
     };
+    ensureSTFJusticeTraits(novoMinistro, false);
 
     next.stf.ministros.push(novoMinistro);
     next.stf.vagasAbertas = Math.max(0, (next.stf.vagasAbertas || 1) - 1);
@@ -1322,4 +1325,97 @@ export function executeSenadoPlenaryVote(
     votosAbsten,
     relato: proc.resultadoPlenario.relato
   };
+}
+
+/**
+ * Garante e gera traços diversificados e contextuais para os magistrados do STF,
+ * eliminando a monotonia de traços padrão e aplicando traços obrigatórios.
+ */
+export function ensureSTFJusticeTraits(just: STFJustice, isRetired: boolean = false): string[] {
+  if (isRetired || just.aposentado) {
+    const current = just.traits || [];
+    const cleaned = current.filter(t => !['stf_left_nominee', 'stf_center_nominee', 'stf_right_nominee', 'technocrat'].includes(t));
+    const finalTraits = Array.from(new Set(['stf_ex_member', 'stf_legado_institucional', ...cleaned]));
+    just.traits = finalTraits;
+    return finalTraits;
+  }
+
+  const current = just.traits || [];
+  const hasNomination = current.some(t => ['stf_left_nominee', 'stf_center_nominee', 'stf_right_nominee'].includes(t));
+  const hasJuridico = current.some(t => [
+    'stf_garantista', 'stf_punitivista', 'stf_constitucionalista', 
+    'stf_jurisprudente', 'stf_ativista_judicial', 'stf_conservador', 'stf_geral_tecnico'
+  ].includes(t));
+
+  if (hasNomination && hasJuridico && current.length >= 2) {
+    just.traits = current.filter(t => t !== 'technocrat');
+    if (just.traits.length === 0) {
+      just.traits = ['stf_left_nominee', 'stf_geral_tecnico'];
+    }
+    return just.traits;
+  }
+
+  const newTraits: string[] = [];
+
+  // 1. Traço de Indicação Política (obrigatório 1 por ministro)
+  const indicado = (just.indicadoPor || '').toLowerCase();
+  if (
+    indicado.includes('lula') || 
+    indicado.includes('dilma') || 
+    indicado.includes('rousseff') || 
+    indicado.includes('esquerda') || 
+    indicado.includes('silva') || 
+    indicado.includes('pt')
+  ) {
+    newTraits.push('stf_left_nominee');
+  } else if (
+    indicado.includes('bolsonaro') || 
+    indicado.includes('direita') || 
+    indicado.includes('pl') || 
+    indicado.includes('mendonça') || 
+    indicado.includes('nunes')
+  ) {
+    newTraits.push('stf_right_nominee');
+  } else {
+    // Fernando Henrique, Michel Temer, ou centro
+    newTraits.push('stf_center_nominee');
+  }
+
+  // 2. Traços Jurídicos / Perfil (sortear de 1 a 2)
+  const perfil = (just.perfil || '').toLowerCase();
+  const seed = Math.abs(String(just.nome).split('').reduce((acc, char) => acc + char.charCodeAt(0), 0));
+  const poolJuridico: string[] = [];
+
+  if (perfil.includes('garantista')) {
+    poolJuridico.push('stf_garantista');
+    if (seed % 2 === 0) poolJuridico.push('stf_jurisprudente');
+    else poolJuridico.push('stf_constitucionalista');
+  } else if (perfil.includes('punibilista') || perfil.includes('punitivista') || perfil.includes('punibil')) {
+    poolJuridico.push('stf_punitivista');
+    if (seed % 2 === 0) poolJuridico.push('stf_conservador');
+    else poolJuridico.push('stf_geral_tecnico');
+  } else if (perfil.includes('progressista') || perfil.includes('ativista')) {
+    poolJuridico.push('stf_ativista_judicial');
+    if (seed % 2 === 0) poolJuridico.push('stf_constitucionalista');
+    else poolJuridico.push('stf_garantista');
+  } else if (perfil.includes('conservador')) {
+    poolJuridico.push('stf_conservador');
+    if (seed % 2 === 0) poolJuridico.push('stf_constitucionalista');
+    else poolJuridico.push('stf_punitivista');
+  } else if (perfil.includes('tecnico') || perfil.includes('legalista')) {
+    poolJuridico.push('stf_geral_tecnico');
+    if (seed % 2 === 0) poolJuridico.push('stf_jurisprudente');
+    else poolJuridico.push('stf_constitucionalista');
+  } else {
+    poolJuridico.push('stf_geral_tecnico');
+    if (seed % 2 === 0) poolJuridico.push('stf_jurisprudente');
+    else poolJuridico.push('stf_constitucionalista');
+  }
+
+  newTraits.push(...poolJuridico);
+
+  // Higieniza para evitar duplicados e não reter 'technocrat'
+  const finalTraits = Array.from(new Set([...newTraits, ...current.filter(t => !t.includes('stf_') && t !== 'technocrat')]));
+  just.traits = finalTraits;
+  return finalTraits;
 }

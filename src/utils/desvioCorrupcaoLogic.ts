@@ -1,5 +1,6 @@
 import { GameState, InqueritoMPF, Minister, Deputado, PoliticalParty } from '../types';
 import { BANCO_SUPLENTES_DATABASE, buscarEEmpossarSuplente } from '../data/bancoSuplentes';
+import { getPoliticianEffectiveStats, getAttributeModifier } from './politicianEvaluator';
 
 const NOMES_SUPLENTES = [
   'Carlos Albuquerque', 'Mariana Vasconcelos', 'Roberto Silveira', 'Patrícia Guimarães',
@@ -125,7 +126,12 @@ export function simularDesviosMensais(state: GameState): {
       const rastroIncompetencia = Math.max(0, 60 - (m.competencia || 50)) * 0.1;
       const autonomiaFactor = (autonomiaPGR / 100) * 5;
 
-      let chanceDeteccaoMPF = 3 + rastroIncompetencia + autonomiaFactor + (m.sobSuspeita ? 8 : 0);
+      // Modulação de Integridade Ética (+1% de resistência por pt > 10; -5% por pt < 10 agrava vulnerabilidade)
+      const minStats = getPoliticianEffectiveStats(m, next);
+      const minIntegrityMod = getAttributeModifier(minStats.integrity);
+      const integrityShield = Math.max(0.35, 1 - minIntegrityMod);
+
+      let chanceDeteccaoMPF = (3 + rastroIncompetencia + autonomiaFactor + (m.sobSuspeita ? 8 : 0)) * integrityShield;
 
       // POLÍTICA: SE FOR NO PARTIDO DO PRESIDENTE:
       // Se a PGR não tiver alta autonomia (autonomia baixa e/ou alto alinhamento ao governo),

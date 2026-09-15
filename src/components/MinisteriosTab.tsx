@@ -5,6 +5,9 @@ import { sound } from '../utils/audio';
 import { getMinisterEffect } from '../utils/ministerEffects';
 import { isCompatible } from '../utils/compatibility';
 import { Avatar } from './Avatar';
+import { DebugBadge } from './DebugBadge';
+import { PoliticianDossierModal } from './PoliticianDossierModal';
+import { TITLE_IDS } from '../types/office';
 import { 
   Briefcase, 
   UserCheck, 
@@ -34,6 +37,7 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
   onOpenMinisterialManagement
 }) => {
   const [selectedPasta, setSelectedPasta] = useState<string | null>(null);
+  const [selectedDossierPolitician, setSelectedDossierPolitician] = useState<any | null>(null);
 
   const candidatePool = useMemo(() => {
     if (!selectedPasta) return [];
@@ -49,6 +53,7 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
         const isPartyDep = dep.partidoId && dep.partidoId !== 'SEM PARTIDO';
         return {
           id: `dep_${dep.id}`,
+          politicianId: dep.id,
           pasta: '',
           nome: dep.nome,
           partidoId: dep.partidoId,
@@ -66,7 +71,7 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
       });
     
     return [
-      ...CANDIDATE_MINISTERS_POOL.filter(m => isCompatible(m as any, pastaName)),
+      ...CANDIDATE_MINISTERS_POOL.filter(m => isCompatible(m as any, pastaName) && !state.ministros.some(min => min.nome === m.nome)),
       ...deputadosPool
     ];
   }, [selectedPasta, state.ministros, state.deputados]);
@@ -111,11 +116,34 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
           >
             <div>
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <Avatar src={m.foto} name={m.nome} fallbackIcon="🏛️" className="w-11 h-11 rounded-xl" />
+                <div 
+                  onClick={() => {
+                    sound.playClick();
+                    setSelectedDossierPolitician({
+                      id: m.politicianId || m.id,
+                      characterId: m.characterId || 600000,
+                      titleId: TITLE_IDS.TITLE_MINISTER,
+                      nome: m.nome,
+                      partido: m.partidoSigla || 'IND',
+                      cargo: `Ministro - ${m.pasta}`,
+                      foto: m.foto,
+                      dna: (m as any).dna,
+                      traits: (m as any).traits || [m.perfil === 'tecnico' ? 'tecnico' : 'centrao'],
+                      biografia: m.biografia,
+                      competencia: m.competencia,
+                      lealdade: m.lealdade
+                    });
+                  }}
+                  className="flex items-center gap-3 cursor-pointer group select-none"
+                  title="Clique para abrir o Dossiê do Ministro"
+                >
+                  <div className="cursor-pointer group-hover:scale-105 transition-transform rounded-xl">
+                    <Avatar src={m.foto} name={m.nome} identifier={m.politicianId || m.nome} fallbackIcon="🏛️" className="w-11 h-11 rounded-xl pointer-events-none" />
+                  </div>
                   <div>
-                    <h3 className="font-bold text-slate-200 text-sm flex items-center gap-1.5 flex-wrap">
+                    <h3 className="font-bold text-slate-200 text-sm flex items-center gap-1.5 flex-wrap group-hover:text-amber-400 transition-colors">
                       <span>{m.nome}</span>
+                      {state.debugMode && <DebugBadge id={m.characterId || m.id} />}
                       {m.partidoSigla && (
                         <span className="text-[10px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 font-mono font-bold">
                           {m.partidoSigla}
@@ -127,15 +155,6 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
                 </div>
 
                 <div className="flex flex-col items-end gap-1">
-                  <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded font-mono ${
-                    m.perfil === 'tecnico' ? 'bg-blue-950 text-blue-300 border border-blue-800' :
-                    m.perfil === 'politico_centrao' ? 'bg-amber-950 text-amber-300 border border-amber-800' :
-                    m.perfil === 'empresarial' ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' :
-                    'bg-purple-950 text-purple-300 border border-purple-800'
-                  }`}>
-                    {m.perfil.replace('_', ' ')}
-                  </span>
-
                   {m.sobInvestigacaoMPF && (
                     <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-700 animate-pulse">
                       🚨 Inquérito MPF {m.mesesSobEscandalo ? `(${m.mesesSobEscandalo}º mês)` : ''}
@@ -166,90 +185,9 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
                       R$ {m.orcamentoMinisterioMi.toLocaleString('pt-BR')} Mi
                     </strong>
                   </div>
-                  <div className="mt-1 text-[10px] px-2 py-1 rounded bg-slate-950/80 border border-slate-800/60 text-slate-300 flex items-center justify-between">
-                    <span className="text-slate-400">⚡ Teto de Desempenho:</span>
-                    <strong className={`font-mono ${
-                      (m.orcamentoMinisterioMi || 5000) >= 10000 
-                        ? 'text-emerald-400 font-bold' 
-                        : (m.orcamentoMinisterioMi || 5000) >= 5000 
-                          ? 'text-amber-400' 
-                          : 'text-rose-400'
-                    }`}>
-                      {Math.min(100, Math.round(((m.orcamentoMinisterioMi || 5000) / 10000) * 100))}% de capacidade
-                    </strong>
-                  </div>
                 </>
               )}
-
-              {m.partidoSigla && (m.orcamentoMinisterioMi || 0) < 3000 && (
-                <div className="mt-1.5 text-[10px] px-2 py-1 rounded bg-rose-950/50 border border-rose-800/50 text-rose-300 font-medium">
-                  ⚡ <strong>Ciúme Orçamentário:</strong> Orçamento irrisório (&lt; R$ 3,0 Bi) gera revolta na bancada do {m.partidoSigla}, que considera a pasta pura fachada!
-                </div>
-              )}
-
-              {m.sobInvestigacaoMPF && (
-                <div className="mt-1 text-[10px] px-2 py-1 rounded bg-rose-950/40 border border-rose-800/50 text-rose-300 flex items-center justify-between">
-                  <span>📉 Desgaste Popular:</span>
-                  <span className="font-mono font-bold text-rose-400">
-                    -{((m.mesesSobEscandalo ? Math.min(5.0, 1.0 + (m.mesesSobEscandalo - 1) * 0.5) : 1.0) * (
-                      (state.deputados.find(d => d.nome === m.nome)?.partidoId?.toLowerCase() === state.presidente.partido?.toLowerCase() ||
-                       state.partidos.find(p => p.id.toLowerCase() === state.deputados.find(d => d.nome === m.nome)?.partidoId?.toLowerCase())?.sigla?.toLowerCase() === state.presidente.partido?.toLowerCase()) ? 2.0 : 1.0
-                    )).toFixed(1)}%/mês
-                  </span>
-                </div>
-              )}
-
-              {m.caixaPessoal && m.caixaPessoal > 0 ? (
-                <div className="mt-2 text-[10px] px-2 py-1 rounded bg-slate-950/80 border border-amber-800/40 text-amber-300 flex items-center justify-between">
-                  <span>💰 Caixa Pessoal / Desvios:</span>
-                  <strong className="font-mono text-amber-400">R$ {m.caixaPessoal} Mi</strong>
-                </div>
-              ) : null}
-
-              <p className="text-[11px] text-slate-400 mt-2.5 line-clamp-2">
-                {m.biografia}
-              </p>
-
-              {/* Minister Metrics */}
-              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-800/80 text-center">
-                <div className="bg-slate-950/60 p-1.5 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400 block">Competência</span>
-                  <strong className="text-xs font-mono text-emerald-400">{m.competencia}%</strong>
-                </div>
-                <div className="bg-slate-950/60 p-1.5 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400 block">Bancada</span>
-                  <strong className="text-xs font-mono text-indigo-400">+{m.forcaPolitica}</strong>
-                </div>
-                <div className="bg-slate-950/60 p-1.5 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400 block">Lealdade</span>
-                  <strong className="text-xs font-mono text-amber-400">{m.lealdade}%</strong>
-                </div>
-              </div>
             </div>
-
-            {/* Minister Effect */}
-            <div className="mt-3 bg-slate-950/40 p-2 rounded border border-slate-800/60 text-[10px] text-slate-400">
-               {(() => {
-                  const { value: effect, percentage, isBuff } = getMinisterEffect(m.competencia);
-                 const ceiling = Math.min(100, Math.round(((m.orcamentoMinisterioMi || 5000) / 10000) * 100));
-                 const scaledPercentage = isBuff ? (parseFloat(percentage) * (ceiling / 100)).toFixed(1) : percentage;
-                 const pasta = m.pasta.toLowerCase();
-                 
-                 let desc = '';
-                 if (pasta.includes('fazenda')) desc = isBuff ? `Inflação ↓, PIB ↑ (${scaledPercentage}%)` : `Inflação ↑, PIB ↓ (${percentage}%)`;
-                 else if (pasta.includes('casa civil') || pasta.includes('infraestrutura') || pasta.includes('cidades')) desc = isBuff ? `PIB ↑ (${scaledPercentage}%)` : `PIB ↓ (${percentage}%)`;
-                 else if (pasta.includes('saúde') || pasta.includes('educação')) desc = isBuff ? `Popularidade ↑ (${scaledPercentage}%)` : `Popularidade ↓ (${percentage}%)`;
-                 else if (pasta.includes('justiça')) desc = isBuff ? `Popularidade ↑ (${scaledPercentage}%)` : `Popularidade ↓ (${percentage}%)`;
-                 else if (pasta.includes('meio ambiente') || pasta.includes('agricultura')) desc = isBuff ? `Reservas ↑ (${scaledPercentage}%)` : `Reservas ↓ (${percentage}%)`;
-                 else desc = "Sem impacto direto";
-                 
-                 return (
-                   <span className={isBuff ? "text-emerald-400" : "text-rose-400"}>
-                     {isBuff ? "▲ " : "▼ "} {desc}
-                   </span>
-                 );
-               })()}
-             </div>
 
             {/* Action buttons */}
             <div className="flex items-center gap-2 pt-2 border-t border-slate-800">
@@ -267,6 +205,16 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
           </div>
         ))}
       </div>
+
+      {/* Dossiê Modal */}
+      {selectedDossierPolitician && (
+        <PoliticianDossierModal
+          isOpen={Boolean(selectedDossierPolitician)}
+          onClose={() => setSelectedDossierPolitician(null)}
+          state={state}
+          politician={selectedDossierPolitician}
+        />
+      )}
 
       {/* Replacement Modal / Candidate Pool */}
       {selectedPasta && (
@@ -296,13 +244,15 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
                   className="bg-slate-950 p-4 rounded-xl border border-slate-800 hover:border-amber-500/50 transition-all flex items-center justify-between gap-4"
                 >
                   <div className="flex items-center gap-3">
-                    <Avatar src={cand.foto} name={cand.nome} fallbackIcon="🏛️" className="w-12 h-12 rounded-xl" />
+                    <Avatar src={cand.foto} name={cand.nome} identifier={cand.politicianId || cand.id} fallbackIcon="🏛️" className="w-12 h-12 rounded-xl" />
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <strong className="text-sm text-slate-100">{cand.nome}</strong>
+                        {state.debugMode && <DebugBadge id={cand.characterId || cand.id} />}
                         <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
                           {cand.perfil.replace('_', ' ')}
                         </span>
+                        {state.debugMode && <DebugBadge id={`trait_${cand.perfil}`} />}
                       </div>
                       <p className="text-xs text-slate-400 mt-0.5">{cand.biografia}</p>
                       <div className="flex items-center gap-4 text-xs font-mono mt-1 text-slate-300">
@@ -317,7 +267,7 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
                     onClick={() => {
                       sound.playStamp();
                       const currentPasta = state.ministros.find(m => m.id === selectedPasta)?.pasta || '';
-                      onReplaceMinister(selectedPasta, { ...cand, id: selectedPasta, pasta: currentPasta });
+                      onReplaceMinister(selectedPasta, { ...cand, id: selectedPasta, politicianId: cand.politicianId || cand.id, pasta: currentPasta });
                       setSelectedPasta(null);
                     }}
                     className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 cursor-pointer shadow"

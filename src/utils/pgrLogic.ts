@@ -256,6 +256,7 @@ export function votePGRSenatePlenary(
     const mandatos = (next.pgr.nome === updated.candidato.nome) ? (next.pgr.mandatosCumpridos || 1) + 1 : 1;
 
     const newPGR: PGRProfile = {
+      id: updated.candidato.id || `pgr-${Date.now()}`,
       nome: updated.candidato.nome,
       cargo: 'Procurador-Geral da República',
       idade: updated.candidato.idade,
@@ -351,6 +352,7 @@ export function proposePGRDestitution(
 
     // PGR Interino até nova indicação
     next.pgr = {
+      id: 'pgr-elizeta-ramos',
       nome: 'Dra. Elizeta Ramos (Interina)',
       cargo: 'Procuradora-Geral da República (Interina)',
       idade: 69,

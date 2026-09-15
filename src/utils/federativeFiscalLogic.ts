@@ -1,4 +1,4 @@
-import { GameState } from '../types';
+import { GameState, FederativeEntity } from '../types';
 import { BRAZIL_MICROREGIONS_BY_UF, BRAZIL_STATES_LOCATIONS } from '../data/brazilLocationsData';
 
 /**
@@ -184,13 +184,97 @@ export function updateFederativeFiscalHealth(state: GameState): void {
 }
 
 /**
- * Simulação Mensal do Fluxo de Caixa Federativo com Repasses de 30%
- * Microrregião -> 30% Repasse para o Estado
- * Estado -> 30% Repasse para a União (Orçamento Livre)
+ * Helper: Retorna ou inicializa uma FederativeEntity normalizada para Município, Estado ou União
+ */
+export function getFederativeEntity(
+  state: GameState,
+  entityId: string,
+  esfera: 'municipio' | 'estado' | 'uniao',
+  uf?: string,
+  nomePlaceholder?: string
+): FederativeEntity {
+  if (esfera === 'uniao') {
+    if (state.enteUniao) return state.enteUniao;
+    const caixa = state.economia?.orcamentoLivre ?? 120.0;
+    return {
+      id: 'uniao-federal',
+      nome: 'Governo Federal (União)',
+      esfera: 'uniao',
+      caixaDisponivel: Number(caixa.toFixed(3)),
+      arrecadacaoPropria: Number((caixa * 0.15).toFixed(3)),
+      repassesEnviados: Number((caixa * 0.08).toFixed(3)),
+      repassesRecebidos: Number((caixa * 0.12).toFixed(3)),
+      capacidadeInvestimento: Number((caixa * 0.70).toFixed(3)),
+      despesasObrigatorias: Number((caixa * 0.30).toFixed(3))
+    };
+  }
+
+  if (esfera === 'estado') {
+    const ufKey = (uf || entityId).toUpperCase();
+    if (state.entesEstaduais?.[ufKey]) return state.entesEstaduais[ufKey];
+
+    const caixaEst = state.caixaEstadual?.[ufKey] ?? (
+      ufKey === 'SP' ? 12.5 : ufKey === 'RJ' ? -14.2 : ufKey === 'RS' ? -8.5 : ufKey === 'MG' ? -6.8 : 1.5
+    );
+    const pibEst = state.pibEstadual?.[ufKey] ?? 50.0;
+    const arrecadacaoPropria = Number(((pibEst / 12) * 0.10).toFixed(3));
+    const repassesRecebidos = Number((arrecadacaoPropria * 0.40).toFixed(3));
+    const repassesEnviados = Number(((arrecadacaoPropria + repassesRecebidos) * 0.30).toFixed(3));
+    const caixaLiquido = Math.max(-20, caixaEst);
+
+    const stLoc = BRAZIL_STATES_LOCATIONS.find(s => s.uf === ufKey);
+    const nomeEst = stLoc ? `Estado de ${stLoc.nome}` : `Estado de ${ufKey}`;
+
+    return {
+      id: ufKey,
+      nome: nomeEst,
+      esfera: 'estado',
+      uf: ufKey,
+      caixaDisponivel: Number(caixaEst.toFixed(3)),
+      arrecadacaoPropria,
+      repassesEnviados,
+      repassesRecebidos,
+      capacidadeInvestimento: Number((Math.max(0, caixaLiquido) * 0.70).toFixed(3)),
+      despesasObrigatorias: Number((pibEst / 12 * 0.085).toFixed(3))
+    };
+  }
+
+  // esfera === 'municipio'
+  if (state.entesMunicipais?.[entityId]) return state.entesMunicipais[entityId];
+
+  const caixaMuni = state.caixaMunicipal?.[entityId] ?? 0.045;
+  const pibMuni = state.pibMunicipal?.[entityId] ?? 1.2;
+  const arrecadacaoPropria = Number(((pibMuni / 12) * 0.08).toFixed(3));
+  const repassesEnviados = Number((arrecadacaoPropria * 0.30).toFixed(3));
+  const repassesRecebidos = Number((arrecadacaoPropria * 0.15).toFixed(3));
+
+  return {
+    id: entityId,
+    nome: nomePlaceholder || `Município (${entityId})`,
+    esfera: 'municipio',
+    uf: uf || 'BR',
+    caixaDisponivel: Number(caixaMuni.toFixed(3)),
+    arrecadacaoPropria,
+    repassesEnviados,
+    repassesRecebidos,
+    capacidadeInvestimento: Number((Math.max(0, caixaMuni) * 0.70).toFixed(3)),
+    despesasObrigatorias: Number((pibMuni / 12 * 0.055).toFixed(3))
+  };
+}
+
+/**
+ * Simulação Mensal do Fluxo de Caixa Federativo com Repasses de 30% em Cascata
+ * Cascata Tributária:
+ * 1. Município arrecada imposto industrial/local -> Retém 70% e Repassa 30% para o Estado.
+ * 2. Estado consolida repasses municipais + imposto estadual -> Retém 70% e Repassa 30% para a União.
+ * 3. União recebe os repasses de todos os Estados e re-injeta via FPM/PAC e investimento suplementar.
  */
 export function simulateMonthlyFederativeCashflow(state: GameState): void {
   updateFederativeFiscalHealth(state);
   initMunicipalityMap();
+
+  if (!state.entesMunicipais) state.entesMunicipais = {};
+  if (!state.entesEstaduais) state.entesEstaduais = {};
 
   const repassesEstaduaisBi: Record<string, number> = {};
   let totalRepasseUniaoBi = 0;
@@ -220,13 +304,32 @@ export function simulateMonthlyFederativeCashflow(state: GameState): void {
         const saldoMensalLocal = impostoRetidoLocalBi - despesasLocaisBi;
         state.caixaMicrorregiao[microId] = Number(((state.caixaMicrorregiao[microId] || 0) + saldoMensalLocal).toFixed(3));
 
-        // Atualiza proporcionalmente o caixa dos municípios componentes
+        // Atualiza proporcionalmente os Municípios e grava suas FederativeEntity autônomas
         const numMunis = micro.municipios?.length || 1;
         const saldoPorMuni = saldoMensalLocal / numMunis;
+        const impostoBrutoPorMuni = impostoEfetivoBi / numMunis;
+        const repassePorMuni = repasseEstadoBi / numMunis;
+
         for (const muni of micro.municipios) {
+          const mId = muni.id;
           if (state.caixaMunicipal) {
-            state.caixaMunicipal[muni.id] = Number(((state.caixaMunicipal[muni.id] || 0) + saldoPorMuni).toFixed(3));
+            state.caixaMunicipal[mId] = Number(((state.caixaMunicipal[mId] || 0) + saldoPorMuni).toFixed(3));
           }
+          const novoCaixaMuni = state.caixaMunicipal?.[mId] ?? 0.045;
+          const pibMuni = state.pibMunicipal?.[mId] ?? (pibMicro / numMunis);
+
+          state.entesMunicipais[mId] = {
+            id: mId,
+            nome: muni.nome,
+            esfera: 'municipio',
+            uf: uf,
+            caixaDisponivel: Number(novoCaixaMuni.toFixed(3)),
+            arrecadacaoPropria: Number(impostoBrutoPorMuni.toFixed(3)),
+            repassesEnviados: Number(repassePorMuni.toFixed(3)),
+            repassesRecebidos: Number((impostoBrutoPorMuni * 0.10).toFixed(3)),
+            capacidadeInvestimento: Number((Math.max(0, novoCaixaMuni) * 0.70).toFixed(3)),
+            despesasObrigatorias: Number((pibMuni / 12 * 0.055).toFixed(3))
+          };
         }
       }
     }
@@ -254,13 +357,43 @@ export function simulateMonthlyFederativeCashflow(state: GameState): void {
 
       const saldoMensalEstado = retidoEstadoBi - despesasEstaduaisBi;
       state.caixaEstadual[uf] = Number(((state.caixaEstadual[uf] || 0) + saldoMensalEstado).toFixed(3));
+
+      const novoCaixaEstadual = state.caixaEstadual[uf];
+      const stLoc = BRAZIL_STATES_LOCATIONS.find(s => s.uf === uf);
+      const nomeEstadual = stLoc ? `Estado de ${stLoc.nome}` : `Estado de ${uf}`;
+
+      state.entesEstaduais[uf] = {
+        id: uf,
+        nome: nomeEstadual,
+        esfera: 'estado',
+        uf: uf,
+        caixaDisponivel: Number(novoCaixaEstadual.toFixed(3)),
+        arrecadacaoPropria: Number(impostoProprioBi.toFixed(3)),
+        repassesEnviados: Number(repasseUniaoBi.toFixed(3)),
+        repassesRecebidos: Number(repasseRecebidoMicroBi.toFixed(3)),
+        capacidadeInvestimento: Number((Math.max(0, novoCaixaEstadual) * 0.70).toFixed(3)),
+        despesasObrigatorias: Number(despesasEstaduaisBi.toFixed(3))
+      };
     }
   }
 
-  // 3. Injeta o Repasse da União no Orçamento Federativo Livre
+  // 3. Injeta o Repasse da União no Orçamento Federativo Livre & constrói Ente União
   if (state.economia) {
     state.economia.orcamentoLivre = Number(((state.economia.orcamentoLivre || 0) + totalRepasseUniaoBi).toFixed(3));
   }
+
+  const caixaUniao = state.economia?.orcamentoLivre || 120.0;
+  state.enteUniao = {
+    id: 'uniao-federal',
+    nome: 'Governo Federal (União)',
+    esfera: 'uniao',
+    caixaDisponivel: Number(caixaUniao.toFixed(3)),
+    arrecadacaoPropria: Number((caixaUniao * 0.20).toFixed(3)),
+    repassesEnviados: Number((totalRepasseUniaoBi * 0.40).toFixed(3)), // Transferências constitucionais/PAC
+    repassesRecebidos: Number(totalRepasseUniaoBi.toFixed(3)),
+    capacidadeInvestimento: Number((Math.max(0, caixaUniao) * 0.70).toFixed(3)),
+    despesasObrigatorias: Number((caixaUniao * 0.30).toFixed(3))
+  };
 
   // Recalcula indicadores finais pós-fluxo
   updateFederativeFiscalHealth(state);

@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { PRESET_SCENARIOS } from '../data/scenarios';
-import { Ideology, CampaignPromise, PromiseType, AVAILABLE_PROMISES } from '../types';
+import { Ideology, CampaignPromise, PromiseType, AVAILABLE_PROMISES, PoliticianDNA } from '../types';
 import { 
   IDEOLOGY_PROFILES, 
   PROFESSION_PROFILES, 
@@ -8,6 +8,10 @@ import {
   isPartidoCompativelComIdeologia 
 } from '../data/politicalProfiles';
 import { PresidentialBuffsCard } from './PresidentialBuffsCard';
+import { PoliticianPortrait } from './PoliticianPortrait';
+import { PoliticianPortraitCustomizer } from './PoliticianPortraitCustomizer';
+import { CandidateHoverDossier } from './CandidateHoverDossier';
+import { getDeterministicDNA } from '../utils/portraitGenerator';
 import { sound } from '../utils/audio';
 import { parseToStatPill } from '../utils/statPills';
 import { 
@@ -31,7 +35,8 @@ import {
   Check,
   AlertCircle,
   Filter,
-  Layers
+  Layers,
+  Palette
 } from 'lucide-react';
 
 interface NewGameModalProps {
@@ -42,6 +47,7 @@ interface NewGameModalProps {
     ideologia: Ideology;
     slogan: string;
     foto?: string;
+    dna?: PoliticianDNA;
     idade?: number;
     profissao?: string;
     corPele?: string;
@@ -56,7 +62,9 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   onStartGame,
   onClose
 }) => {
-  const [selectedScenarioId, setSelectedScenarioId] = useState<string>('frente_ampla_equilibrio');
+  const [selectedScenarioId, setSelectedScenarioId] = useState<string>('lula_2026');
+  const [hoveredCandidate, setHoveredCandidate] = useState<any | null>(null);
+  const [dossierTab, setDossierTab] = useState<'bio' | 'apoio' | 'buffs'>('bio');
   const [isCustomizing, setIsCustomizing] = useState<boolean>(false);
   const [step, setStep] = useState<number>(1);
   const [selectedPromises, setSelectedPromises] = useState<string[]>([]);
@@ -81,12 +89,9 @@ const [nome, setNome] = useState('Luís Inácio');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [useCustomAvatar, setUseCustomAvatar] = useState<boolean>(false);
-  const [skinColor, setSkinColor] = useState<string>('edb98a');
-  const [hairType, setHairType] = useState<string>('shortRound');
-  const [hairColor, setHairColor] = useState<string>('2c1b18');
-  const [facialHair, setFacialHair] = useState<string>('blank');
-  const [clothesColor, setClothesColor] = useState<string>('262e33');
-  const [clothingStyle, setClothingStyle] = useState<string>('blazerAndShirt');
+  const [candidateDna, setCandidateDna] = useState<PoliticianDNA>(() => {
+    return getDeterministicDNA('candidato_player_1', undefined, 'PT', 'masculino', 55);
+  });
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -108,45 +113,6 @@ const [nome, setNome] = useState('Luís Inácio');
     if (urlInput.trim()) {
       setUploadedFoto(urlInput.trim());
       setAvatarMode('upload');
-    }
-  };
-
-  const getAvatarUrl = () => {
-    if (avatarMode === 'upload' && uploadedFoto) {
-      return uploadedFoto;
-    }
-
-    let url = `https://api.dicebear.com/9.x/avataaars/svg?skinColor=${skinColor}&hairColor=${hairColor}&clothing=${clothingStyle}&clothesColor=${clothesColor}&eyes=default&mouth=smile`;
-    if (hairType === 'noHair') {
-      url += '&topProbability=0';
-    } else {
-      url += `&top=${hairType}`;
-    }
-
-    if (genero === 'feminino' || facialHair === 'blank') {
-      url += '&facialHairProbability=0';
-    } else {
-      url += `&facialHair=${facialHair}&facialHairProbability=100&facialHairColor=${hairColor}`;
-    }
-    return url;
-  };
-
-  const handleExportAvatar = async () => {
-    const avatarUrl = getAvatarUrl();
-    try {
-      const response = await fetch(avatarUrl);
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      const isSvg = avatarUrl.includes('/svg') || blob.type.includes('svg');
-      a.download = `candidato-oficial-${nome ? nome.toLowerCase().replace(/\s+/g, '-') : 'presidente'}.${isSvg ? 'svg' : 'png'}`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      window.open(avatarUrl, '_blank');
     }
   };
 
@@ -212,7 +178,6 @@ const handleStart = () => {
     let customData: any = undefined;
     if (isCustomizing) {
       const finalPartido = partidoType === 'existente' ? partido : partidoPersonalizado;
-      const customAvatarUrl = getAvatarUrl();
       customData = {
         nome,
         sobrenome,
@@ -220,9 +185,9 @@ const handleStart = () => {
         ideologia,
         slogan,
         idade,
-        foto: useCustomAvatar ? customAvatarUrl : undefined,
+        foto: useCustomAvatar && avatarMode === 'upload' && uploadedFoto ? uploadedFoto : undefined,
+        dna: useCustomAvatar && avatarMode === 'gerar' ? candidateDna : undefined,
         profissao,
-        corPele: skinColor,
         genero,
         promessas: selectedPromises
       };
@@ -235,7 +200,6 @@ const handleStart = () => {
           partido: scen?.presidenteDefault.partido || '',
           ideologia: scen?.presidenteDefault.ideologia || 'centro',
           profissao: 'político',
-          corPele: 'edb98a',
           slogan: scen?.presidenteDefault.slogan || '',
           promessas: selectedPromises
        };
@@ -256,102 +220,130 @@ const handleStart = () => {
 
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
-      <div className={`bg-slate-900 rounded-2xl border border-amber-500/50 p-5 sm:p-7 w-full shadow-2xl space-y-6 max-h-[92vh] overflow-y-auto transition-all duration-300 ${
-        step === 2 ? 'max-w-5xl' : 'max-w-2xl'
-      }`}>
+    <div className="fixed inset-0 z-50 bg-[#060911]/90 backdrop-blur-md flex items-center justify-center p-4">
+      <div className="bg-[#0c101d] rounded-sm border-2 border-[#d4af37]/30 p-5 sm:p-7 w-full shadow-2xl space-y-6 max-h-[92vh] overflow-y-auto transition-all duration-300 max-w-5xl">
         {step === 1 && (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
-        {/* Header */}
-        <div className="text-center space-y-2">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-950/90 border border-amber-500/50 text-2xl flex items-center justify-center mx-auto shadow-inner">
-            🇧🇷
-          </div>
-          <span className="text-xs uppercase font-mono tracking-widest text-amber-400 font-bold block">
-            Palácio do Planalto &bull; Brasília, DF
-          </span>
-          <h2 className="text-2xl font-bold font-cinzel text-slate-100">
-            PLANALTO: Simulador da Presidência do Brasil
-          </h2>
-          <p className="text-xs text-slate-400 max-w-lg mx-auto">
-            Governe a República por 4 anos. Enfrente 513 deputados, 27 governadores, pressões da economia e o termômetro das redes sociais.
-          </p>
-        </div>
+            {/* Header */}
+            <div className="text-center space-y-2">
+              <div className="w-14 h-14 rounded-2xl bg-[#060911]/80 border-2 border-[#d4af37]/30 text-2xl flex items-center justify-center mx-auto shadow-inner">
+                🇧🇷
+              </div>
+              <span className="text-xs uppercase font-mono tracking-widest text-[#d4af37] font-bold block">
+                Palácio do Planalto &bull; Brasília, DF
+              </span>
+              <h2 className="text-2xl font-bold font-cinzel text-slate-100 uppercase tracking-wide">
+                PLANALTO: Dossiês Oficiais da Presidência
+              </h2>
+              <p className="text-xs text-slate-400 max-w-lg mx-auto leading-relaxed">
+                Selecione um candidato ou crie o seu perfil para assumir o comando da República Federativa do Brasil pelos próximos 4 anos.
+              </p>
+            </div>
 
-        {/* Preset Scenarios Selector */}
-        <div className="space-y-3">
-          <label className="text-xs font-bold uppercase tracking-wider text-slate-300 block">
-            Escolha o Cenário do Seu Mandato:
-          </label>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {PRESET_SCENARIOS.map((scen) => (
-              <div
-                key={scen.id}
-                onClick={() => {
-                  sound.playClick();
-                  handleSelectScenario(scen.id);
-                }}
-                className={`p-3.5 rounded-xl border cursor-pointer transition-all space-y-1.5 ${
-                  selectedScenarioId === scen.id
-                    ? 'bg-amber-500/10 border-amber-500 shadow-md'
-                    : 'bg-slate-950 border-slate-800 hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-full overflow-hidden flex-shrink-0 bg-slate-800 border border-slate-700">
-                      {scen.presidenteDefault.foto.startsWith('http') ? (
-                        <img src={scen.presidenteDefault.foto} alt={scen.nome} className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="flex items-center justify-center w-full h-full text-lg">{scen.presidenteDefault.foto}</span>
-                      )}
-                    </div>
-                    <strong className="text-xs sm:text-sm text-slate-100">{scen.nome}</strong>
-                  </div>
-                  <span className={`text-[10px] font-mono uppercase px-1.5 py-0.2 rounded ${
-                    scen.dificuldade === 'hardcore' ? 'bg-rose-950 text-rose-300' : 'bg-emerald-950 text-emerald-300'
-                  }`}>
-                    {scen.dificuldade}
+            {/* Layout Master-Detail (2 Columns) */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+              
+              {/* LEFT COLUMN: Candidates List (1/3 width) */}
+              <div className="lg:col-span-1 space-y-3">
+                <div className="flex items-center justify-between border-b border-[#d4af37]/20 pb-2 mb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-300 font-mono">
+                    Fichas Cadastradas ({PRESET_SCENARIOS.length})
                   </span>
+                  <button
+                    onClick={() => {
+                      sound.playClick();
+                      setIsCustomizing(!isCustomizing);
+                    }}
+                    className={`px-2.5 py-1 rounded-sm text-[11px] font-bold uppercase tracking-wider font-mono border transition-all cursor-pointer ${
+                      isCustomizing 
+                        ? 'bg-[#d4af37] text-[#060911] border-amber-400' 
+                        : 'bg-[#060911]/80 text-[#d4af37] border-[#d4af37]/30 hover:bg-[#d4af37]/10'
+                    }`}
+                  >
+                    {isCustomizing ? 'Ver Dossiê' : 'Criar Perfil'}
+                  </button>
                 </div>
 
-                <p className="text-[11px] text-amber-400/90 font-medium">
-                  {scen.subtitulo}
-                </p>
+                <div className="space-y-2 max-h-[58vh] overflow-y-auto pr-1">
+                  {PRESET_SCENARIOS.map((scen) => {
+                    const isSelected = selectedScenarioId === scen.id && !isCustomizing;
+                    
+                    // Difficulty stamp styles (CARIMBO CONFIDENCIAL)
+                    const difficultyStamp = scen.dificuldade === 'hardcore'
+                      ? 'border border-rose-500/40 bg-rose-950/20 text-rose-400 font-mono text-[9px] tracking-widest uppercase px-2 py-0.5 rounded-sm'
+                      : 'border border-emerald-500/40 bg-emerald-950/20 text-emerald-400 font-mono text-[9px] tracking-widest uppercase px-2 py-0.5 rounded-sm';
 
-                <p className="text-[10px] text-slate-400 line-clamp-2">
-                  {scen.descricao}
-                </p>
+                    return (
+                      <div
+                        key={scen.id}
+                        onClick={() => {
+                          sound.playClick();
+                          setIsCustomizing(false);
+                          handleSelectScenario(scen.id);
+                        }}
+                        onMouseEnter={() => setHoveredCandidate(scen)}
+                        onMouseLeave={() => setHoveredCandidate(null)}
+                        className={`p-3 rounded-sm border transition-all cursor-pointer relative flex items-center justify-between gap-3 ${
+                          isSelected
+                            ? 'bg-[#d4af37]/10 border-[#d4af37] shadow-lg ring-1 ring-[#d4af37]/20'
+                            : 'bg-[#060911]/60 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className={`w-10 h-10 rounded overflow-hidden flex-shrink-0 bg-slate-950 border ${
+                            isSelected ? 'border-[#d4af37]' : 'border-slate-800'
+                          }`}>
+                            {scen.presidenteDefault.foto.startsWith('http') ? (
+                              <img src={scen.presidenteDefault.foto} alt={scen.nome} className="w-full h-full object-cover animate-fadeIn" />
+                            ) : (
+                              <span className="flex items-center justify-center w-full h-full text-lg">{scen.presidenteDefault.foto}</span>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-xs font-bold text-slate-100 block truncate font-sans">
+                              {scen.nome}
+                            </span>
+                            <span className="text-[10px] font-mono text-[#d4af37]/90 font-medium block">
+                              Partido: {scen.presidenteDefault.partido}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span className={difficultyStamp}>
+                            {scen.dificuldade}
+                          </span>
+                          {isSelected && (
+                            <span className="text-[8px] font-mono text-[#d4af37] tracking-widest uppercase font-bold bg-[#d4af37]/10 px-1.5 py-0.2">
+                              ATIVO
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            ))}
-          </div>
-        </div>
 
-        {/* Dynamic Presidential Buffs & Debuffs preview for Preset Scenario */}
-        {!isCustomizing && (
-          <div className="pt-1">
-            <PresidentialBuffsCard 
-              profissaoId="politico" 
-              ideologiaId={PRESET_SCENARIOS.find(s => s.id === selectedScenarioId)?.presidenteDefault.ideologia || 'centro'} 
-              selectedPartidoSigla={PRESET_SCENARIOS.find(s => s.id === selectedScenarioId)?.presidenteDefault.partido} 
-            />
-          </div>
-        )}
+              {/* RIGHT COLUMN: Candidate Dossier or Customizer Panel (2/3 width) */}
+              <div className="lg:col-span-2">
+                {isCustomizing ? (
+                  // Customizer Container
+                  <div className="bg-[#060911]/60 p-4 rounded border border-slate-800 space-y-4 animate-in fade-in duration-300">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
+                      <h3 className="text-xs font-bold text-[#d4af37] uppercase tracking-wider font-mono">
+                        Ficha Customizada de Candidato (Novo Registro)
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setIsCustomizing(false)}
+                        className="text-[10px] text-slate-400 hover:text-slate-200 uppercase font-mono font-bold cursor-pointer"
+                      >
+                        Voltar ao Dossiê
+                      </button>
+                    </div>
+                    {/* Inner customizer form rendered dynamically inside step 1 split screen */}
 
-        {/* Toggle Customization */}
-        <div className="pt-1">
-          <button
-            onClick={() => setIsCustomizing(!isCustomizing)}
-            className="flex items-center gap-2 text-xs text-amber-400 hover:text-amber-300 font-semibold cursor-pointer"
-          >
-            <SlidersHorizontal size={14} />
-            <span>{isCustomizing ? 'Ocultar Personalização' : 'Personalizar Presidente & Partido'}</span>
-          </button>
-        </div>
-
-{/* Customization Fields */}
-        {isCustomizing && (
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-4 animate-in fade-in duration-300">
             {/* Basic Info */}
             <div className="space-y-3">
@@ -365,9 +357,7 @@ const handleStart = () => {
                     type="button"
                     onClick={() => {
                       setGenero('masculino');
-                      if (!['shortRound', 'shortFlat', 'sides', 'theCaesar', 'shortWaved', 'dreads01', 'fro', 'noHair'].includes(hairType)) {
-                        setHairType('shortRound');
-                      }
+                      setCandidateDna(prev => ({ ...prev, gender: 'masculino' }));
                     }}
                     className={`py-1.5 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       genero === 'masculino'
@@ -381,10 +371,7 @@ const handleStart = () => {
                     type="button"
                     onClick={() => {
                       setGenero('feminino');
-                      setFacialHair('blank');
-                      if (!['straight01', 'straight02', 'longButNotTooLong', 'miaWallace', 'curly', 'curvy', 'frida', 'fro', 'bun', 'dreads01', 'shortWaved', 'shortRound', 'noHair'].includes(hairType)) {
-                        setHairType('straight01');
-                      }
+                      setCandidateDna(prev => ({ ...prev, gender: 'feminino', facialHair: 'nenhum' }));
                     }}
                     className={`py-1.5 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       genero === 'feminino'
@@ -514,30 +501,41 @@ const handleStart = () => {
             {/* Avatar & Photo Customization */}
             <div className="space-y-3 pt-2">
               <div className="flex items-center gap-2 border-b border-slate-800 pb-1">
-                <input type="checkbox" id="useCustomAvatar" checked={useCustomAvatar} onChange={(e) => setUseCustomAvatar(e.target.checked)} className="accent-amber-500 rounded cursor-pointer" />
+                <input 
+                  type="checkbox" 
+                  id="useCustomAvatar" 
+                  checked={useCustomAvatar} 
+                  onChange={(e) => {
+                    setUseCustomAvatar(e.target.checked);
+                    if (e.target.checked && !candidateDna) {
+                      setCandidateDna(getDeterministicDNA(`${nome}_${partido}`, partido, genero, idade));
+                    }
+                  }} 
+                  className="accent-amber-500 rounded cursor-pointer" 
+                />
                 <label htmlFor="useCustomAvatar" className="text-xs font-bold text-slate-200 uppercase tracking-wider cursor-pointer flex items-center gap-1.5">
-                  <User size={14} className="text-amber-400" />
-                  Personalizar Foto / Retrato do Candidato(a)
+                  <Palette size={14} className="text-amber-400" />
+                  Personalizar Foto / Retrato do Candidato(a) (DNA Modular)
                 </label>
               </div>
 
               {useCustomAvatar && (
-                <div className="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 space-y-3">
-                  {/* Mode Tabs: Avatar Vetorial vs Upload Foto Própria */}
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
-                    <span className="text-[11px] text-slate-400 font-semibold">Fonte da Imagem:</span>
+                <div className="bg-slate-900/90 p-4 rounded-xl border border-slate-800 space-y-4">
+                  {/* Mode Tabs: Gerador de DNA vs Upload Foto Própria */}
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <span className="text-xs text-slate-400 font-semibold">Fonte do Retrato Oficial:</span>
                     <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
                       <button
                         type="button"
                         onClick={() => setAvatarMode('gerar')}
-                        className={`px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                        className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                           avatarMode === 'gerar'
                             ? 'bg-amber-500 text-slate-950 shadow-sm'
                             : 'text-slate-400 hover:text-slate-200'
                         }`}
                       >
-                        <SlidersHorizontal size={12} />
-                        <span>Gerar Avatar</span>
+                        <Palette size={13} />
+                        <span>Gerador de DNA Modular</span>
                       </button>
                       <button
                         type="button"
@@ -547,54 +545,62 @@ const handleStart = () => {
                             fileInputRef.current.click();
                           }
                         }}
-                        className={`px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                        className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                           avatarMode === 'upload'
                             ? 'bg-amber-500 text-slate-950 shadow-sm'
                             : 'text-slate-400 hover:text-slate-200'
                         }`}
                       >
-                        <Camera size={12} />
+                        <Camera size={13} />
                         <span>Enviar Minha Foto (Upload)</span>
                       </button>
                     </div>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-start">
-                    {/* Preview Box */}
-                    <div className="flex flex-col items-center gap-2 shrink-0">
-                      <div className="w-28 h-28 rounded-2xl bg-slate-950 border-2 border-amber-500/60 flex-shrink-0 overflow-hidden shadow-lg relative group">
-                        <img src={getAvatarUrl()} alt="Retrato do Presidente" className="w-full h-full object-cover" />
-                        {avatarMode === 'upload' && uploadedFoto && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setUploadedFoto(null);
-                              setAvatarMode('gerar');
-                            }}
-                            className="absolute top-1 right-1 p-1 rounded-full bg-rose-950/90 text-rose-300 border border-rose-700 hover:scale-110 transition-transform cursor-pointer shadow-md"
-                            title="Remover foto e voltar ao avatar vetorial"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
-                      </div>
-                      <span className="text-[10px] text-slate-400 font-medium text-center">
-                        {avatarMode === 'upload' && uploadedFoto ? '📸 Foto Própria Ativa' : '🎨 Avatar Vetorial'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleExportAvatar}
-                        className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
-                        title="Baixar a foto/avatar do candidato para seu computador ou celular"
-                      >
-                        <Download size={12} />
-                        <span>Exportar Foto</span>
-                      </button>
+                  {avatarMode === 'gerar' ? (
+                    <div className="w-full">
+                      <PoliticianPortraitCustomizer
+                        initialDna={candidateDna}
+                        candidateName={`${nome} ${sobrenome}`.trim()}
+                        partyId={partidoType === 'existente' ? partido : partidoPersonalizado}
+                        gender={genero}
+                        age={idade}
+                        onChange={(newDna) => setCandidateDna(newDna)}
+                      />
                     </div>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-start bg-slate-950 p-4 rounded-xl border border-slate-800">
+                      {/* Preview Box for Upload */}
+                      <div className="flex flex-col items-center gap-2 shrink-0">
+                        <div className="w-32 h-32 rounded-2xl bg-slate-900 border-2 border-amber-500/60 flex-shrink-0 overflow-hidden shadow-lg relative group">
+                          {uploadedFoto ? (
+                            <img src={uploadedFoto} alt="Retrato do Presidente" className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 p-2 text-center text-xs">
+                              <Camera size={28} className="mb-1 text-slate-600" />
+                              <span>Nenhuma foto enviada</span>
+                            </div>
+                          )}
+                          {uploadedFoto && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUploadedFoto(null);
+                                setAvatarMode('gerar');
+                              }}
+                              className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-rose-950/90 text-rose-300 border border-rose-700 hover:scale-110 transition-transform cursor-pointer shadow-md"
+                              title="Remover foto e voltar ao gerador de DNA"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-400 font-medium text-center">
+                          {uploadedFoto ? '📸 Foto Própria Ativa' : 'Aguardando Upload'}
+                        </span>
+                      </div>
 
-                    {/* Controls based on selected mode */}
-                    {avatarMode === 'upload' ? (
-                      <div className="flex-1 w-full space-y-3 bg-slate-950 p-3 rounded-lg border border-slate-800">
+                      <div className="flex-1 w-full space-y-3">
                         <input 
                           type="file" 
                           ref={fileInputRef} 
@@ -607,12 +613,12 @@ const handleStart = () => {
                             Coloque sua própria foto na campanha presidencial
                           </span>
                           <p className="text-[11px] text-slate-400 mb-2">
-                            Envie um arquivo de foto do seu computador ou celular para se colocar como candidato(a) no jogo!
+                            Envie um arquivo de imagem (JPEG, PNG ou WEBP) do seu computador ou celular para se colocar como candidato(a) no jogo!
                           </p>
                           <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-md active:scale-95"
+                            className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-md active:scale-95"
                           >
                             <Upload size={14} />
                             <span>Escolher Foto do Computador / Celular</span>
@@ -627,126 +633,306 @@ const handleStart = () => {
                               placeholder="https://exemplo.com/minha-foto.jpg"
                               value={urlInput}
                               onChange={(e) => setUrlInput(e.target.value)}
-                              className="flex-1 bg-slate-900 border border-slate-800 rounded px-2.5 py-1 text-xs text-slate-100 placeholder-slate-600"
+                              className="flex-1 bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500"
                             />
                             <button
                               type="button"
                               onClick={handleApplyUrl}
-                              className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold text-xs rounded border border-slate-700 cursor-pointer"
+                              className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold text-xs rounded border border-slate-700 cursor-pointer"
                             >
                               Aplicar
                             </button>
                           </div>
                         </div>
                       </div>
-                    ) : (
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 flex-1 w-full">
-                        <div>
-                          <label className="text-[10px] text-slate-400 block mb-1">Tom de Pele:</label>
-                          <select value={skinColor} onChange={(e) => setSkinColor(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
-                            <option value="ffdbb4">Muito Clara</option>
-                            <option value="edb98a">Clara</option>
-                            <option value="f8d25c">Amarelada</option>
-                            <option value="d08b5b">Parda</option>
-                            <option value="ae5d29">Morena Escura</option>
-                            <option value="614335">Negra</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="text-[10px] text-slate-400 block mb-1">Cabelo / Penteado:</label>
-                          <select value={hairType} onChange={(e) => setHairType(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
-                            {genero === 'feminino' ? (
-                              <>
-                                <option value="straight01">Longo Liso Executivo</option>
-                                <option value="straight02">Longo Ondulado</option>
-                                <option value="longButNotTooLong">Médio Liso Elegante</option>
-                                <option value="miaWallace">Chanel com Franja</option>
-                                <option value="bob">Corte Bob Curto</option>
-                                <option value="bun">Coque Presidencial Elegante</option>
-                                <option value="curly">Cacheado Volumoso</option>
-                                <option value="curvy">Volumoso Ondulado</option>
-                                <option value="bigHair">Cabelo Armado Volumoso</option>
-                                <option value="fro">Afro Power</option>
-                                <option value="froBand">Afro com Tiara</option>
-                                <option value="dreads01">Dreads Longos</option>
-                                <option value="shortWaved">Curto Ondulado</option>
-                                <option value="shortRound">Curto Moderno</option>
-                                <option value="noHair">Careca / Raspado</option>
-                              </>
-                            ) : (
-                              <>
-                                <option value="shortRound">Curto Clássico Executivo</option>
-                                <option value="shortFlat">Curto Militar / Flat</option>
-                                <option value="sides">Curto nas Laterais</option>
-                                <option value="theCaesar">Caesar / Franja</option>
-                                <option value="shortWaved">Curto Ondulado</option>
-                                <option value="dreads01">Dreads</option>
-                                <option value="fro">Afro</option>
-                                <option value="noHair">Careca / Raspado</option>
-                              </>
-                            )}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="text-[10px] text-slate-400 block mb-1">Cor do Cabelo:</label>
-                          <select value={hairColor} onChange={(e) => setHairColor(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
-                            <option value="2c1b18">Preto</option>
-                            <option value="4a3123">Castanho Escuro</option>
-                            <option value="724133">Castanho Claro</option>
-                            <option value="d6b370">Loiro</option>
-                            <option value="b55239">Ruivo</option>
-                            <option value="e8e1e1">Grisalho / Branco</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="text-[10px] text-slate-400 block mb-1">Traje Social (Terno / Blazer):</label>
-                          <select value={clothingStyle} onChange={(e) => setClothingStyle(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
-                            <option value="blazerAndShirt">👔 Terno / Blazer & Camisa Social</option>
-                            <option value="blazerAndSweater">🧥 Blazer & Gola Social</option>
-                            <option value="collarAndSweater">👔 Esporte Fino com Colarinho</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="text-[10px] text-slate-400 block mb-1">Cor do Terno / Blazer:</label>
-                          <select value={clothesColor} onChange={(e) => setClothesColor(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
-                            <option value="262e33">⬛ Preto / Grafite Executivo</option>
-                            <option value="25557c">🟦 Azul Marinho Presidencial</option>
-                            <option value="51415a">🟪 Vinho / Bordô Nobre</option>
-                            <option value="3c4f5c">🟩 Azul Petróleo / Slate</option>
-                            <option value="929598">🩶 Cinza Clássico</option>
-                            <option value="e6e6e6">⬜ Off-White / Branco</option>
-                          </select>
-                        </div>
-
-                        {genero === 'masculino' && (
-                          <div>
-                            <label className="text-[10px] text-slate-400 block mb-1">Barba / Rosto:</label>
-                            <select value={facialHair} onChange={(e) => setFacialHair(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[11px] text-slate-200">
-                              <option value="blank">Sem Barba</option>
-                              <option value="beardLight">Barba Rala</option>
-                              <option value="beardMedium">Barba Média</option>
-                              <option value="beardMajestic">Barba Cheia</option>
-                              <option value="moustacheMagnum">Bigode</option>
-                            </select>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
           </div>
-        )}
+        </div>
+      ) : (
+          // Dossiê Presidencial Completo (Coluna Principal)
+          (() => {
+            const currentScenario = PRESET_SCENARIOS.find(s => s.id === selectedScenarioId) || PRESET_SCENARIOS[0];
+            const pres = currentScenario.presidenteDefault;
+            
+            // Fetch profession and ideology for buffs card extraction
+            const prof = PROFESSION_PROFILES['politico']; // Preset is always 'politico'
+            const ideo = IDEOLOGY_PROFILES[pres.ideologia] || IDEOLOGY_PROFILES['centro'];
+            const partidosCompativeis = getPartidosDisponiveisParaIdeologia(pres.ideologia as any);
 
+            // Combine buffs and debuffs to show in two clean columns
+            const combinedBuffs = [...(prof.buffs || []), ...(ideo.buffs || [])];
+            const combinedDebuffs = [...(prof.debuffs || []), ...(ideo.debuffs || [])];
 
-          </div>
+            return (
+              <div className="bg-[#0c101d] rounded-sm border-2 border-[#d4af37]/25 p-5 sm:p-6 space-y-5 shadow-xl relative overflow-hidden animate-in fade-in duration-300">
+                {/* Background subtle watermarked crest */}
+                <div className="absolute right-[-40px] top-[-45px] text-[180px] text-slate-900/10 pointer-events-none font-bold select-none font-mono">
+                  BR
+                </div>
+
+                {/* Top Header Card */}
+                <div className="flex flex-col sm:flex-row gap-5 items-center sm:items-start border-b border-slate-800 pb-4">
+                  {/* Medium-large highlight photo with dual gold border */}
+                  <div className="relative shrink-0">
+                    <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-sm bg-slate-950 p-1 border-2 border-[#d4af37]/50 shadow-2xl relative overflow-hidden">
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent z-10" />
+                      {pres.foto.startsWith('http') ? (
+                        <img src={pres.foto} alt={pres.nome} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      ) : (
+                        <span className="flex items-center justify-center w-full h-full text-4xl">{pres.foto}</span>
+                      )}
+                    </div>
+                    <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 bg-rose-950/90 border border-rose-500/40 text-rose-300 font-mono text-[8px] tracking-widest uppercase px-1.5 py-0.5 rounded-sm z-20">
+                      RESTRITO
+                    </span>
+                  </div>
+
+                  <div className="text-center sm:text-left space-y-1.5 flex-1">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 justify-center sm:justify-start">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#d4af37]/90 bg-[#d4af37]/10 px-2 py-0.5 rounded-sm border border-[#d4af37]/20">
+                        DOSSIÊ GOVERNAMENTAL #2026-{currentScenario.id.toUpperCase().slice(0, 4)}
+                      </span>
+                    </div>
+                    <h3 className="text-xl sm:text-2xl font-black font-cinzel text-slate-100 tracking-wider">
+                      {pres.nome} {pres.sobrenome}
+                    </h3>
+                    <p className="text-sm font-bold text-amber-300 font-serif italic">
+                      "{pres.slogan}"
+                    </p>
+                    <p className="text-xs text-[#d4af37] uppercase font-mono tracking-wider font-bold">
+                      Mandato: <span className="text-slate-100 font-sans font-normal normal-case italic">"{currentScenario.subtitulo}"</span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Navigation Tabs (Matte Metal styled) */}
+                <div className="flex flex-wrap border-b border-slate-800">
+                  {(['bio', 'apoio', 'buffs'] as const).map((tab) => {
+                    const labels = {
+                      bio: 'Biografia & Ideologia',
+                      apoio: 'Apoio Político Inicial',
+                      buffs: 'Buffs & Debuffs da Chapa'
+                    };
+                    const isActive = dossierTab === tab;
+                    return (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setDossierTab(tab);
+                        }}
+                        className={`px-4 py-2 text-xs font-bold uppercase tracking-wider font-mono border-t border-x -mb-px transition-all cursor-pointer ${
+                          isActive
+                            ? 'bg-[#060911]/90 text-[#d4af37] border-[#d4af37]/30 border-b-transparent'
+                            : 'bg-transparent text-slate-400 border-transparent hover:text-slate-200'
+                        }`}
+                      >
+                        {labels[tab]}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* TAB CONTENTS */}
+                <div className="min-h-[220px] pt-1">
+                  {dossierTab === 'bio' && (
+                    <div className="space-y-4 animate-in fade-in duration-200">
+                      <div>
+                        <span className="text-[10px] font-mono text-[#d4af37] uppercase font-bold tracking-wider block mb-1">
+                          Resumo Histórico do Candidato:
+                        </span>
+                        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-serif">
+                          {currentScenario.descricao}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-800/60">
+                        <div className="space-y-1 bg-[#060911]/40 p-2.5 rounded border border-slate-800/80">
+                          <span className="text-[9px] font-mono text-slate-400 uppercase font-bold tracking-wider block">
+                            Orientação Político-Ideológica
+                          </span>
+                          <strong className="text-xs text-[#d4af37] block font-sans">
+                            {ideo.icone} {ideo.nome}
+                          </strong>
+                          <span className="text-[10px] text-slate-400 block font-mono leading-tight">
+                            Espectro: {ideo.espectro.replace('_', ' ').toUpperCase()}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1 bg-[#060911]/40 p-2.5 rounded border border-slate-800/80">
+                          <span className="text-[9px] font-mono text-slate-400 uppercase font-bold tracking-wider block">
+                            Partido de Filiação Principal
+                          </span>
+                          <strong className="text-xs text-[#d4af37] block font-mono font-black">
+                            {pres.partido}
+                          </strong>
+                          <span className="text-[10px] text-slate-400 block leading-tight">
+                            Reputação: <span className="text-slate-300 italic">"{pres.reputacao || 'Membro do Partido'}"</span>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-800/60">
+                        <span className="text-[9px] font-mono text-[#d4af37] uppercase font-bold block mb-1">
+                          Legendas Estatutariamente Compatíveis no Congresso:
+                        </span>
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {partidosCompativeis.map((p) => {
+                            const isSelf = p.sigla === pres.partido;
+                            return (
+                              <span 
+                                key={p.sigla} 
+                                className={`text-[9px] px-2 py-0.5 rounded-sm border font-mono font-bold tracking-wider ${
+                                  isSelf
+                                    ? 'bg-amber-500/15 border-amber-500 text-amber-300'
+                                    : 'bg-slate-950 border-slate-850 text-slate-400'
+                                }`}
+                              >
+                                {p.sigla}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {dossierTab === 'apoio' && (
+                    <div className="space-y-4 animate-in fade-in duration-200">
+                      <div>
+                        <span className="text-[10px] font-mono text-[#d4af37] uppercase font-bold tracking-wider block mb-1.5">
+                          Composição Legislativa Inicial no Congresso:
+                        </span>
+                        
+                        <div className="grid grid-cols-3 gap-2.5 text-center pt-1">
+                          <div className="bg-emerald-950/20 border border-emerald-900/40 p-2 rounded">
+                            <span className="text-[9px] font-mono text-emerald-400 uppercase font-bold block">
+                              Base do Governo
+                            </span>
+                            <strong className="text-base font-mono text-emerald-300 block font-black pt-0.5">
+                              {currentScenario.modificadores.baseCongresso} dep.
+                            </strong>
+                            <span className="text-[8px] text-emerald-500/80 font-mono block">
+                              Aliados fiéis
+                            </span>
+                          </div>
+
+                          <div className="bg-[#060911]/80 border border-slate-800 p-2 rounded">
+                            <span className="text-[9px] font-mono text-slate-400 uppercase font-bold block">
+                              Independentes / Centrão
+                            </span>
+                            <strong className="text-base font-mono text-slate-300 block font-black pt-0.5">
+                              {513 - currentScenario.modificadores.baseCongresso - currentScenario.modificadores.oposicaoCongresso} dep.
+                            </strong>
+                            <span className="text-[8px] text-slate-500 font-mono block">
+                              Suscetíveis a cargos
+                            </span>
+                          </div>
+
+                          <div className="bg-rose-950/20 border border-rose-900/40 p-2 rounded">
+                            <span className="text-[9px] font-mono text-rose-400 uppercase font-bold block">
+                              Oposição Declarada
+                            </span>
+                            <strong className="text-base font-mono text-rose-300 block font-black pt-0.5">
+                              {currentScenario.modificadores.oposicaoCongresso} dep.
+                            </strong>
+                            <span className="text-[8px] text-rose-500/80 font-mono block">
+                              Veto-override agressivo
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-800/60">
+                        <span className="text-[10px] font-mono text-[#d4af37] uppercase font-bold tracking-wider block mb-2">
+                          Ficha Macroeconômica na Transição Presidencial:
+                        </span>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                          <div className="bg-slate-950 p-2 rounded border border-slate-850">
+                            <span className="text-[8px] text-slate-400 uppercase font-mono block">PIB Inicial</span>
+                            <strong className="text-xs font-mono text-slate-100 font-bold">+{currentScenario.modificadores.pibGrowth}%</strong>
+                          </div>
+                          <div className="bg-slate-950 p-2 rounded border border-slate-850">
+                            <span className="text-[8px] text-slate-400 uppercase font-mono block">Inflação</span>
+                            <strong className="text-xs font-mono text-slate-100 font-bold">{currentScenario.modificadores.inflation}% a.a.</strong>
+                          </div>
+                          <div className="bg-slate-950 p-2 rounded border border-slate-850">
+                            <span className="text-[8px] text-slate-400 uppercase font-mono block">Taxa Selic</span>
+                            <strong className="text-xs font-mono text-slate-100 font-bold">{currentScenario.modificadores.selic}% a.a.</strong>
+                          </div>
+                          <div className="bg-slate-950 p-2 rounded border border-slate-850">
+                            <span className="text-[8px] text-slate-400 uppercase font-mono block">Câmbio Oficial</span>
+                            <strong className="text-xs font-mono text-slate-100 font-bold">R$ {currentScenario.modificadores.dolar.toFixed(2)}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {dossierTab === 'buffs' && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in duration-200">
+                      {/* Coluna Verde Sóbrio: Vantagens (Buffs) */}
+                      <div className="bg-emerald-950/20 border border-emerald-900/30 p-4 rounded-sm space-y-2.5">
+                        <div className="text-emerald-400 font-mono text-[11px] tracking-wider uppercase font-bold border-b border-emerald-500/20 pb-1.5 mb-1 flex items-center gap-1.5">
+                          <span>✓</span> VANTAGENS DA CHAPA
+                        </div>
+                        <div className="space-y-2 max-h-[220px] overflow-y-auto pr-0.5">
+                          {combinedBuffs.map((b, idx) => {
+                            const pill = parseToStatPill(b, 'buff');
+                            return (
+                              <div key={idx} className="space-y-0.5 text-left" title={pill.original}>
+                                <div className="flex items-center gap-1.5 text-xs text-emerald-300 font-sans font-bold">
+                                  <span>{pill.icon || '▪'}</span>
+                                  <span>{pill.label}</span>
+                                </div>
+                                <p className="text-[10px] text-slate-400 leading-tight pl-4">
+                                  {pill.original.split(':')[1]?.trim() || pill.original}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Coluna Vermelha Executivo: Desvantagens (Debuffs) */}
+                      <div className="bg-rose-950/20 border border-rose-900/30 p-4 rounded-sm space-y-2.5">
+                        <div className="text-rose-400 font-mono text-[11px] tracking-wider uppercase font-bold border-b border-rose-500/20 pb-1.5 mb-1 flex items-center gap-1.5">
+                          <span>⚠</span> DESVANTAGENS DA CHAPA
+                        </div>
+                        <div className="space-y-2 max-h-[220px] overflow-y-auto pr-0.5">
+                          {combinedDebuffs.map((d, idx) => {
+                            const pill = parseToStatPill(d, 'debuff');
+                            return (
+                              <div key={idx} className="space-y-0.5 text-left" title={pill.original}>
+                                <div className="flex items-center gap-1.5 text-xs text-rose-300 font-sans font-bold">
+                                  <span>{pill.icon || '▪'}</span>
+                                  <span>{pill.label}</span>
+                                </div>
+                                <p className="text-[10px] text-slate-400 leading-tight pl-4">
+                                  {pill.original.split(':')[1]?.trim() || pill.original}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()
         )}
+      </div>
+    </div>
+  </div>
+)}
 
         {step === 2 && (
           <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-300">
@@ -856,7 +1042,7 @@ const handleStart = () => {
             </div>
 
             {/* Promises Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 max-h-[48vh] overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-3 max-h-[50vh] overflow-y-auto pr-1">
               {AVAILABLE_PROMISES
                 .filter(p => promiseCategory === 'Todas' || p.categoria === promiseCategory)
                 .map(promise => {
@@ -872,112 +1058,109 @@ const handleStart = () => {
                           handleTogglePromise(promise.id);
                         }
                       }}
-                      className={`p-4 rounded-xl border transition-all space-y-3 relative cursor-pointer select-none ${
+                      className={`p-3 rounded-md border transition-all h-[180px] flex flex-col justify-between relative cursor-pointer select-none group overflow-hidden ${
                         isSelected 
-                          ? 'bg-indigo-950/40 border-indigo-500 ring-2 ring-indigo-500/40 shadow-lg' 
+                          ? 'border-2 border-amber-500 bg-amber-950/20 shadow-md shadow-amber-500/10' 
                           : isLimitReached
-                            ? 'bg-slate-950/50 border-slate-850 opacity-60 hover:opacity-75 cursor-not-allowed'
-                            : 'bg-slate-950 border-slate-800 hover:border-slate-700 hover:bg-slate-900/60'
+                            ? 'bg-[#04060b]/50 border-slate-900 opacity-50 cursor-not-allowed'
+                            : 'bg-[#070a12] border-slate-800/80 hover:border-[#d4af37]/30 hover:bg-[#0c101d]'
                       }`}
                     >
-                      {/* Card Header */}
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <span className="text-2xl shrink-0 p-1.5 rounded-lg bg-slate-900 border border-slate-800 shadow-inner">
-                            {promise.icone}
-                          </span>
-                          <div>
-                            <strong className="text-sm text-slate-100 font-bold block leading-snug">
-                              {promise.titulo}
-                            </strong>
-                            <span className="text-[11px] text-indigo-300 font-medium block">
-                              {promise.subtitulo}
+                      {/* Top Info Layout */}
+                      <div className="space-y-1">
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xl shrink-0 p-1 rounded bg-[#020408] border border-slate-800/60">
+                              {promise.icone}
                             </span>
+                            <div className="truncate">
+                              <strong className="text-[12px] text-slate-100 font-bold block truncate leading-none">
+                                {promise.titulo}
+                              </strong>
+                              <span className="text-[9px] text-slate-400 block truncate font-sans font-medium mt-1">
+                                {promise.categoria}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {/* Info icon hint */}
+                            <span className="text-slate-500 hover:text-amber-400 text-[10px] px-1 font-mono transition-colors" title="Passe o mouse para ler a descrição detalhada e efeitos">
+                              [ℹ]
+                            </span>
+                            {isSelected && (
+                              <span className="text-amber-400 bg-amber-950/40 border border-amber-500/40 rounded-full p-0.5 shadow-sm" title={`Selecionado: Eixo #${selectionIndex + 1}`}>
+                                <Check size={11} strokeWidth={3} />
+                              </span>
+                            )}
                           </div>
                         </div>
 
-                        {isSelected && (
-                          <span className="bg-indigo-600 text-white font-black text-[10px] px-2 py-0.5 rounded-full shadow shrink-0 flex items-center gap-1">
-                            <Check size={11} strokeWidth={3} /> Eixo #{selectionIndex + 1}
+                        {/* Subtitle / Meta */}
+                        <div className="flex items-center justify-between text-[9px] font-mono text-slate-400 border-b border-slate-800/50 pb-1 mt-0.5">
+                          <span className="truncate max-w-[120px]" title={promise.subtitulo}>{promise.subtitulo}</span>
+                          <span className="text-amber-400 font-bold shrink-0" title={`Meta aos 48 meses: ${promise.alvoFormatado}`}>
+                            🎯 {promise.alvoFormatado}
                           </span>
-                        )}
+                        </div>
                       </div>
 
-                      {/* Meta Target & Category */}
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800/80 text-slate-300 border border-slate-700">
-                          {promise.categoria}
-                        </span>
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-950/50 text-amber-300 border border-amber-800/70 flex items-center gap-1">
-                          <Target size={10} /> Meta aos 48 Meses: {promise.alvoFormatado}
-                        </span>
-                      </div>
-
-                      {/* Description */}
-                      <p className="text-xs text-slate-300 leading-relaxed">
-                        {promise.descricao}
-                      </p>
-
-                      {/* Buffs & Debuffs */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      {/* Stat Badges Footer (1 Linha) */}
+                      <div className="flex flex-wrap gap-1 mt-auto overflow-hidden max-h-[46px] w-full pt-1 border-t border-slate-800/40">
                         {/* Buffs */}
-                        <div className="p-2.5 rounded bg-emerald-950/20 border border-emerald-900/60 space-y-2">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1 font-mono">
-                            <ArrowUpRight size={12} /> Bônus (Buffs)
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {promise.buffs.map((b, i) => {
-                              const pill = parseToStatPill(b, 'buff');
-                              return (
-                                <span
-                                  key={i}
-                                  title={pill.original}
-                                  className="bg-emerald-950/40 border border-emerald-500/30 text-emerald-400 font-mono text-xs px-2.5 py-1 rounded cursor-help flex items-center gap-1 hover:bg-emerald-900/40 transition-colors select-none"
-                                >
-                                  {pill.icon && <span>{pill.icon}</span>}
-                                  <span>{pill.label}</span>
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </div>
+                        {promise.buffs.map((b, i) => {
+                          const pill = parseToStatPill(b, 'buff');
+                          return (
+                            <span
+                              key={`buff-${i}`}
+                              title={pill.original}
+                              className="bg-emerald-950/40 border border-emerald-800/40 text-emerald-400 font-mono text-[9px] px-1 py-0.2 rounded-sm shrink-0 flex items-center gap-0.5 select-none hover:bg-emerald-900/30 transition-colors"
+                            >
+                              {pill.icon && <span className="scale-75">{pill.icon}</span>}
+                              <span>{pill.label}</span>
+                            </span>
+                          );
+                        })}
 
                         {/* Debuffs */}
-                        <div className="p-2.5 rounded bg-rose-950/20 border border-rose-900/60 space-y-2">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1 font-mono">
-                            <ArrowDownRight size={12} /> Preço Político (Debuffs)
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {promise.debuffs.map((d, i) => {
-                              const pill = parseToStatPill(d, 'debuff');
-                              return (
-                                <span
-                                  key={i}
-                                  title={pill.original}
-                                  className="bg-rose-950/40 border border-rose-500/30 text-rose-400 font-mono text-xs px-2.5 py-1 rounded cursor-help flex items-center gap-1 hover:bg-rose-900/40 transition-colors select-none"
-                                >
-                                  {pill.icon && <span>{pill.icon}</span>}
-                                  <span>{pill.label}</span>
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </div>
+                        {promise.debuffs.map((d, i) => {
+                          const pill = parseToStatPill(d, 'debuff');
+                          return (
+                            <span
+                              key={`debuff-${i}`}
+                              title={pill.original}
+                              className="bg-rose-950/40 border border-rose-800/40 text-rose-400 font-mono text-[9px] px-1 py-0.2 rounded-sm shrink-0 flex items-center gap-0.5 select-none hover:bg-rose-900/30 transition-colors"
+                            >
+                              {pill.icon && <span className="scale-75">{pill.icon}</span>}
+                              <span>{pill.label}</span>
+                            </span>
+                          );
+                        })}
                       </div>
 
-                      {/* Gameplay Dynamics */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5 text-[10px]">
-                        <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800">
-                          <span className="text-amber-400 font-bold flex items-center gap-1">
-                            <Zap size={10} /> Largada (Imediato)
-                          </span>
-                          <span className="text-slate-400 leading-tight block mt-0.5">{promise.efeitoImediatoDescricao}</span>
+                      {/* Hover Context Tooltip Overlay (Internal, Zero-clipping) */}
+                      <div className="absolute inset-0 bg-[#070a12]/98 border border-[#d4af37]/40 rounded-md p-2.5 text-[10px] leading-relaxed text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-30 pointer-events-none flex flex-col justify-between overflow-y-auto no-scrollbar">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1 border-b border-slate-800 pb-1">
+                            <span className="text-sm shrink-0">{promise.icone}</span>
+                            <span className="font-bold font-sans text-amber-400 truncate text-[11px]">{promise.titulo}</span>
+                          </div>
+                          <p className="text-slate-300 font-sans leading-snug">{promise.descricao}</p>
                         </div>
-                        <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800">
-                          <span className="text-sky-400 font-bold flex items-center gap-1">
-                            <SlidersHorizontal size={10} /> Mensal (Contínuo)
-                          </span>
-                          <span className="text-slate-400 leading-tight block mt-0.5">{promise.efeitoMensalDescricao}</span>
+
+                        <div className="space-y-1 mt-1 border-t border-slate-800/60 pt-1 shrink-0">
+                          {promise.efeitoImediatoDescricao && (
+                            <div className="text-[9px] leading-none">
+                              <strong className="text-amber-400 font-mono">⚡ Partida: </strong>
+                              <span className="text-slate-400">{promise.efeitoImediatoDescricao}</span>
+                            </div>
+                          )}
+                          {promise.efeitoMensalDescricao && (
+                            <div className="text-[9px] leading-none mt-1">
+                              <strong className="text-sky-400 font-mono">📅 Mensal: </strong>
+                              <span className="text-slate-400">{promise.efeitoMensalDescricao}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1017,6 +1200,9 @@ const handleStart = () => {
           </button>
         </div>
       </div>
+
+      {/* Popover de Dossiê Flutuante ao passar o mouse */}
+      {step === 1 && <CandidateHoverDossier candidate={hoveredCandidate} />}
     </div>
   );
 };
