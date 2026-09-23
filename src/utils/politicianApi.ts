@@ -90,23 +90,166 @@ export const POLITICIAN_WIKI_MAP: Record<string, string> = {
   jur_thompson_flores: "Carlos Eduardo Thompson Flores"
 };
 
-// Explicit official Wikimedia portrait of Paulo Gonet Branco
+// Explicit official portraits of authorities
 export const EXPLICIT_PORTRAITS: Record<string, string> = {
   jur_paulo_gonet: "/photos/paulo_gonet.jpg",
   pgr_fora_1: "/photos/paulo_gonet.jpg",
   "Paulo Gonet Branco": "/photos/paulo_gonet.jpg",
-  "Arthur Lira": "https://www.camara.leg.br/internet/deputado/bandep/204379.jpg",
-  "1016": "https://www.camara.leg.br/internet/deputado/bandep/204379.jpg",
-  "Rodrigo Pacheco": "https://www.senado.leg.br/senadores/img/perfil/5558.jpg",
-  "1015": "https://www.senado.leg.br/senadores/img/perfil/5558.jpg",
-  "2001": "https://www.senado.leg.br/senadores/img/perfil/5558.jpg"
+  "Arthur Lira": "/photos/arthur_lira.jpg",
+  "1016": "/photos/arthur_lira.jpg",
+  "dep_160541": "/photos/arthur_lira.jpg",
+  "160541": "/photos/arthur_lira.jpg",
+  "Rodrigo Pacheco": "/photos/rodrigo_pacheco.jpg",
+  "1015": "/photos/rodrigo_pacheco.jpg",
+  "sen_5558": "/photos/rodrigo_pacheco.jpg",
+  "5558": "/photos/rodrigo_pacheco.jpg",
+  "2001": "/photos/rodrigo_pacheco.jpg",
+
+  // Governadores (UFs, IDs canônicos, CharacterIds e Nomes completos)
+  SP: "/photos/tarcisio_freitas.jpg",
+  "Tarcísio de Freitas": "/photos/tarcisio_freitas.jpg",
+  "gov-sp": "/photos/tarcisio_freitas.jpg",
+  "6001": "/photos/tarcisio_freitas.jpg",
+
+  MG: "/photos/romeu_zema.jpg",
+  "Romeu Zema": "/photos/romeu_zema.jpg",
+  "gov-mg": "/photos/romeu_zema.jpg",
+  "6003": "/photos/romeu_zema.jpg",
+
+  RJ: "/photos/claudio_castro.jpg",
+  "Cláudio Castro": "/photos/claudio_castro.jpg",
+  "gov-rj": "/photos/claudio_castro.jpg",
+  "6002": "/photos/claudio_castro.jpg",
+
+  RS: "/photos/eduardo_leite.jpg",
+  "Eduardo Leite": "/photos/eduardo_leite.jpg",
+  "gov-rs": "/photos/eduardo_leite.jpg",
+  "6005": "/photos/eduardo_leite.jpg",
+
+  PR: "/photos/ratinho_junior.jpg",
+  "Ratinho Junior": "/photos/ratinho_junior.jpg",
+  "Ratinho Júnior": "/photos/ratinho_junior.jpg",
+  "gov-pr": "/photos/ratinho_junior.jpg",
+  "6006": "/photos/ratinho_junior.jpg",
+
+  SC: "/photos/jorginho_mello.jpg",
+  "Jorginho Mello": "/photos/jorginho_mello.jpg",
+  "gov-sc": "/photos/jorginho_mello.jpg",
+  "6007": "/photos/jorginho_mello.jpg",
+
+  BA: "/photos/jeronimo_rodrigues.jpg",
+  "Jerônimo Rodrigues": "/photos/jeronimo_rodrigues.jpg",
+  "gov-ba": "/photos/jeronimo_rodrigues.jpg",
+  "6008": "/photos/jeronimo_rodrigues.jpg",
+
+  CE: "/photos/elmano_freitas.jpg",
+  "Elmano de Freitas": "/photos/elmano_freitas.jpg",
+  "gov-ce": "/photos/elmano_freitas.jpg",
+  "6009": "/photos/elmano_freitas.jpg",
+
+  PE: "/photos/raquel_lyra.jpg",
+  "Raquel Lyra": "/photos/raquel_lyra.jpg",
+  "gov-pe": "/photos/raquel_lyra.jpg",
+  "6010": "/photos/raquel_lyra.jpg",
+
+  PA: "/photos/helder_barbalho.jpg",
+  "Helder Barbalho": "/photos/helder_barbalho.jpg",
+  "gov-pa": "/photos/helder_barbalho.jpg",
+  "6011": "/photos/helder_barbalho.jpg",
+
+  MA: "/photos/carlos_brandao.jpg",
+  "Carlos Brandão": "/photos/carlos_brandao.jpg",
+  "gov-ma": "/photos/carlos_brandao.jpg",
+  "6012": "/photos/carlos_brandao.jpg",
+
+  GO: "/photos/ronaldo_caiado.jpg",
+  "Ronaldo Caiado": "/photos/ronaldo_caiado.jpg",
+  "gov-go": "/photos/ronaldo_caiado.jpg",
+  "6013": "/photos/ronaldo_caiado.jpg",
+
+  AM: "/photos/wilson_lima.jpg",
+  "Wilson Lima": "/photos/wilson_lima.jpg",
+  "gov-am": "/photos/wilson_lima.jpg",
+  "6014": "/photos/wilson_lima.jpg",
+
+  PB: "/photos/joao_azevedo.jpg",
+  "João Azevêdo": "/photos/joao_azevedo.jpg",
+  "gov-pb": "/photos/joao_azevedo.jpg",
+  "6015": "/photos/joao_azevedo.jpg",
+
+  RN: "/photos/fatima_bezerra.jpg",
+  "Fátima Bezerra": "/photos/fatima_bezerra.jpg",
+  "gov-rn": "/photos/fatima_bezerra.jpg",
+  "6016": "/photos/fatima_bezerra.jpg",
+
+  AL: "/photos/paulo_dantas.jpg",
+  "Paulo Dantas": "/photos/paulo_dantas.jpg",
+  "gov-al": "/photos/paulo_dantas.jpg",
+  "6017": "/photos/paulo_dantas.jpg",
+
+  PI: "/photos/rafael_fonteles.jpg",
+  "Rafael Fonteles": "/photos/rafael_fonteles.jpg",
+  "gov-pi": "/photos/rafael_fonteles.jpg",
+  "6018": "/photos/rafael_fonteles.jpg",
+
+  MT: "/photos/mauro_mendes.jpg",
+  "Mauro Mendes": "/photos/mauro_mendes.jpg",
+  "gov-mt": "/photos/mauro_mendes.jpg",
+  "6019": "/photos/mauro_mendes.jpg",
+
+  MS: "/photos/eduardo_riedel.jpg",
+  "Eduardo Riedel": "/photos/eduardo_riedel.jpg",
+  "gov-ms": "/photos/eduardo_riedel.jpg",
+  "6020": "/photos/eduardo_riedel.jpg",
+
+  ES: "/photos/renato_casagrande.jpg",
+  "Renato Casagrande": "/photos/renato_casagrande.jpg",
+  "gov-es": "/photos/renato_casagrande.jpg",
+  "6004": "/photos/renato_casagrande.jpg",
+
+  SE: "/photos/fabio_mitidieri.jpg",
+  "Fábio Mitidieri": "/photos/fabio_mitidieri.jpg",
+  "gov-se": "/photos/fabio_mitidieri.jpg",
+  "6021": "/photos/fabio_mitidieri.jpg",
+
+  RO: "/photos/marcos_rocha.jpg",
+  "Marcos Rocha": "/photos/marcos_rocha.jpg",
+  "gov-ro": "/photos/marcos_rocha.jpg",
+  "6022": "/photos/marcos_rocha.jpg",
+
+  TO: "/photos/wanderlei_barbosa.jpg",
+  "Wanderlei Barbosa": "/photos/wanderlei_barbosa.jpg",
+  "gov-to": "/photos/wanderlei_barbosa.jpg",
+  "6023": "/photos/wanderlei_barbosa.jpg",
+
+  AC: "/photos/gladson_cameli.jpg",
+  "Gladson Cameli": "/photos/gladson_cameli.jpg",
+  "gov-ac": "/photos/gladson_cameli.jpg",
+  "6024": "/photos/gladson_cameli.jpg",
+
+  AP: "/photos/clecio_luis.jpg",
+  "Clécio Luís": "/photos/clecio_luis.jpg",
+  "gov-ap": "/photos/clecio_luis.jpg",
+  "6025": "/photos/clecio_luis.jpg",
+
+  RR: "/photos/antonio_denarium.jpg",
+  "Antônio Denarium": "/photos/antonio_denarium.jpg",
+  "gov-rr": "/photos/antonio_denarium.jpg",
+  "6026": "/photos/antonio_denarium.jpg",
+
+  DF: "/photos/ibaneis_rocha.jpg",
+  "Ibaneis Rocha": "/photos/ibaneis_rocha.jpg",
+  "gov-df": "/photos/ibaneis_rocha.jpg",
+  "6027": "/photos/ibaneis_rocha.jpg"
 };
 
-// Force clear stale cache for Paulo Gonet if present
-if (portraitCache["Paulo Gonet Branco"] && portraitCache["Paulo Gonet Branco"].includes("ui-avatars.com")) {
-  delete portraitCache["Paulo Gonet Branco"];
-  localStorage.setItem('wiki_politician_portraits', JSON.stringify(portraitCache));
-}
+// Force clear stale cache for Paulo Gonet and Congress leaders if present
+['Paulo Gonet Branco', 'Arthur Lira', 'Rodrigo Pacheco', '1016', '1015', 'dep_160541'].forEach(key => {
+  if (portraitCache[key]) {
+    delete portraitCache[key];
+  }
+});
+localStorage.setItem('wiki_politician_portraits', JSON.stringify(portraitCache));
 
 export async function fetchPoliticianPortrait(keyOrName: string): Promise<string> {
   if (EXPLICIT_PORTRAITS[keyOrName]) {
@@ -147,11 +290,22 @@ export async function fetchPoliticianPortrait(keyOrName: string): Promise<string
 }
 
 export function getCachedPoliticianPortrait(keyOrName: string): string {
+  if (!keyOrName) return 'https://ui-avatars.com/api/?name=Politico&background=0f172a&color=fbbf24&size=250&bold=true';
+  
   if (EXPLICIT_PORTRAITS[keyOrName]) {
     return EXPLICIT_PORTRAITS[keyOrName];
   }
 
-  const searchName = POLITICIAN_WIKI_MAP[keyOrName] || POLITICIAN_WIKI_MAP[keyOrName.toUpperCase()] || keyOrName;
+  let searchName = POLITICIAN_WIKI_MAP[keyOrName] || POLITICIAN_WIKI_MAP[keyOrName.toUpperCase()] || keyOrName;
+
+  // If keyOrName matches a governor name directly (e.g. "Tarcísio de Freitas"), find its wiki mapping
+  if (!POLITICIAN_WIKI_MAP[keyOrName] && !EXPLICIT_PORTRAITS[keyOrName]) {
+    const foundEntry = Object.entries(POLITICIAN_WIKI_MAP).find(([k, v]) => v.toLowerCase() === keyOrName.toLowerCase());
+    if (foundEntry) {
+      searchName = foundEntry[1];
+    }
+  }
+
   if (EXPLICIT_PORTRAITS[searchName]) {
     return EXPLICIT_PORTRAITS[searchName];
   }
@@ -159,5 +313,15 @@ export function getCachedPoliticianPortrait(keyOrName: string): string {
   if (portraitCache[searchName]) {
     return portraitCache[searchName];
   }
-  return `https://ui-avatars.com/api/?name=${encodeURIComponent(searchName)}&background=0f172a&color=fbbf24&size=250&bold=true`;
+
+  if (portraitCache[keyOrName]) {
+    return portraitCache[keyOrName];
+  }
+
+  // Trigger background fetch if needed
+  if (searchName && searchName !== keyOrName && typeof window !== 'undefined') {
+    fetchPoliticianPortrait(searchName).catch(() => {});
+  }
+
+  return `https://ui-avatars.com/api/?name=${encodeURIComponent(searchName || keyOrName)}&background=0f172a&color=fbbf24&size=250&bold=true`;
 }

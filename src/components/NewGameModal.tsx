@@ -1,19 +1,13 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { PRESET_SCENARIOS } from '../data/scenarios';
-import { Ideology, CampaignPromise, PromiseType, AVAILABLE_PROMISES, PoliticianDNA } from '../types';
+import { Ideology, PlayerCargo, PoliticianDNA } from '../types';
+import { TITLE_IDS } from '../types/office';
 import { 
   IDEOLOGY_PROFILES, 
-  PROFESSION_PROFILES, 
-  getPartidosDisponiveisParaIdeologia, 
-  isPartidoCompativelComIdeologia 
+  getPartidosDisponiveisParaIdeologia 
 } from '../data/politicalProfiles';
-import { PresidentialBuffsCard } from './PresidentialBuffsCard';
-import { PoliticianPortrait } from './PoliticianPortrait';
-import { PoliticianPortraitCustomizer } from './PoliticianPortraitCustomizer';
-import { CandidateHoverDossier } from './CandidateHoverDossier';
-import { getDeterministicDNA } from '../utils/portraitGenerator';
+import { getDeterministicDNA, getMayorCanonicalId, getMayorStaticDna } from '../utils/portraitGenerator';
 import { sound } from '../utils/audio';
-import { parseToStatPill } from '../utils/statPills';
 import { 
   Play, 
   User, 
@@ -21,26 +15,57 @@ import {
   Compass, 
   Sparkles, 
   Shield, 
-  SlidersHorizontal,
-  Flame,
-  Upload,
-  Camera,
-  Trash2,
-  Download,
-  CheckCircle2,
-  Target,
-  ArrowUpRight,
-  ArrowDownRight,
-  Zap,
+  Upload, 
+  Camera, 
+  CheckCircle2, 
+  ChevronRight, 
+  Building2, 
+  Landmark, 
+  MapPin, 
+  Search, 
+  X, 
+  UserPlus, 
+  ArrowLeft, 
+  Layers, 
+  Trophy, 
+  FileText, 
   Check,
-  AlertCircle,
-  Filter,
-  Layers,
-  Palette
+  Building,
+  RotateCcw
 } from 'lucide-react';
+import { 
+  BRAZIL_STATES_LOCATIONS, 
+  BRAZIL_MICROREGIONS_BY_UF, 
+  BrazilStateInfo, 
+  BrazilMicroregionInfo, 
+  BrazilMuniInfo 
+} from '../data/brazilLocationsData';
+import { BRAZIL_GOVERNORS } from '../data/governors';
+import { GOVERNOR_PORTRAITS } from '../data/governorPortraits';
+import { resolveEntityForOffice } from '../utils/entityResolver';
+import { buscarOuGerarCidadeJogavel, gerarCidadeJogavelDeMunicipio, CidadeJogavelInfo } from '../data/prefeitosData';
+import { PoliticianPortrait } from './PoliticianPortrait';
+import { MapaBrasilInterativo } from './MapaBrasilInterativo';
 
 interface NewGameModalProps {
+  initialCargo?: PlayerCargo;
   onStartGame: (scenarioId: string, customData?: {
+    cargoJogavel?: PlayerCargo;
+    localidadeId?: string;
+    prefeitoId?: string;
+    municipioId?: string;
+    municipioNome?: string;
+    uf?: string;
+    estado?: string;
+    regiao?: string;
+    macrorregiaoId?: string;
+    macrorregiaoNome?: string;
+    pontosPoder?: number;
+    id?: string;
+    characterId?: number;
+    titleId?: number;
+    cargo?: string;
+    traits?: string[];
     nome: string;
     sobrenome: string;
     partido: string;
@@ -50,49 +75,125 @@ interface NewGameModalProps {
     dna?: PoliticianDNA;
     idade?: number;
     profissao?: string;
-    corPele?: string;
     genero?: 'masculino' | 'feminino';
-    promessas: string[];
+    promessas?: string[];
   }) => void;
   onClose?: () => void;
 }
 
-
 export const NewGameModal: React.FC<NewGameModalProps> = ({
+  initialCargo = 'PRESIDENTE',
   onStartGame,
   onClose
 }) => {
+  // 1. Cargo / Esfera de Poder (Barra dividida em 3 no topo dos cards: PRESIDENTE, GOVERNADOR, PREFEITO)
+  const [cargoAtivo, setCargoAtivo] = useState<PlayerCargo>(initialCargo);
+
+  // 2. Estado selecionado no mapa ou na navegação
+  const [selectedUf, setSelectedUf] = useState<string>('SP');
+  const [hoveredUf, setHoveredUf] = useState<string | null>(null);
+
+  // 3. Seleção de Presidente
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>('lula_2026');
-  const [hoveredCandidate, setHoveredCandidate] = useState<any | null>(null);
-  const [dossierTab, setDossierTab] = useState<'bio' | 'apoio' | 'buffs'>('bio');
-  const [isCustomizing, setIsCustomizing] = useState<boolean>(false);
-  const [step, setStep] = useState<number>(1);
-  const [selectedPromises, setSelectedPromises] = useState<string[]>([]);
-  const [promiseCategory, setPromiseCategory] = useState<string>('Todas');
+  const [isCustomPresident, setIsCustomPresident] = useState<boolean>(false);
 
-const [nome, setNome] = useState('Luís Inácio');
-  const [sobrenome, setSobrenome] = useState('da Silva Souza');
-  const [partido, setPartido] = useState('PT');
-  const [ideologia, setIdeologia] = useState<Ideology>('social_democrata');
-  const [slogan, setSlogan] = useState('O Brasil Feliz de Novo');
-  const [idade, setIdade] = useState<number>(55);
-  const [profissao, setProfissao] = useState<string>('politico');
+  // 4. Seleção de Governador
+  const [selectedGovUf, setSelectedGovUf] = useState<string>('SP');
+  const [buscaGov, setBuscaGov] = useState<string>('');
 
-  const [partidoType, setPartidoType] = useState<'existente' | 'novo'>('existente');
-  const [partidoPersonalizado, setPartidoPersonalizado] = useState<string>('');
-  const [partidoAviso, setPartidoAviso] = useState<string | null>(null);
+  // 5. Mecânica de Prefeito (3 Níveis de Drilldown):
+  // Nível 1: Estados (Cards dos 27 estados)
+  // Nível 2: Macrorregiões / Microrregiões do Estado selecionado
+  // Nível 3: Prefeitos da Macrorregião selecionada
+  const [prefeitoDrillLevel, setPrefeitoDrillLevel] = useState<'estados' | 'macrorregioes' | 'prefeitos'>('estados');
+  const [prefeitoSelectedUf, setPrefeitoSelectedUf] = useState<string>('SP');
+  const [prefeitoSelectedMacro, setPrefeitoSelectedMacro] = useState<BrazilMicroregionInfo | null>(null);
+  const [selectedMayorMuni, setSelectedMayorMuni] = useState<BrazilMuniInfo | null>(() => {
+    const spMacros = BRAZIL_MICROREGIONS_BY_UF['SP'];
+    return spMacros?.[0]?.municipios?.[0] || null;
+  });
+  const [buscaPrefeito, setBuscaPrefeito] = useState<string>('');
 
-  const [genero, setGenero] = useState<'masculino' | 'feminino'>('masculino');
-  const [avatarMode, setAvatarMode] = useState<'gerar' | 'upload'>('gerar');
-  const [uploadedFoto, setUploadedFoto] = useState<string | null>(null);
-  const [urlInput, setUrlInput] = useState<string>('');
+  // 6. Formulário de Candidato Personalizado (no Presidente)
+  const [customNome, setCustomNome] = useState('Luís Inácio');
+  const [customSobrenome, setCustomSobrenome] = useState('da Silva Souza');
+  const [customPartido, setCustomPartido] = useState('PT');
+  const [customIdeologia, setCustomIdeologia] = useState<Ideology>('social_democrata');
+  const [customSlogan, setCustomSlogan] = useState('O Brasil Feliz de Novo');
+  const [customFoto, setCustomFoto] = useState<string>('');
+  const [customIdade, setCustomIdade] = useState<number>(55);
+  const [customProfissao, setCustomProfissao] = useState<string>('político');
+  const [customGenero, setCustomGenero] = useState<'masculino' | 'feminino'>('masculino');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [useCustomAvatar, setUseCustomAvatar] = useState<boolean>(false);
-  const [candidateDna, setCandidateDna] = useState<PoliticianDNA>(() => {
-    return getDeterministicDNA('candidato_player_1', undefined, 'PT', 'masculino', 55);
-  });
+  // Mapeamento rápido de Governadores
+  const listaGovernadores = useMemo(() => {
+    return BRAZIL_STATES_LOCATIONS.map(st => {
+      const canonical = BRAZIL_GOVERNORS.find(g => g.uf === st.uf);
+      const portrait = GOVERNOR_PORTRAITS[st.uf] || canonical?.foto || '/photos/governador_generic.jpg';
+      return {
+        ...st,
+        aprovacaoLocal: canonical?.aprovacaoLocal || 65,
+        portrait,
+        traits: canonical?.traits || ['articulador', 'desenvolvimentista']
+      };
+    });
+  }, []);
 
+  const governadoresFiltrados = useMemo(() => {
+    if (!buscaGov.trim()) return listaGovernadores;
+    const q = buscaGov.toLowerCase().trim();
+    return listaGovernadores.filter(g => 
+      g.governadorNome.toLowerCase().includes(q) ||
+      g.nome.toLowerCase().includes(q) ||
+      g.uf.toLowerCase().includes(q) ||
+      g.governadorPartido.toLowerCase().includes(q)
+    );
+  }, [listaGovernadores, buscaGov]);
+
+  // Lista de Estados para Nível 1 de Prefeito
+  const estadosFiltradosPrefeito = useMemo(() => {
+    if (!buscaPrefeito.trim()) return BRAZIL_STATES_LOCATIONS;
+    const q = buscaPrefeito.toLowerCase().trim();
+    return BRAZIL_STATES_LOCATIONS.filter(e => 
+      e.nome.toLowerCase().includes(q) || 
+      e.uf.toLowerCase().includes(q) ||
+      e.capital.toLowerCase().includes(q)
+    );
+  }, [buscaPrefeito]);
+
+  // Macrorregiões do Estado selecionado em Prefeito
+  const macrorregioesDoEstado = useMemo(() => {
+    return BRAZIL_MICROREGIONS_BY_UF[prefeitoSelectedUf] || [];
+  }, [prefeitoSelectedUf]);
+
+  // Prefeitos da Macrorregião selecionada em Prefeito
+  const prefeitosDaMacrorregiao = useMemo(() => {
+    if (!prefeitoSelectedMacro) return [];
+    return prefeitoSelectedMacro.municipios;
+  }, [prefeitoSelectedMacro]);
+
+  // Tratador de clique no mapa
+  const handleMapStateClick = (uf: string) => {
+    sound.playClick();
+    setSelectedUf(uf);
+
+    if (cargoAtivo === 'GOVERNADOR') {
+      setSelectedGovUf(uf);
+    } else if (cargoAtivo === 'PREFEITO') {
+      setPrefeitoSelectedUf(uf);
+      setPrefeitoDrillLevel('macrorregioes');
+      const macros = BRAZIL_MICROREGIONS_BY_UF[uf];
+      if (macros && macros.length > 0) {
+        setPrefeitoSelectedMacro(macros[0]);
+        if (macros[0].municipios && macros[0].municipios.length > 0) {
+          setSelectedMayorMuni(macros[0].municipios[0]);
+        }
+      }
+    }
+  };
+
+  // Upload de foto personalizada
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -102,1107 +203,1045 @@ const [nome, setNome] = useState('Luís Inácio');
       }
       const reader = new FileReader();
       reader.onloadend = () => {
-        setUploadedFoto(reader.result as string);
-        setAvatarMode('upload');
+        setCustomFoto(reader.result as string);
       };
       reader.readAsDataURL(file);
     }
   };
 
-  const handleApplyUrl = () => {
-    if (urlInput.trim()) {
-      setUploadedFoto(urlInput.trim());
-      setAvatarMode('upload');
-    }
-  };
-
-const handleSelectScenario = (id: string) => {
-    setSelectedScenarioId(id);
-    const scen = PRESET_SCENARIOS.find(s => s.id === id);
-    if (scen) {
-      setNome(scen.presidenteDefault.nome);
-      setSobrenome(scen.presidenteDefault.sobrenome);
-      setPartido(scen.presidenteDefault.partido);
-      setIdeologia(scen.presidenteDefault.ideologia);
-      setSlogan(scen.presidenteDefault.slogan);
-      setPartidoType('existente');
-      setUseCustomAvatar(false);
-      setPartidoAviso(null);
-    }
-  };
-
-  const handleIdeologiaChange = (newIdeol: Ideology) => {
-    setIdeologia(newIdeol);
-    if (partidoType === 'existente') {
-      const disponiveis = getPartidosDisponiveisParaIdeologia(newIdeol);
-      const atualEhCompativel = disponiveis.some(p => 
-        p.sigla.toLowerCase() === partido.toLowerCase() || 
-        partido.toLowerCase().includes(p.sigla.toLowerCase()) ||
-        p.sigla.toLowerCase().includes(partido.toLowerCase())
-      );
-      if (!atualEhCompativel && disponiveis.length > 0) {
-        setPartido(disponiveis[0].sigla);
-        setPartidoAviso(`O partido foi atualizado para ${disponiveis[0].sigla} (${disponiveis[0].espectroLabel}) por incompatibilidade estatutária com ${IDEOLOGY_PROFILES[newIdeol]?.rotuloCurto || newIdeol}.`);
-      } else {
-        setPartidoAviso(null);
-      }
-    }
-  };
-
-const handleStart = () => {
-    sound.playStamp();
-    if (idade < 35) {
-      alert('Pela Constituição (Art. 14, §3º, VI, a), a idade mínima para ser Presidente da República é de 35 anos.');
-      setIdade(35);
-      return;
-    }
-
-    if (isCustomizing && partidoType === 'existente') {
-      if (!isPartidoCompativelComIdeologia(partido, ideologia)) {
-        alert(`O estatuto partidário do ${partido} veda candidaturas de orientação ${IDEOLOGY_PROFILES[ideologia]?.rotuloCurto || ideologia}. Por favor, escolha um partido compatível com sua orientação política.`);
-        return;
-      }
-    }
-
-    if (step === 1) {
-      setStep(2);
-      return;
-    }
-
-    if (step === 2 && selectedPromises.length !== 3) {
-      alert(`Você precisa selecionar exatamente 3 promessas de campanha para estruturar seu Plano de Governo! Selecionadas: ${selectedPromises.length}/3.`);
-      return;
-    }
-    
-    // Step 2 finish
-    let customData: any = undefined;
-    if (isCustomizing) {
-      const finalPartido = partidoType === 'existente' ? partido : partidoPersonalizado;
-      customData = {
-        nome,
-        sobrenome,
-        partido: finalPartido,
-        ideologia,
-        slogan,
-        idade,
-        foto: useCustomAvatar && avatarMode === 'upload' && uploadedFoto ? uploadedFoto : undefined,
-        dna: useCustomAvatar && avatarMode === 'gerar' ? candidateDna : undefined,
-        profissao,
-        genero,
-        promessas: selectedPromises
-      };
-    } else {
-       // we still need to pass promises even if not customizing!
-       const scen = PRESET_SCENARIOS.find(s => s.id === selectedScenarioId);
-       customData = {
-          nome: scen?.presidenteDefault.nome || '',
-          sobrenome: scen?.presidenteDefault.sobrenome || '',
-          partido: scen?.presidenteDefault.partido || '',
-          ideologia: scen?.presidenteDefault.ideologia || 'centro',
-          profissao: 'político',
-          slogan: scen?.presidenteDefault.slogan || '',
-          promessas: selectedPromises
-       };
-    }
-    onStartGame(selectedScenarioId, customData);
-  };
-  
-  const handleTogglePromise = (id: string) => {
+  // Executar início de jogo conforme a esfera
+  const handleStartCurrentMandate = () => {
     sound.playClick();
-    if (selectedPromises.includes(id)) {
-      setSelectedPromises(selectedPromises.filter(p => p !== id));
-    } else {
-      if (selectedPromises.length < 3) {
-        setSelectedPromises([...selectedPromises, id]);
+
+    if (cargoAtivo === 'PRESIDENTE') {
+      if (isCustomPresident) {
+        const customData = {
+          cargoJogavel: 'PRESIDENTE' as PlayerCargo,
+          nome: customNome,
+          sobrenome: customSobrenome,
+          partido: customPartido,
+          ideologia: customIdeologia,
+          slogan: customSlogan,
+          idade: customIdade,
+          foto: customFoto || undefined,
+          profissao: customProfissao,
+          genero: customGenero,
+          promessas: ['Crescimento Econômico Sustentável', 'Segurança Jurídica & Social', 'Harmonia Federativa']
+        };
+        onStartGame('frente_ampla_equilibrio', customData);
+      } else {
+        const scen = PRESET_SCENARIOS.find(s => s.id === selectedScenarioId) || PRESET_SCENARIOS[0];
+        const customData = {
+          cargoJogavel: 'PRESIDENTE' as PlayerCargo,
+          nome: scen.presidenteDefault.nome,
+          sobrenome: scen.presidenteDefault.sobrenome,
+          partido: scen.presidenteDefault.partido,
+          ideologia: scen.presidenteDefault.ideologia,
+          slogan: scen.presidenteDefault.slogan,
+          foto: scen.presidenteDefault.foto,
+          profissao: 'político',
+          promessas: ['Crescimento Econômico', 'Estabilidade Institucional', 'Responsabilidade Fiscal']
+        };
+        onStartGame(selectedScenarioId, customData);
       }
+      return;
+    }
+
+    if (cargoAtivo === 'GOVERNADOR') {
+      const gov = resolveEntityForOffice({ cargo: 'GOVERNADOR', uf: selectedGovUf });
+      const customData = {
+        cargoJogavel: 'GOVERNADOR' as PlayerCargo,
+        id: gov.id,
+        characterId: gov.characterId,
+        titleId: gov.titleId || TITLE_IDS.TITLE_GOVERNOR,
+        cargo: gov.cargo,
+        localidadeId: gov.uf,
+        uf: gov.uf,
+        estado: gov.estado,
+        regiao: gov.regiao,
+        pontosPoder: 80,
+        nome: gov.nome,
+        sobrenome: '',
+        partido: gov.partido,
+        ideologia: 'centro' as Ideology,
+        slogan: `Pelo desenvolvimento, segurança e união de ${gov.estado}`,
+        foto: gov.foto,
+        traits: gov.traits || ['articulador', 'desenvolvimentista'],
+        promessas: ['Equilíbrio Fiscal do Estado', 'Segurança Pública & Infraestrutura', 'Articulação com o Planalto']
+      };
+      onStartGame('frente_ampla_equilibrio', customData);
+      return;
+    }
+
+    if (cargoAtivo === 'PREFEITO') {
+      if (!selectedMayorMuni) return;
+
+      const muniPrefId = getMayorCanonicalId(selectedMayorMuni.uf, selectedMayorMuni.nome, selectedMayorMuni.id);
+      const staticMayorDna = getMayorStaticDna({
+        id: muniPrefId,
+        municipioId: selectedMayorMuni.id,
+        municipioNome: selectedMayorMuni.nome,
+        uf: selectedMayorMuni.uf,
+        prefeitoNome: selectedMayorMuni.prefeitoNome,
+        prefeitoPartido: selectedMayorMuni.prefeitoPartido,
+        dna: (selectedMayorMuni as any).dna
+      });
+
+      // Resolve ou gera a entidade de prefeito oficial
+      const canonicalMayor = resolveEntityForOffice({
+        cargo: 'PREFEITO',
+        id: muniPrefId,
+        municipioId: selectedMayorMuni.id,
+        municipioNome: selectedMayorMuni.nome,
+        uf: selectedMayorMuni.uf,
+        nome: selectedMayorMuni.prefeitoNome,
+        partido: selectedMayorMuni.prefeitoPartido,
+        dna: staticMayorDna
+      });
+
+      const macroInfo = prefeitoSelectedMacro || macrorregioesDoEstado[0];
+
+      const customData = {
+        cargoJogavel: 'PREFEITO' as PlayerCargo,
+        id: canonicalMayor?.id || muniPrefId,
+        characterId: canonicalMayor?.characterId || 7001,
+        titleId: TITLE_IDS.TITLE_MAYOR,
+        cargo: `Prefeito de ${selectedMayorMuni.nome}`,
+        localidadeId: selectedMayorMuni.id,
+        municipioId: selectedMayorMuni.id,
+        municipioNome: selectedMayorMuni.nome,
+        uf: selectedMayorMuni.uf,
+        macrorregiaoId: macroInfo?.id || 'sudeste',
+        macrorregiaoNome: macroInfo?.nome || 'Macrorregião Regional',
+        prefeitoId: canonicalMayor?.id || muniPrefId,
+        pontosPoder: 75,
+        nome: selectedMayorMuni.prefeitoNome.split(' ')[0] || 'Prefeito',
+        sobrenome: selectedMayorMuni.prefeitoNome.split(' ').slice(1).join(' ') || '',
+        partido: selectedMayorMuni.prefeitoPartido || 'MDB',
+        ideologia: 'centro' as Ideology,
+        slogan: `${selectedMayorMuni.nome} em Primeiro Lugar`,
+        foto: canonicalMayor?.foto || '/photos/prefeito_generic.jpg',
+        dna: canonicalMayor?.dna || staticMayorDna,
+        promessas: ['Modernização dos Serviços Municipais', 'Eficiência Fiscal e Obras', 'Liderança na Macrorregião']
+      };
+      onStartGame('frente_ampla_equilibrio', customData);
     }
   };
 
+  // Dados do cenário ativo no preview
+  const currentPresidentScenario = PRESET_SCENARIOS.find(s => s.id === selectedScenarioId) || PRESET_SCENARIOS[0];
+  const currentGovernor = listaGovernadores.find(g => g.uf === selectedGovUf) || listaGovernadores[0];
+  const currentPrefeitoState = BRAZIL_STATES_LOCATIONS.find(s => s.uf === prefeitoSelectedUf) || BRAZIL_STATES_LOCATIONS[0];
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#060911]/90 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-[#0c101d] rounded-sm border-2 border-[#d4af37]/30 p-5 sm:p-7 w-full shadow-2xl space-y-6 max-h-[92vh] overflow-y-auto transition-all duration-300 max-w-5xl">
-        {step === 1 && (
-          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
-            {/* Header */}
-            <div className="text-center space-y-2">
-              <div className="w-14 h-14 rounded-2xl bg-[#060911]/80 border-2 border-[#d4af37]/30 text-2xl flex items-center justify-center mx-auto shadow-inner">
-                🇧🇷
-              </div>
-              <span className="text-xs uppercase font-mono tracking-widest text-[#d4af37] font-bold block">
-                Palácio do Planalto &bull; Brasília, DF
+    <div 
+      id="novo-jogo-modal"
+      className="fixed inset-0 z-50 bg-[#06080e]/95 backdrop-blur-xl flex flex-col text-slate-100 overflow-hidden select-none animate-in fade-in duration-300"
+    >
+      {/* Top Cockpit Header */}
+      <header className="h-14 shrink-0 px-5 bg-gradient-to-r from-[#0d121f] via-[#141b2d] to-[#0d121f] border-b border-amber-500/20 flex items-center justify-between shadow-xl">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center text-white font-bold text-base shadow-md border border-amber-300/40">
+            🇧🇷
+          </div>
+          <div>
+            <h1 className="text-sm font-bold text-slate-100 uppercase tracking-widest font-sans flex items-center gap-2">
+              <span>Eleições & Mandatos • 2026</span>
+              <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full font-mono font-medium">
+                SISTEMA FEDERATIVO
               </span>
-              <h2 className="text-2xl font-bold font-cinzel text-slate-100 uppercase tracking-wide">
-                PLANALTO: Dossiês Oficiais da Presidência
-              </h2>
-              <p className="text-xs text-slate-400 max-w-lg mx-auto leading-relaxed">
-                Selecione um candidato ou crie o seu perfil para assumir o comando da República Federativa do Brasil pelos próximos 4 anos.
-              </p>
-            </div>
-
-            {/* Layout Master-Detail (2 Columns) */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-              
-              {/* LEFT COLUMN: Candidates List (1/3 width) */}
-              <div className="lg:col-span-1 space-y-3">
-                <div className="flex items-center justify-between border-b border-[#d4af37]/20 pb-2 mb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-300 font-mono">
-                    Fichas Cadastradas ({PRESET_SCENARIOS.length})
-                  </span>
-                  <button
-                    onClick={() => {
-                      sound.playClick();
-                      setIsCustomizing(!isCustomizing);
-                    }}
-                    className={`px-2.5 py-1 rounded-sm text-[11px] font-bold uppercase tracking-wider font-mono border transition-all cursor-pointer ${
-                      isCustomizing 
-                        ? 'bg-[#d4af37] text-[#060911] border-amber-400' 
-                        : 'bg-[#060911]/80 text-[#d4af37] border-[#d4af37]/30 hover:bg-[#d4af37]/10'
-                    }`}
-                  >
-                    {isCustomizing ? 'Ver Dossiê' : 'Criar Perfil'}
-                  </button>
-                </div>
-
-                <div className="space-y-2 max-h-[58vh] overflow-y-auto pr-1">
-                  {PRESET_SCENARIOS.map((scen) => {
-                    const isSelected = selectedScenarioId === scen.id && !isCustomizing;
-                    
-                    // Difficulty stamp styles (CARIMBO CONFIDENCIAL)
-                    const difficultyStamp = scen.dificuldade === 'hardcore'
-                      ? 'border border-rose-500/40 bg-rose-950/20 text-rose-400 font-mono text-[9px] tracking-widest uppercase px-2 py-0.5 rounded-sm'
-                      : 'border border-emerald-500/40 bg-emerald-950/20 text-emerald-400 font-mono text-[9px] tracking-widest uppercase px-2 py-0.5 rounded-sm';
-
-                    return (
-                      <div
-                        key={scen.id}
-                        onClick={() => {
-                          sound.playClick();
-                          setIsCustomizing(false);
-                          handleSelectScenario(scen.id);
-                        }}
-                        onMouseEnter={() => setHoveredCandidate(scen)}
-                        onMouseLeave={() => setHoveredCandidate(null)}
-                        className={`p-3 rounded-sm border transition-all cursor-pointer relative flex items-center justify-between gap-3 ${
-                          isSelected
-                            ? 'bg-[#d4af37]/10 border-[#d4af37] shadow-lg ring-1 ring-[#d4af37]/20'
-                            : 'bg-[#060911]/60 border-slate-800 hover:border-slate-700'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className={`w-10 h-10 rounded overflow-hidden flex-shrink-0 bg-slate-950 border ${
-                            isSelected ? 'border-[#d4af37]' : 'border-slate-800'
-                          }`}>
-                            {scen.presidenteDefault.foto.startsWith('http') ? (
-                              <img src={scen.presidenteDefault.foto} alt={scen.nome} className="w-full h-full object-cover animate-fadeIn" />
-                            ) : (
-                              <span className="flex items-center justify-center w-full h-full text-lg">{scen.presidenteDefault.foto}</span>
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <span className="text-xs font-bold text-slate-100 block truncate font-sans">
-                              {scen.nome}
-                            </span>
-                            <span className="text-[10px] font-mono text-[#d4af37]/90 font-medium block">
-                              Partido: {scen.presidenteDefault.partido}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-col items-end gap-1 shrink-0">
-                          <span className={difficultyStamp}>
-                            {scen.dificuldade}
-                          </span>
-                          {isSelected && (
-                            <span className="text-[8px] font-mono text-[#d4af37] tracking-widest uppercase font-bold bg-[#d4af37]/10 px-1.5 py-0.2">
-                              ATIVO
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* RIGHT COLUMN: Candidate Dossier or Customizer Panel (2/3 width) */}
-              <div className="lg:col-span-2">
-                {isCustomizing ? (
-                  // Customizer Container
-                  <div className="bg-[#060911]/60 p-4 rounded border border-slate-800 space-y-4 animate-in fade-in duration-300">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
-                      <h3 className="text-xs font-bold text-[#d4af37] uppercase tracking-wider font-mono">
-                        Ficha Customizada de Candidato (Novo Registro)
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setIsCustomizing(false)}
-                        className="text-[10px] text-slate-400 hover:text-slate-200 uppercase font-mono font-bold cursor-pointer"
-                      >
-                        Voltar ao Dossiê
-                      </button>
-                    </div>
-                    {/* Inner customizer form rendered dynamically inside step 1 split screen */}
-
-          <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-4 animate-in fade-in duration-300">
-            {/* Basic Info */}
-            <div className="space-y-3">
-              <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider border-b border-slate-800 pb-1">Dados Básicos</h3>
-              
-              {/* Gender Selector */}
-              <div>
-                <label className="text-[11px] text-slate-400 block mb-1 font-semibold">Gênero / Título do Candidato(a):</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGenero('masculino');
-                      setCandidateDna(prev => ({ ...prev, gender: 'masculino' }));
-                    }}
-                    className={`py-1.5 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      genero === 'masculino'
-                        ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-sm'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
-                    }`}
-                  >
-                    <span>👨</span> Masculino (Presidente)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGenero('feminino');
-                      setCandidateDna(prev => ({ ...prev, gender: 'feminino', facialHair: 'nenhum' }));
-                    }}
-                    className={`py-1.5 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      genero === 'feminino'
-                        ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-sm'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
-                    }`}
-                  >
-                    <span>👩</span> Feminino (Presidenta)
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Nome:</label>
-                  <input type="text" value={nome} onChange={(e) => setNome(e.target.value)} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100" />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Sobrenome:</label>
-                  <input type="text" value={sobrenome} onChange={(e) => setSobrenome(e.target.value)} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100" />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Idade:</label>
-                  <input type="number" min="35" max="100" value={idade} onChange={(e) => setIdade(parseInt(e.target.value))} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100" />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Profissão Anterior:</label>
-                  <select value={profissao} onChange={(e) => setProfissao(e.target.value)} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100">
-                    {Object.values(PROFESSION_PROFILES).map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.icone} {p.nome}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-4">
-                    <label className="text-[11px] text-slate-400">Partido Político:</label>
-                    <div className="flex items-center gap-3">
-                      <label className="text-[10px] flex items-center gap-1 cursor-pointer">
-                        <input type="radio" checked={partidoType === 'existente'} onChange={() => setPartidoType('existente')} className="accent-amber-500" /> Existente
-                      </label>
-                      <label className="text-[10px] flex items-center gap-1 cursor-pointer">
-                        <input type="radio" checked={partidoType === 'novo'} onChange={() => setPartidoType('novo')} className="accent-amber-500" /> Novo
-                      </label>
-                    </div>
-                  </div>
-                  {partidoType === 'existente' ? (
-                    <div className="space-y-1">
-                      <select 
-                        value={partido} 
-                        onChange={(e) => {
-                          setPartido(e.target.value);
-                          setPartidoAviso(null);
-                        }} 
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100"
-                      >
-                        {getPartidosDisponiveisParaIdeologia(ideologia).map((p) => (
-                          <option key={p.sigla} value={p.sigla}>
-                            {p.sigla} — {p.nome} [{p.espectroLabel}]
-                          </option>
-                        ))}
-                      </select>
-                      {partidoAviso && (
-                        <p className="text-[10px] text-amber-400/90 flex items-center gap-1 mt-1">
-                          <span>ℹ️</span> {partidoAviso}
-                        </p>
-                      )}
-                      <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
-                        <span>Filtro de aceitação partidária ativo</span>
-                        <span className="text-emerald-400 font-medium">✓ Compatível com {IDEOLOGY_PROFILES[ideologia]?.rotuloCurto}</span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      <input 
-                        type="text" 
-                        placeholder="Ex: PBR (Partido Brasileiro)" 
-                        value={partidoPersonalizado} 
-                        onChange={(e) => setPartidoPersonalizado(e.target.value)} 
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100" 
-                      />
-                      <p className="text-[10px] text-slate-400">
-                        Seu novo partido será registrado com diretrizes ideológicas de <span className="text-amber-400 font-semibold">{IDEOLOGY_PROFILES[ideologia]?.rotuloCurto}</span>.
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Orientação Política:</label>
-                  <select 
-                    value={ideologia} 
-                    onChange={(e) => handleIdeologiaChange(e.target.value as Ideology)} 
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100"
-                  >
-                    {Object.values(IDEOLOGY_PROFILES).map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.icone} {i.nome} ({i.espectro})
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    Define seus aliados naturais no Congresso e restringe os partidos que aceitam sua filiação.
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Slogan de Campanha:</label>
-                <input type="text" value={slogan} onChange={(e) => setSlogan(e.target.value)} className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100" />
-              </div>
-
-              {/* Dynamic Presidential Buffs & Debuffs preview during customization */}
-              <div className="pt-2">
-                <PresidentialBuffsCard 
-                  profissaoId={profissao} 
-                  ideologiaId={ideologia} 
-                  selectedPartidoSigla={partidoType === 'existente' ? partido : undefined} 
-                />
-              </div>
-            </div>
-
-            {/* Avatar & Photo Customization */}
-            <div className="space-y-3 pt-2">
-              <div className="flex items-center gap-2 border-b border-slate-800 pb-1">
-                <input 
-                  type="checkbox" 
-                  id="useCustomAvatar" 
-                  checked={useCustomAvatar} 
-                  onChange={(e) => {
-                    setUseCustomAvatar(e.target.checked);
-                    if (e.target.checked && !candidateDna) {
-                      setCandidateDna(getDeterministicDNA(`${nome}_${partido}`, partido, genero, idade));
-                    }
-                  }} 
-                  className="accent-amber-500 rounded cursor-pointer" 
-                />
-                <label htmlFor="useCustomAvatar" className="text-xs font-bold text-slate-200 uppercase tracking-wider cursor-pointer flex items-center gap-1.5">
-                  <Palette size={14} className="text-amber-400" />
-                  Personalizar Foto / Retrato do Candidato(a) (DNA Modular)
-                </label>
-              </div>
-
-              {useCustomAvatar && (
-                <div className="bg-slate-900/90 p-4 rounded-xl border border-slate-800 space-y-4">
-                  {/* Mode Tabs: Gerador de DNA vs Upload Foto Própria */}
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                    <span className="text-xs text-slate-400 font-semibold">Fonte do Retrato Oficial:</span>
-                    <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
-                      <button
-                        type="button"
-                        onClick={() => setAvatarMode('gerar')}
-                        className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                          avatarMode === 'gerar'
-                            ? 'bg-amber-500 text-slate-950 shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        <Palette size={13} />
-                        <span>Gerador de DNA Modular</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAvatarMode('upload');
-                          if (!uploadedFoto && fileInputRef.current) {
-                            fileInputRef.current.click();
-                          }
-                        }}
-                        className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                          avatarMode === 'upload'
-                            ? 'bg-amber-500 text-slate-950 shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        <Camera size={13} />
-                        <span>Enviar Minha Foto (Upload)</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {avatarMode === 'gerar' ? (
-                    <div className="w-full">
-                      <PoliticianPortraitCustomizer
-                        initialDna={candidateDna}
-                        candidateName={`${nome} ${sobrenome}`.trim()}
-                        partyId={partidoType === 'existente' ? partido : partidoPersonalizado}
-                        gender={genero}
-                        age={idade}
-                        onChange={(newDna) => setCandidateDna(newDna)}
-                      />
-                    </div>
-                  ) : (
-                    <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-start bg-slate-950 p-4 rounded-xl border border-slate-800">
-                      {/* Preview Box for Upload */}
-                      <div className="flex flex-col items-center gap-2 shrink-0">
-                        <div className="w-32 h-32 rounded-2xl bg-slate-900 border-2 border-amber-500/60 flex-shrink-0 overflow-hidden shadow-lg relative group">
-                          {uploadedFoto ? (
-                            <img src={uploadedFoto} alt="Retrato do Presidente" className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 p-2 text-center text-xs">
-                              <Camera size={28} className="mb-1 text-slate-600" />
-                              <span>Nenhuma foto enviada</span>
-                            </div>
-                          )}
-                          {uploadedFoto && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setUploadedFoto(null);
-                                setAvatarMode('gerar');
-                              }}
-                              className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-rose-950/90 text-rose-300 border border-rose-700 hover:scale-110 transition-transform cursor-pointer shadow-md"
-                              title="Remover foto e voltar ao gerador de DNA"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          )}
-                        </div>
-                        <span className="text-[10px] text-slate-400 font-medium text-center">
-                          {uploadedFoto ? '📸 Foto Própria Ativa' : 'Aguardando Upload'}
-                        </span>
-                      </div>
-
-                      <div className="flex-1 w-full space-y-3">
-                        <input 
-                          type="file" 
-                          ref={fileInputRef} 
-                          accept="image/*" 
-                          onChange={handleFileUpload} 
-                          className="hidden" 
-                        />
-                        <div>
-                          <span className="text-xs font-bold text-slate-200 block mb-1">
-                            Coloque sua própria foto na campanha presidencial
-                          </span>
-                          <p className="text-[11px] text-slate-400 mb-2">
-                            Envie um arquivo de imagem (JPEG, PNG ou WEBP) do seu computador ou celular para se colocar como candidato(a) no jogo!
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs flex items-center gap-2 cursor-pointer transition-all shadow-md active:scale-95"
-                          >
-                            <Upload size={14} />
-                            <span>Escolher Foto do Computador / Celular</span>
-                          </button>
-                        </div>
-
-                        <div className="pt-2 border-t border-slate-800/80">
-                          <label className="text-[10px] text-slate-400 block mb-1">Ou colar Link / URL de foto pública:</label>
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              placeholder="https://exemplo.com/minha-foto.jpg"
-                              value={urlInput}
-                              onChange={(e) => setUrlInput(e.target.value)}
-                              className="flex-1 bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500"
-                            />
-                            <button
-                              type="button"
-                              onClick={handleApplyUrl}
-                              className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold text-xs rounded border border-slate-700 cursor-pointer"
-                            >
-                              Aplicar
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
+            </h1>
+            <p className="text-[10px] text-slate-400">
+              Selecione o cargo e a liderança política para assumir o mandato executivo
+            </p>
           </div>
         </div>
-      ) : (
-          // Dossiê Presidencial Completo (Coluna Principal)
-          (() => {
-            const currentScenario = PRESET_SCENARIOS.find(s => s.id === selectedScenarioId) || PRESET_SCENARIOS[0];
-            const pres = currentScenario.presidenteDefault;
-            
-            // Fetch profession and ideology for buffs card extraction
-            const prof = PROFESSION_PROFILES['politico']; // Preset is always 'politico'
-            const ideo = IDEOLOGY_PROFILES[pres.ideologia] || IDEOLOGY_PROFILES['centro'];
-            const partidosCompativeis = getPartidosDisponiveisParaIdeologia(pres.ideologia as any);
 
-            // Combine buffs and debuffs to show in two clean columns
-            const combinedBuffs = [...(prof.buffs || []), ...(ideo.buffs || [])];
-            const combinedDebuffs = [...(prof.debuffs || []), ...(ideo.debuffs || [])];
-
-            return (
-              <div className="bg-[#0c101d] rounded-sm border-2 border-[#d4af37]/25 p-5 sm:p-6 space-y-5 shadow-xl relative overflow-hidden animate-in fade-in duration-300">
-                {/* Background subtle watermarked crest */}
-                <div className="absolute right-[-40px] top-[-45px] text-[180px] text-slate-900/10 pointer-events-none font-bold select-none font-mono">
-                  BR
-                </div>
-
-                {/* Top Header Card */}
-                <div className="flex flex-col sm:flex-row gap-5 items-center sm:items-start border-b border-slate-800 pb-4">
-                  {/* Medium-large highlight photo with dual gold border */}
-                  <div className="relative shrink-0">
-                    <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-sm bg-slate-950 p-1 border-2 border-[#d4af37]/50 shadow-2xl relative overflow-hidden">
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent z-10" />
-                      {pres.foto.startsWith('http') ? (
-                        <img src={pres.foto} alt={pres.nome} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                      ) : (
-                        <span className="flex items-center justify-center w-full h-full text-4xl">{pres.foto}</span>
-                      )}
-                    </div>
-                    <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 bg-rose-950/90 border border-rose-500/40 text-rose-300 font-mono text-[8px] tracking-widest uppercase px-1.5 py-0.5 rounded-sm z-20">
-                      RESTRITO
-                    </span>
-                  </div>
-
-                  <div className="text-center sm:text-left space-y-1.5 flex-1">
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 justify-center sm:justify-start">
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#d4af37]/90 bg-[#d4af37]/10 px-2 py-0.5 rounded-sm border border-[#d4af37]/20">
-                        DOSSIÊ GOVERNAMENTAL #2026-{currentScenario.id.toUpperCase().slice(0, 4)}
-                      </span>
-                    </div>
-                    <h3 className="text-xl sm:text-2xl font-black font-cinzel text-slate-100 tracking-wider">
-                      {pres.nome} {pres.sobrenome}
-                    </h3>
-                    <p className="text-sm font-bold text-amber-300 font-serif italic">
-                      "{pres.slogan}"
-                    </p>
-                    <p className="text-xs text-[#d4af37] uppercase font-mono tracking-wider font-bold">
-                      Mandato: <span className="text-slate-100 font-sans font-normal normal-case italic">"{currentScenario.subtitulo}"</span>
-                    </p>
-                  </div>
-                </div>
-
-                {/* Navigation Tabs (Matte Metal styled) */}
-                <div className="flex flex-wrap border-b border-slate-800">
-                  {(['bio', 'apoio', 'buffs'] as const).map((tab) => {
-                    const labels = {
-                      bio: 'Biografia & Ideologia',
-                      apoio: 'Apoio Político Inicial',
-                      buffs: 'Buffs & Debuffs da Chapa'
-                    };
-                    const isActive = dossierTab === tab;
-                    return (
-                      <button
-                        key={tab}
-                        type="button"
-                        onClick={() => {
-                          sound.playClick();
-                          setDossierTab(tab);
-                        }}
-                        className={`px-4 py-2 text-xs font-bold uppercase tracking-wider font-mono border-t border-x -mb-px transition-all cursor-pointer ${
-                          isActive
-                            ? 'bg-[#060911]/90 text-[#d4af37] border-[#d4af37]/30 border-b-transparent'
-                            : 'bg-transparent text-slate-400 border-transparent hover:text-slate-200'
-                        }`}
-                      >
-                        {labels[tab]}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* TAB CONTENTS */}
-                <div className="min-h-[220px] pt-1">
-                  {dossierTab === 'bio' && (
-                    <div className="space-y-4 animate-in fade-in duration-200">
-                      <div>
-                        <span className="text-[10px] font-mono text-[#d4af37] uppercase font-bold tracking-wider block mb-1">
-                          Resumo Histórico do Candidato:
-                        </span>
-                        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-serif">
-                          {currentScenario.descricao}
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-800/60">
-                        <div className="space-y-1 bg-[#060911]/40 p-2.5 rounded border border-slate-800/80">
-                          <span className="text-[9px] font-mono text-slate-400 uppercase font-bold tracking-wider block">
-                            Orientação Político-Ideológica
-                          </span>
-                          <strong className="text-xs text-[#d4af37] block font-sans">
-                            {ideo.icone} {ideo.nome}
-                          </strong>
-                          <span className="text-[10px] text-slate-400 block font-mono leading-tight">
-                            Espectro: {ideo.espectro.replace('_', ' ').toUpperCase()}
-                          </span>
-                        </div>
-
-                        <div className="space-y-1 bg-[#060911]/40 p-2.5 rounded border border-slate-800/80">
-                          <span className="text-[9px] font-mono text-slate-400 uppercase font-bold tracking-wider block">
-                            Partido de Filiação Principal
-                          </span>
-                          <strong className="text-xs text-[#d4af37] block font-mono font-black">
-                            {pres.partido}
-                          </strong>
-                          <span className="text-[10px] text-slate-400 block leading-tight">
-                            Reputação: <span className="text-slate-300 italic">"{pres.reputacao || 'Membro do Partido'}"</span>
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-800/60">
-                        <span className="text-[9px] font-mono text-[#d4af37] uppercase font-bold block mb-1">
-                          Legendas Estatutariamente Compatíveis no Congresso:
-                        </span>
-                        <div className="flex flex-wrap gap-1 pt-1">
-                          {partidosCompativeis.map((p) => {
-                            const isSelf = p.sigla === pres.partido;
-                            return (
-                              <span 
-                                key={p.sigla} 
-                                className={`text-[9px] px-2 py-0.5 rounded-sm border font-mono font-bold tracking-wider ${
-                                  isSelf
-                                    ? 'bg-amber-500/15 border-amber-500 text-amber-300'
-                                    : 'bg-slate-950 border-slate-850 text-slate-400'
-                                }`}
-                              >
-                                {p.sigla}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {dossierTab === 'apoio' && (
-                    <div className="space-y-4 animate-in fade-in duration-200">
-                      <div>
-                        <span className="text-[10px] font-mono text-[#d4af37] uppercase font-bold tracking-wider block mb-1.5">
-                          Composição Legislativa Inicial no Congresso:
-                        </span>
-                        
-                        <div className="grid grid-cols-3 gap-2.5 text-center pt-1">
-                          <div className="bg-emerald-950/20 border border-emerald-900/40 p-2 rounded">
-                            <span className="text-[9px] font-mono text-emerald-400 uppercase font-bold block">
-                              Base do Governo
-                            </span>
-                            <strong className="text-base font-mono text-emerald-300 block font-black pt-0.5">
-                              {currentScenario.modificadores.baseCongresso} dep.
-                            </strong>
-                            <span className="text-[8px] text-emerald-500/80 font-mono block">
-                              Aliados fiéis
-                            </span>
-                          </div>
-
-                          <div className="bg-[#060911]/80 border border-slate-800 p-2 rounded">
-                            <span className="text-[9px] font-mono text-slate-400 uppercase font-bold block">
-                              Independentes / Centrão
-                            </span>
-                            <strong className="text-base font-mono text-slate-300 block font-black pt-0.5">
-                              {513 - currentScenario.modificadores.baseCongresso - currentScenario.modificadores.oposicaoCongresso} dep.
-                            </strong>
-                            <span className="text-[8px] text-slate-500 font-mono block">
-                              Suscetíveis a cargos
-                            </span>
-                          </div>
-
-                          <div className="bg-rose-950/20 border border-rose-900/40 p-2 rounded">
-                            <span className="text-[9px] font-mono text-rose-400 uppercase font-bold block">
-                              Oposição Declarada
-                            </span>
-                            <strong className="text-base font-mono text-rose-300 block font-black pt-0.5">
-                              {currentScenario.modificadores.oposicaoCongresso} dep.
-                            </strong>
-                            <span className="text-[8px] text-rose-500/80 font-mono block">
-                              Veto-override agressivo
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-800/60">
-                        <span className="text-[10px] font-mono text-[#d4af37] uppercase font-bold tracking-wider block mb-2">
-                          Ficha Macroeconômica na Transição Presidencial:
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                          <div className="bg-slate-950 p-2 rounded border border-slate-850">
-                            <span className="text-[8px] text-slate-400 uppercase font-mono block">PIB Inicial</span>
-                            <strong className="text-xs font-mono text-slate-100 font-bold">+{currentScenario.modificadores.pibGrowth}%</strong>
-                          </div>
-                          <div className="bg-slate-950 p-2 rounded border border-slate-850">
-                            <span className="text-[8px] text-slate-400 uppercase font-mono block">Inflação</span>
-                            <strong className="text-xs font-mono text-slate-100 font-bold">{currentScenario.modificadores.inflation}% a.a.</strong>
-                          </div>
-                          <div className="bg-slate-950 p-2 rounded border border-slate-850">
-                            <span className="text-[8px] text-slate-400 uppercase font-mono block">Taxa Selic</span>
-                            <strong className="text-xs font-mono text-slate-100 font-bold">{currentScenario.modificadores.selic}% a.a.</strong>
-                          </div>
-                          <div className="bg-slate-950 p-2 rounded border border-slate-850">
-                            <span className="text-[8px] text-slate-400 uppercase font-mono block">Câmbio Oficial</span>
-                            <strong className="text-xs font-mono text-slate-100 font-bold">R$ {currentScenario.modificadores.dolar.toFixed(2)}</strong>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {dossierTab === 'buffs' && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in duration-200">
-                      {/* Coluna Verde Sóbrio: Vantagens (Buffs) */}
-                      <div className="bg-emerald-950/20 border border-emerald-900/30 p-4 rounded-sm space-y-2.5">
-                        <div className="text-emerald-400 font-mono text-[11px] tracking-wider uppercase font-bold border-b border-emerald-500/20 pb-1.5 mb-1 flex items-center gap-1.5">
-                          <span>✓</span> VANTAGENS DA CHAPA
-                        </div>
-                        <div className="space-y-2 max-h-[220px] overflow-y-auto pr-0.5">
-                          {combinedBuffs.map((b, idx) => {
-                            const pill = parseToStatPill(b, 'buff');
-                            return (
-                              <div key={idx} className="space-y-0.5 text-left" title={pill.original}>
-                                <div className="flex items-center gap-1.5 text-xs text-emerald-300 font-sans font-bold">
-                                  <span>{pill.icon || '▪'}</span>
-                                  <span>{pill.label}</span>
-                                </div>
-                                <p className="text-[10px] text-slate-400 leading-tight pl-4">
-                                  {pill.original.split(':')[1]?.trim() || pill.original}
-                                </p>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Coluna Vermelha Executivo: Desvantagens (Debuffs) */}
-                      <div className="bg-rose-950/20 border border-rose-900/30 p-4 rounded-sm space-y-2.5">
-                        <div className="text-rose-400 font-mono text-[11px] tracking-wider uppercase font-bold border-b border-rose-500/20 pb-1.5 mb-1 flex items-center gap-1.5">
-                          <span>⚠</span> DESVANTAGENS DA CHAPA
-                        </div>
-                        <div className="space-y-2 max-h-[220px] overflow-y-auto pr-0.5">
-                          {combinedDebuffs.map((d, idx) => {
-                            const pill = parseToStatPill(d, 'debuff');
-                            return (
-                              <div key={idx} className="space-y-0.5 text-left" title={pill.original}>
-                                <div className="flex items-center gap-1.5 text-xs text-rose-300 font-sans font-bold">
-                                  <span>{pill.icon || '▪'}</span>
-                                  <span>{pill.label}</span>
-                                </div>
-                                <p className="text-[10px] text-slate-400 leading-tight pl-4">
-                                  {pill.original.split(':')[1]?.trim() || pill.original}
-                                </p>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })()
+        {onClose && (
+          <button
+            onClick={() => {
+              sound.playClick();
+              onClose();
+            }}
+            className="px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-red-950/40 text-slate-400 hover:text-red-300 border border-slate-700 hover:border-red-500/40 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+          >
+            <X size={14} />
+            <span>Voltar ao Menu</span>
+          </button>
         )}
-      </div>
-    </div>
-  </div>
-)}
+      </header>
 
-        {step === 2 && (
-          <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-300">
-            {/* Header */}
-            <div className="text-center space-y-1.5">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-950/90 border border-indigo-500/50 text-xl flex items-center justify-center mx-auto shadow-inner text-indigo-400">
-                <Compass size={22} />
-              </div>
-              <h2 className="text-2xl font-bold font-cinzel text-slate-100">
-                Plano de Governo & Diretrizes Estratégicas
-              </h2>
-              <p className="text-xs text-slate-400 max-w-2xl mx-auto">
-                Para vencer as eleições, você firmou compromissos perante o eleitorado. Selecione <strong>exatamente 3 propostas</strong> que ditarão os rumos da sua presidência. Cada diretriz concede <strong>bônus permanentes (buffs)</strong>, impõe <strong>custos de governabilidade (debuffs)</strong> e exige uma meta audaciosa ao fim dos 4 anos.
-              </p>
+      {/* Main Workspace Body */}
+      <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+        
+        {/* ========================================================================= */}
+        {/* LEFT COLUMN: Segmented 3-part Bar & Candidate / Entity Cards              */}
+        {/* ========================================================================= */}
+        <div className="w-full lg:w-[460px] xl:w-[480px] shrink-0 bg-[#0a0e19] border-r border-slate-800/80 flex flex-col h-full overflow-hidden">
+          
+          {/* BARRA DIVIDIDA EM 3 NO TOPO DOS CARDS: PRESIDENTE | GOVERNADOR | PREFEITO */}
+          <div className="p-3 bg-[#0e1322] border-b border-slate-800 shrink-0">
+            <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#060911] rounded-xl border border-slate-700/80 shadow-inner">
+              
+              {/* 1. PRESIDENTE */}
+              <button
+                id="tab-cargo-presidente"
+                onClick={() => {
+                  sound.playClick();
+                  setCargoAtivo('PRESIDENTE');
+                }}
+                className={`py-2.5 px-2 rounded-lg text-xs font-bold font-sans uppercase tracking-wider transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer ${
+                  cargoAtivo === 'PRESIDENTE'
+                    ? 'bg-gradient-to-r from-amber-600 to-amber-500 text-slate-950 font-black shadow-md shadow-amber-950/40 border border-amber-300'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                }`}
+              >
+                <Landmark size={14} className={cargoAtivo === 'PRESIDENTE' ? 'text-slate-950' : 'text-amber-400'} />
+                <span>Presidente</span>
+              </button>
+
+              {/* 2. GOVERNADOR */}
+              <button
+                id="tab-cargo-governador"
+                onClick={() => {
+                  sound.playClick();
+                  setCargoAtivo('GOVERNADOR');
+                  setSelectedUf(selectedGovUf);
+                }}
+                className={`py-2.5 px-2 rounded-lg text-xs font-bold font-sans uppercase tracking-wider transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer ${
+                  cargoAtivo === 'GOVERNADOR'
+                    ? 'bg-gradient-to-r from-amber-600 to-amber-500 text-slate-950 font-black shadow-md shadow-amber-950/40 border border-amber-300'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                }`}
+              >
+                <Building size={14} className={cargoAtivo === 'GOVERNADOR' ? 'text-slate-950' : 'text-amber-400'} />
+                <span>Governador</span>
+              </button>
+
+              {/* 3. PREFEITO */}
+              <button
+                id="tab-cargo-prefeito"
+                onClick={() => {
+                  sound.playClick();
+                  setCargoAtivo('PREFEITO');
+                  setSelectedUf(prefeitoSelectedUf);
+                }}
+                className={`py-2.5 px-2 rounded-lg text-xs font-bold font-sans uppercase tracking-wider transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer ${
+                  cargoAtivo === 'PREFEITO'
+                    ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-black shadow-md shadow-emerald-950/40 border border-emerald-300'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                }`}
+              >
+                <Building2 size={14} className={cargoAtivo === 'PREFEITO' ? 'text-white' : 'text-emerald-400'} />
+                <span>Prefeito</span>
+              </button>
+
             </div>
+          </div>
 
-            {/* 3 Selected Slots Visualizer */}
-            <div className="p-3.5 bg-slate-950/80 rounded-xl border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-300 flex items-center gap-1.5">
-                  <Target size={14} className="text-indigo-400" />
-                  Eixos Estratégicos Selecionados ({selectedPromises.length} / 3)
-                </span>
-                <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                  selectedPromises.length === 3 
-                    ? 'bg-emerald-950 text-emerald-300 border border-emerald-700' 
-                    : 'bg-amber-950/80 text-amber-300 border border-amber-800'
-                }`}>
-                  {selectedPromises.length === 3 ? 'Plano de Governo Completo!' : `Faltam ${3 - selectedPromises.length} proposta(s)`}
-                </span>
-              </div>
+          {/* LISTA DINÂMICA DE CARDS CONFORME A ESFERA */}
+          <div className="flex-1 overflow-y-auto p-3 space-y-2.5 custom-scrollbar">
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {[0, 1, 2].map((slotIdx) => {
-                  const promiseId = selectedPromises[slotIdx];
-                  const p = promiseId ? AVAILABLE_PROMISES.find(item => item.id === promiseId) : null;
+            {/* ========================================================= */}
+            {/* CARDS DE PRESIDENTE: CANDIDATOS + CARD DE PERSONALIZADO   */}
+            {/* ========================================================= */}
+            {cargoAtivo === 'PRESIDENTE' && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between px-1 text-[11px] font-mono text-amber-400/80 uppercase font-semibold">
+                  <span>Candidatos Presidenciais Cadastrados</span>
+                  <span>{PRESET_SCENARIOS.length} Chapas</span>
+                </div>
 
-                  if (p) {
-                    return (
-                      <div 
-                        key={slotIdx}
-                        className="p-2.5 rounded-lg bg-indigo-950/40 border border-indigo-500/60 flex items-center justify-between text-xs group"
-                      >
-                        <div className="flex items-center gap-2 min-w-0 pr-1">
-                          <span className="text-base shrink-0">{p.icone}</span>
-                          <div className="truncate">
-                            <span className="text-[10px] text-indigo-400 font-bold uppercase block">Eixo #{slotIdx + 1}</span>
-                            <span className="font-bold text-slate-100 truncate block">{p.titulo}</span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleTogglePromise(p.id)}
-                          className="text-slate-400 hover:text-rose-400 p-1 rounded hover:bg-slate-800/80 transition-colors shrink-0"
-                          title="Remover proposta"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    );
-                  }
-
+                {/* Cards dos Candidatos Predefinidos */}
+                {PRESET_SCENARIOS.map((scen) => {
+                  const isSelected = !isCustomPresident && selectedScenarioId === scen.id;
                   return (
-                    <div 
-                      key={slotIdx}
-                      className="p-2.5 rounded-lg border border-dashed border-slate-800 bg-slate-900/30 flex items-center justify-center text-slate-500 text-xs text-center"
-                    >
-                      <span>+ Escolha o {slotIdx + 1}º Eixo</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Category Filter Chips */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-              <span className="text-slate-500 text-[11px] font-medium flex items-center gap-1 mr-1 shrink-0">
-                <Filter size={12} /> Categoria:
-              </span>
-              {(['Todas', 'Economia', 'Social', 'Institucional', 'Segurança & Setorial'] as const).map(cat => {
-                const count = cat === 'Todas' 
-                  ? AVAILABLE_PROMISES.length 
-                  : AVAILABLE_PROMISES.filter(p => p.categoria === cat).length;
-                const isActive = promiseCategory === cat;
-
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      sound.playClick();
-                      setPromiseCategory(cat);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer ${
-                      isActive 
-                        ? 'bg-indigo-600 text-white shadow-sm' 
-                        : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-slate-200'
-                    }`}
-                  >
-                    <span>{cat}</span>
-                    <span className={`text-[10px] px-1 rounded-full ${isActive ? 'bg-indigo-700 text-indigo-100' : 'bg-slate-900 text-slate-500'}`}>
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Promises Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-3 max-h-[50vh] overflow-y-auto pr-1">
-              {AVAILABLE_PROMISES
-                .filter(p => promiseCategory === 'Todas' || p.categoria === promiseCategory)
-                .map(promise => {
-                  const isSelected = selectedPromises.includes(promise.id);
-                  const selectionIndex = selectedPromises.indexOf(promise.id);
-                  const isLimitReached = selectedPromises.length >= 3 && !isSelected;
-
-                  return (
-                    <div 
-                      key={promise.id} 
+                    <div
+                      key={scen.id}
+                      id={`card-pres-${scen.id}`}
                       onClick={() => {
-                        if (!isLimitReached || isSelected) {
-                          handleTogglePromise(promise.id);
-                        }
+                        sound.playClick();
+                        setIsCustomPresident(false);
+                        setSelectedScenarioId(scen.id);
                       }}
-                      className={`p-3 rounded-md border transition-all h-[180px] flex flex-col justify-between relative cursor-pointer select-none group overflow-hidden ${
-                        isSelected 
-                          ? 'border-2 border-amber-500 bg-amber-950/20 shadow-md shadow-amber-500/10' 
-                          : isLimitReached
-                            ? 'bg-[#04060b]/50 border-slate-900 opacity-50 cursor-not-allowed'
-                            : 'bg-[#070a12] border-slate-800/80 hover:border-[#d4af37]/30 hover:bg-[#0c101d]'
+                      className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3 relative overflow-hidden group ${
+                        isSelected
+                          ? 'bg-gradient-to-r from-[#192238] to-[#121929] border-amber-400/90 shadow-lg shadow-amber-950/30 ring-1 ring-amber-400/40'
+                          : 'bg-[#0f1422] hover:bg-[#141b2d] border-slate-800 hover:border-slate-700'
                       }`}
                     >
-                      {/* Top Info Layout */}
-                      <div className="space-y-1">
-                        <div className="flex items-start justify-between gap-1.5">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-xl shrink-0 p-1 rounded bg-[#020408] border border-slate-800/60">
-                              {promise.icone}
-                            </span>
-                            <div className="truncate">
-                              <strong className="text-[12px] text-slate-100 font-bold block truncate leading-none">
-                                {promise.titulo}
-                              </strong>
-                              <span className="text-[9px] text-slate-400 block truncate font-sans font-medium mt-1">
-                                {promise.categoria}
-                              </span>
-                            </div>
-                          </div>
+                      {isSelected && (
+                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-amber-400 shadow-sm shadow-amber-400"></div>
+                      )}
 
-                          <div className="flex items-center gap-1 shrink-0">
-                            {/* Info icon hint */}
-                            <span className="text-slate-500 hover:text-amber-400 text-[10px] px-1 font-mono transition-colors" title="Passe o mouse para ler a descrição detalhada e efeitos">
-                              [ℹ]
-                            </span>
-                            {isSelected && (
-                              <span className="text-amber-400 bg-amber-950/40 border border-amber-500/40 rounded-full p-0.5 shadow-sm" title={`Selecionado: Eixo #${selectionIndex + 1}`}>
-                                <Check size={11} strokeWidth={3} />
-                              </span>
-                            )}
+                      {/* Foto do Candidato */}
+                      <div className="relative shrink-0">
+                        {scen.presidenteDefault.foto ? (
+                          <img
+                            src={scen.presidenteDefault.foto}
+                            alt={scen.nome}
+                            referrerPolicy="no-referrer"
+                            className="w-14 h-14 rounded-xl object-cover border border-amber-500/40 shadow-md bg-slate-900"
+                          />
+                        ) : (
+                          <div className="w-14 h-14 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400">
+                            <User size={22} />
                           </div>
-                        </div>
+                        )}
+                        <span className="absolute -bottom-1.5 -right-1 bg-amber-500 text-slate-950 font-black text-[9px] px-1.5 py-0.2 rounded-md shadow font-mono">
+                          {scen.presidenteDefault.partido}
+                        </span>
+                      </div>
 
-                        {/* Subtitle / Meta */}
-                        <div className="flex items-center justify-between text-[9px] font-mono text-slate-400 border-b border-slate-800/50 pb-1 mt-0.5">
-                          <span className="truncate max-w-[120px]" title={promise.subtitulo}>{promise.subtitulo}</span>
-                          <span className="text-amber-400 font-bold shrink-0" title={`Meta aos 48 meses: ${promise.alvoFormatado}`}>
-                            🎯 {promise.alvoFormatado}
+                      {/* Informações da Chapa */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-1 mb-0.5">
+                          <h3 className="text-xs font-bold text-slate-100 truncate font-sans">
+                            {scen.nome}
+                          </h3>
+                          <span className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded ${
+                            scen.dificuldade === 'facil' 
+                              ? 'bg-emerald-950 text-emerald-300 border border-emerald-800/60'
+                              : scen.dificuldade === 'hardcore'
+                                ? 'bg-red-950 text-red-300 border border-red-800/60'
+                                : 'bg-blue-950 text-blue-300 border border-blue-800/60'
+                          }`}>
+                            {scen.dificuldade}
                           </span>
                         </div>
+
+                        <p className="text-[11px] text-amber-300/90 font-medium truncate italic">
+                          "{scen.presidenteDefault.slogan}"
+                        </p>
+
+                        <p className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">
+                          {scen.subtitulo} • {IDEOLOGY_PROFILES[scen.presidenteDefault.ideologia]?.rotuloCurto || scen.presidenteDefault.ideologia}
+                        </p>
                       </div>
 
-                      {/* Stat Badges Footer (1 Linha) */}
-                      <div className="flex flex-wrap gap-1 mt-auto overflow-hidden max-h-[46px] w-full pt-1 border-t border-slate-800/40">
-                        {/* Buffs */}
-                        {promise.buffs.map((b, i) => {
-                          const pill = parseToStatPill(b, 'buff');
-                          return (
-                            <span
-                              key={`buff-${i}`}
-                              title={pill.original}
-                              className="bg-emerald-950/40 border border-emerald-800/40 text-emerald-400 font-mono text-[9px] px-1 py-0.2 rounded-sm shrink-0 flex items-center gap-0.5 select-none hover:bg-emerald-900/30 transition-colors"
-                            >
-                              {pill.icon && <span className="scale-75">{pill.icon}</span>}
-                              <span>{pill.label}</span>
-                            </span>
-                          );
-                        })}
-
-                        {/* Debuffs */}
-                        {promise.debuffs.map((d, i) => {
-                          const pill = parseToStatPill(d, 'debuff');
-                          return (
-                            <span
-                              key={`debuff-${i}`}
-                              title={pill.original}
-                              className="bg-rose-950/40 border border-rose-800/40 text-rose-400 font-mono text-[9px] px-1 py-0.2 rounded-sm shrink-0 flex items-center gap-0.5 select-none hover:bg-rose-900/30 transition-colors"
-                            >
-                              {pill.icon && <span className="scale-75">{pill.icon}</span>}
-                              <span>{pill.label}</span>
-                            </span>
-                          );
-                        })}
-                      </div>
-
-                      {/* Hover Context Tooltip Overlay (Internal, Zero-clipping) */}
-                      <div className="absolute inset-0 bg-[#070a12]/98 border border-[#d4af37]/40 rounded-md p-2.5 text-[10px] leading-relaxed text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-30 pointer-events-none flex flex-col justify-between overflow-y-auto no-scrollbar">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-1 border-b border-slate-800 pb-1">
-                            <span className="text-sm shrink-0">{promise.icone}</span>
-                            <span className="font-bold font-sans text-amber-400 truncate text-[11px]">{promise.titulo}</span>
-                          </div>
-                          <p className="text-slate-300 font-sans leading-snug">{promise.descricao}</p>
-                        </div>
-
-                        <div className="space-y-1 mt-1 border-t border-slate-800/60 pt-1 shrink-0">
-                          {promise.efeitoImediatoDescricao && (
-                            <div className="text-[9px] leading-none">
-                              <strong className="text-amber-400 font-mono">⚡ Partida: </strong>
-                              <span className="text-slate-400">{promise.efeitoImediatoDescricao}</span>
-                            </div>
-                          )}
-                          {promise.efeitoMensalDescricao && (
-                            <div className="text-[9px] leading-none mt-1">
-                              <strong className="text-sky-400 font-mono">📅 Mensal: </strong>
-                              <span className="text-slate-400">{promise.efeitoMensalDescricao}</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
+                      <ChevronRight size={16} className={`shrink-0 transition-transform ${isSelected ? 'text-amber-400 translate-x-0.5' : 'text-slate-600 group-hover:text-slate-400'}`} />
                     </div>
                   );
                 })}
-            </div>
+
+                {/* ÚLTIMO CARD: CRIAR CANDIDATO PERSONALIZADO */}
+                <div
+                  id="card-pres-customizado"
+                  onClick={() => {
+                    sound.playClick();
+                    setIsCustomPresident(true);
+                  }}
+                  className={`p-3.5 rounded-xl border-2 border-dashed transition-all cursor-pointer flex items-center gap-3 relative overflow-hidden group ${
+                    isCustomPresident
+                      ? 'bg-gradient-to-r from-amber-950/40 via-amber-900/20 to-[#121929] border-amber-400 shadow-xl shadow-amber-950/40 ring-1 ring-amber-400'
+                      : 'bg-amber-950/10 hover:bg-amber-950/20 border-amber-500/40 hover:border-amber-400/80 text-amber-200'
+                  }`}
+                >
+                  <div className={`w-14 h-14 rounded-xl border flex items-center justify-center shrink-0 transition-all ${
+                    isCustomPresident
+                      ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-lg shadow-amber-500/40'
+                      : 'bg-amber-500/20 border-amber-500/40 text-amber-300 group-hover:scale-105'
+                  }`}>
+                    <UserPlus size={24} />
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="text-xs font-bold text-amber-300 uppercase tracking-wider font-sans">
+                        Criar Candidato Personalizado
+                      </h3>
+                      <Sparkles size={13} className="text-amber-400 animate-pulse" />
+                    </div>
+                    <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                      Monte sua própria chapa com partido, foto, ideologia e metas sob medida.
+                    </p>
+                  </div>
+
+                  <ChevronRight size={16} className={`shrink-0 ${isCustomPresident ? 'text-amber-400' : 'text-amber-500/60'}`} />
+                </div>
+
+              </div>
+            )}
+
+            {/* ========================================================= */}
+            {/* CARDS DE GOVERNADOR: OS 27 GOVERNADORES DA FEDERAÇÃO      */}
+            {/* ========================================================= */}
+            {cargoAtivo === 'GOVERNADOR' && (
+              <div className="space-y-2.5">
+                {/* Search Bar de Governador */}
+                <div className="relative">
+                  <Search size={14} className="absolute left-3 top-2.5 text-slate-500" />
+                  <input
+                    type="text"
+                    value={buscaGov}
+                    onChange={(e) => setBuscaGov(e.target.value)}
+                    placeholder="Filtrar por nome, Estado ou Partido..."
+                    className="w-full pl-9 pr-3 py-2 bg-[#060911] border border-slate-700/80 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between px-1 text-[11px] font-mono text-amber-400/80 uppercase font-semibold">
+                  <span>Palácios dos Governos Estaduais</span>
+                  <span>{governadoresFiltrados.length} Governadores</span>
+                </div>
+
+                {governadoresFiltrados.map((gov) => {
+                  const isSelected = selectedGovUf === gov.uf;
+                  return (
+                    <div
+                      key={gov.uf}
+                      id={`card-gov-${gov.uf}`}
+                      onClick={() => {
+                        sound.playClick();
+                        setSelectedGovUf(gov.uf);
+                        setSelectedUf(gov.uf);
+                      }}
+                      className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3 relative overflow-hidden group ${
+                        isSelected
+                          ? 'bg-gradient-to-r from-[#192238] to-[#121929] border-amber-400 shadow-lg shadow-amber-950/30 ring-1 ring-amber-400/40'
+                          : 'bg-[#0f1422] hover:bg-[#141b2d] border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      {isSelected && (
+                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-amber-400 shadow-sm shadow-amber-400"></div>
+                      )}
+
+                      {/* Retrato do Governador */}
+                      <div className="relative shrink-0">
+                        <img
+                          src={gov.portrait}
+                          alt={gov.governadorNome}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = '/photos/governador_generic.jpg';
+                          }}
+                          className="w-14 h-14 rounded-xl object-cover border border-amber-500/40 shadow-md bg-slate-900"
+                        />
+                        <span className="absolute -bottom-1 -left-1 bg-slate-900 text-amber-400 border border-amber-500/50 font-black text-[9px] px-1 py-0.2 rounded font-mono">
+                          {gov.uf}
+                        </span>
+                        <span className="absolute -bottom-1 -right-1 bg-amber-500 text-slate-950 font-black text-[9px] px-1.5 py-0.2 rounded-md shadow font-mono">
+                          {gov.governadorPartido}
+                        </span>
+                      </div>
+
+                      {/* Info do Governador */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-1 mb-0.5">
+                          <h3 className="text-xs font-bold text-slate-100 truncate font-sans">
+                            {gov.governadorNome}
+                          </h3>
+                          <span className="text-[10px] text-emerald-400 font-mono font-bold">
+                            {gov.aprovacaoLocal}% aprov.
+                          </span>
+                        </div>
+
+                        <p className="text-[11px] text-amber-300/90 font-medium truncate">
+                          Governo de {gov.nome}
+                        </p>
+
+                        <p className="text-[10px] text-slate-400 truncate mt-0.5">
+                          PIB R$ {gov.pibBi} Bi • {gov.populacao} hab. • Cap. {gov.capital}
+                        </p>
+                      </div>
+
+                      <ChevronRight size={16} className={`shrink-0 transition-transform ${isSelected ? 'text-amber-400 translate-x-0.5' : 'text-slate-600 group-hover:text-slate-400'}`} />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* ========================================================= */}
+            {/* CARDS DE PREFEITO: 3 NÍVEIS DE DRILL-DOWN                 */}
+            {/* 1) ESTADOS -> 2) MACRORREGIÕES -> 3) PREFEITOS           */}
+            {/* ========================================================= */}
+            {cargoAtivo === 'PREFEITO' && (
+              <div className="space-y-2.5">
+                
+                {/* ------------------------------------------------------------- */}
+                {/* NÍVEL 1: SELEÇÃO DE ESTADO (Cards de cada um dos 27 Estados)   */}
+                {/* ------------------------------------------------------------- */}
+                {prefeitoDrillLevel === 'estados' && (
+                  <div className="space-y-2.5">
+                    {/* Search Bar de Estados */}
+                    <div className="relative">
+                      <Search size={14} className="absolute left-3 top-2.5 text-slate-500" />
+                      <input
+                        type="text"
+                        value={buscaPrefeito}
+                        onChange={(e) => setBuscaPrefeito(e.target.value)}
+                        placeholder="Buscar Estado ou Capital..."
+                        className="w-full pl-9 pr-3 py-2 bg-[#060911] border border-slate-700/80 rounded-xl text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between px-1 text-[11px] font-mono text-emerald-400/80 uppercase font-semibold">
+                      <span>1º Passo: Escolha o Estado</span>
+                      <span>{estadosFiltradosPrefeito.length} Estados</span>
+                    </div>
+
+                    {estadosFiltradosPrefeito.map((est) => {
+                      const macros = BRAZIL_MICROREGIONS_BY_UF[est.uf] || [];
+                      const totalCidades = macros.reduce((acc, m) => acc + m.municipios.length, 0);
+
+                      return (
+                        <div
+                          key={est.uf}
+                          id={`card-pref-estado-${est.uf}`}
+                          onClick={() => {
+                            sound.playClick();
+                            setPrefeitoSelectedUf(est.uf);
+                            setSelectedUf(est.uf);
+                            setPrefeitoDrillLevel('macrorregioes');
+                            if (macros.length > 0) {
+                              setPrefeitoSelectedMacro(macros[0]);
+                              if (macros[0].municipios && macros[0].municipios.length > 0) {
+                                setSelectedMayorMuni(macros[0].municipios[0]);
+                              }
+                            }
+                          }}
+                          className="p-3 rounded-xl border border-slate-800 bg-[#0f1422] hover:bg-[#131d2e] hover:border-emerald-500/50 transition-all cursor-pointer flex items-center justify-between gap-3 group"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="w-11 h-11 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center font-mono font-black text-emerald-300 text-sm shadow-inner group-hover:scale-105 transition-transform">
+                              {est.uf}
+                            </div>
+
+                            <div>
+                              <h3 className="text-xs font-bold text-slate-100 group-hover:text-emerald-300 transition-colors">
+                                {est.nome}
+                              </h3>
+                              <p className="text-[10px] text-slate-400">
+                                Capital: {est.capital} • {est.populacao} hab.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="text-right flex items-center gap-2">
+                            <span className="text-[10px] font-mono bg-emerald-950 text-emerald-300 border border-emerald-800/60 px-2 py-0.5 rounded-full">
+                              {macros.length} Regiões ({totalCidades} Prefeitos)
+                            </span>
+                            <ChevronRight size={16} className="text-slate-500 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all" />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* ------------------------------------------------------------- */}
+                {/* NÍVEL 2: MACRORREGIÕES DO ESTADO SELECIONADO                   */}
+                {/* ------------------------------------------------------------- */}
+                {prefeitoDrillLevel === 'macrorregioes' && (
+                  <div className="space-y-2.5">
+                    {/* Botão de Retorno */}
+                    <button
+                      onClick={() => {
+                        sound.playClick();
+                        setPrefeitoDrillLevel('estados');
+                      }}
+                      className="w-full p-2 rounded-xl bg-[#060911] hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-emerald-400 flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    >
+                      <ArrowLeft size={14} />
+                      <span>Voltar aos Estados ({currentPrefeitoState.nome} - {prefeitoSelectedUf})</span>
+                    </button>
+
+                    <div className="flex items-center justify-between px-1 text-[11px] font-mono text-emerald-400/80 uppercase font-semibold">
+                      <span>2º Passo: Macrorregiões de {currentPrefeitoState.nome}</span>
+                      <span>{macrorregioesDoEstado.length} Regiões</span>
+                    </div>
+
+                    {macrorregioesDoEstado.map((macro) => {
+                      const isSelected = prefeitoSelectedMacro?.id === macro.id;
+                      return (
+                        <div
+                          key={macro.id}
+                          id={`card-pref-macro-${macro.id}`}
+                          onClick={() => {
+                            sound.playClick();
+                            setPrefeitoSelectedMacro(macro);
+                            setPrefeitoDrillLevel('prefeitos');
+                            if (macro.municipios && macro.municipios.length > 0) {
+                              setSelectedMayorMuni(macro.municipios[0]);
+                            }
+                          }}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col gap-1.5 group ${
+                            isSelected
+                              ? 'bg-gradient-to-r from-emerald-950/40 to-[#121929] border-emerald-400 shadow-lg shadow-emerald-950/30'
+                              : 'bg-[#0f1422] hover:bg-[#141d2e] border-slate-800 hover:border-emerald-500/40'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <Layers size={15} className="text-emerald-400 shrink-0" />
+                              <h3 className="text-xs font-bold text-slate-100 group-hover:text-emerald-300">
+                                {macro.nome}
+                              </h3>
+                            </div>
+                            <span className="text-[10px] font-mono bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 px-2 py-0.5 rounded-full">
+                              {macro.municipios.length} Prefeitos
+                            </span>
+                          </div>
+
+                          <p className="text-[10px] text-slate-400 line-clamp-1">
+                            {macro.perfilEconomico}
+                          </p>
+
+                          <div className="flex items-center justify-between pt-1 border-t border-slate-800 text-[9px] text-slate-500">
+                            <span>Logística: {macro.qualidadeLogistica}</span>
+                            <span className="text-emerald-400 font-semibold flex items-center gap-1">
+                              Ver Prefeitos <ChevronRight size={12} />
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* ------------------------------------------------------------- */}
+                {/* NÍVEL 3: PREFEITOS DA MACRORREGIÃO (Todos jogáveis!)          */}
+                {/* ------------------------------------------------------------- */}
+                {prefeitoDrillLevel === 'prefeitos' && (
+                  <div className="space-y-2.5">
+                    {/* Botão de Retorno para Macrorregiões */}
+                    <button
+                      onClick={() => {
+                        sound.playClick();
+                        setPrefeitoDrillLevel('macrorregioes');
+                      }}
+                      className="w-full p-2 rounded-xl bg-[#060911] hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-emerald-400 flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    >
+                      <ArrowLeft size={14} />
+                      <span>Voltar às Regiões ({prefeitoSelectedMacro?.nome || 'Região'})</span>
+                    </button>
+
+                    <div className="flex items-center justify-between px-1 text-[11px] font-mono text-emerald-400/80 uppercase font-semibold">
+                      <span>3º Passo: Prefeitos da Região (Todos Jogáveis)</span>
+                      <span>{prefeitosDaMacrorregiao.length} Prefeituras</span>
+                    </div>
+
+                    {prefeitosDaMacrorregiao.map((muni) => {
+                      const isSelected = selectedMayorMuni?.id === muni.id;
+                      const mayorCanonicalId = getMayorCanonicalId(muni.uf, muni.nome, muni.id);
+                      const mayorStaticDna = getMayorStaticDna({
+                        id: mayorCanonicalId,
+                        municipioId: muni.id,
+                        municipioNome: muni.nome,
+                        uf: muni.uf,
+                        prefeitoNome: muni.prefeitoNome,
+                        prefeitoPartido: muni.prefeitoPartido,
+                        dna: (muni as any).dna
+                      });
+
+                      return (
+                        <div
+                          key={muni.id}
+                          id={`card-pref-muni-${muni.id}`}
+                          onClick={() => {
+                            sound.playClick();
+                            setSelectedMayorMuni(muni);
+                          }}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3 relative overflow-hidden group ${
+                            isSelected
+                              ? 'bg-gradient-to-r from-emerald-950/50 to-[#121929] border-emerald-400 shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-400/40'
+                              : 'bg-[#0f1422] hover:bg-[#141d2e] border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          {isSelected && (
+                            <div className="absolute left-0 top-0 bottom-0 w-1 bg-emerald-400 shadow-sm shadow-emerald-400"></div>
+                          )}
+
+                          <div className="w-12 h-12 rounded-xl bg-slate-950 border border-emerald-500/40 overflow-hidden shrink-0 shadow-inner">
+                            <PoliticianPortrait
+                              identifier={mayorCanonicalId}
+                              name={muni.prefeitoNome}
+                              partyId={muni.prefeitoPartido}
+                              photoUrl={muni.foto}
+                              dna={mayorStaticDna}
+                              size="sm"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-1 mb-0.5">
+                              <h3 className="text-xs font-bold text-slate-100 truncate font-sans">
+                                {muni.nome}
+                              </h3>
+                              <span className="text-[9px] font-mono bg-emerald-500 text-slate-950 font-black px-1.5 py-0.2 rounded shadow">
+                                {muni.prefeitoPartido}
+                              </span>
+                            </div>
+
+                            <p className="text-[11px] text-emerald-300 font-semibold truncate">
+                              Prefeito(a) {muni.prefeitoNome}
+                            </p>
+
+                            <p className="text-[10px] text-slate-400 truncate mt-0.5">
+                              Pop: {muni.populacao} • PIB: R$ {muni.pibBi} Bi • {muni.uf}
+                            </p>
+                          </div>
+
+                          <ChevronRight size={16} className={`shrink-0 transition-transform ${isSelected ? 'text-emerald-400 translate-x-0.5' : 'text-slate-600 group-hover:text-slate-400'}`} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+              </div>
+            )}
+
           </div>
-        )}
-
-        {/* Start Action */}
-
-        <div className="flex items-center justify-end gap-3 pt-2">
-          {onClose && (
-            <button
-              onClick={step === 1 ? onClose : () => setStep(1)}
-              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
-            >
-              {step === 1 ? 'Cancelar' : 'Voltar'}
-            </button>
-          )}
-          <button
-            onClick={handleStart}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-8 py-3 rounded-xl font-bold text-sm shadow-xl cursor-pointer transition-all active:scale-95 ${
-              step === 2 && selectedPromises.length !== 3
-                ? 'bg-slate-700 text-slate-400 border border-slate-600 cursor-not-allowed opacity-80'
-                : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white'
-            }`}
-          >
-            <Play size={16} className="fill-current" />
-            <span>
-              {step === 1 
-                ? 'Avançar para Propostas' 
-                : selectedPromises.length === 3 
-                  ? 'Subir a Rampa do Planalto' 
-                  : `Selecione 3 Promessas (${selectedPromises.length}/3)`}
-            </span>
-          </button>
         </div>
-      </div>
 
-      {/* Popover de Dossiê Flutuante ao passar o mouse */}
-      {step === 1 && <CandidateHoverDossier candidate={hoveredCandidate} />}
+        {/* ========================================================================= */}
+        {/* RIGHT / MAIN WORKSPACE: Interactive Brazil Map & Detailed Launch Dossier */}
+        {/* ========================================================================= */}
+        <div className="flex-1 bg-[#070b14] flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
+          
+          {/* MAPA DO BRASIL INTERATIVO */}
+          <div className="flex-1 flex flex-col items-center justify-center p-4 border-b lg:border-b-0 lg:border-r border-slate-800/80 relative min-h-[380px]">
+            <MapaBrasilInterativo
+              selectedUf={cargoAtivo === 'PREFEITO' ? prefeitoSelectedUf : selectedUf}
+              onSelectUf={handleMapStateClick}
+              mode={cargoAtivo}
+              hoveredUf={hoveredUf}
+              onHoverUf={setHoveredUf}
+            />
+          </div>
+
+          {/* PAINEL DE DOSSIÊ DA LIDERANÇA SELECIONADA & BOTÃO DE INÍCIO */}
+          <div className="w-full lg:w-[400px] xl:w-[440px] shrink-0 p-5 bg-[#0b0f1d] flex flex-col justify-between overflow-y-auto space-y-4">
+            
+            {/* 1. SELEÇÃO DE PRESIDENTE */}
+            {cargoAtivo === 'PRESIDENTE' && (
+              <div className="space-y-4">
+                {isCustomPresident ? (
+                  /* Formulário de Candidato Personalizado */
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2 pb-2 border-b border-amber-500/30">
+                      <UserPlus size={18} className="text-amber-400" />
+                      <h2 className="text-sm font-bold text-amber-300 uppercase tracking-wider font-sans">
+                        Ficha do Candidato Presidencial
+                      </h2>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">Nome</label>
+                        <input
+                          type="text"
+                          value={customNome}
+                          onChange={(e) => setCustomNome(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-[#060911] border border-slate-700 rounded-lg text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">Sobrenome</label>
+                        <input
+                          type="text"
+                          value={customSobrenome}
+                          onChange={(e) => setCustomSobrenome(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-[#060911] border border-slate-700 rounded-lg text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">Partido</label>
+                        <input
+                          type="text"
+                          value={customPartido}
+                          onChange={(e) => setCustomPartido(e.target.value.toUpperCase())}
+                          className="w-full px-2.5 py-1.5 bg-[#060911] border border-slate-700 rounded-lg text-xs text-amber-400 font-bold uppercase focus:border-amber-400 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">Ideologia</label>
+                        <select
+                          value={customIdeologia}
+                          onChange={(e) => setCustomIdeologia(e.target.value as Ideology)}
+                          className="w-full px-2 py-1.5 bg-[#060911] border border-slate-700 rounded-lg text-xs text-slate-200 focus:border-amber-400 focus:outline-none"
+                        >
+                          {Object.entries(IDEOLOGY_PROFILES).map(([key, prof]) => (
+                            <option key={key} value={key}>{prof.rotuloCurto}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-mono text-slate-400 block mb-1">Slogan de Campanha</label>
+                      <input
+                        type="text"
+                        value={customSlogan}
+                        onChange={(e) => setCustomSlogan(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-[#060911] border border-slate-700 rounded-lg text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
+                      />
+                    </div>
+
+                    {/* Foto Upload ou URL */}
+                    <div>
+                      <label className="text-[10px] font-mono text-slate-400 block mb-1">Foto Oficial</label>
+                      <div className="flex items-center gap-2">
+                        {customFoto ? (
+                          <img src={customFoto} alt="Custom" className="w-12 h-12 rounded-lg object-cover border border-amber-400 shadow" />
+                        ) : (
+                          <div className="w-12 h-12 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center text-slate-500">
+                            <Camera size={18} />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Upload size={13} />
+                          <span>Carregar Foto</span>
+                        </button>
+                        <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  /* Dossiê do Presidente Selecionado */
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-3 p-3 rounded-xl bg-[#060911] border border-slate-800">
+                      {currentPresidentScenario.presidenteDefault.foto ? (
+                        <img
+                          src={currentPresidentScenario.presidenteDefault.foto}
+                          alt={currentPresidentScenario.nome}
+                          referrerPolicy="no-referrer"
+                          className="w-16 h-16 rounded-xl object-cover border-2 border-amber-400 shadow-lg shrink-0 bg-slate-900"
+                        />
+                      ) : (
+                        <div className="w-16 h-16 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 shrink-0">
+                          <User size={24} />
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black text-[10px] font-mono">
+                            {currentPresidentScenario.presidenteDefault.partido}
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            {IDEOLOGY_PROFILES[currentPresidentScenario.presidenteDefault.ideologia]?.rotuloCurto}
+                          </span>
+                        </div>
+                        <h2 className="text-sm font-bold text-slate-100 truncate font-sans mt-0.5">
+                          {currentPresidentScenario.nome}
+                        </h2>
+                        <p className="text-[11px] text-amber-300 italic truncate">
+                          "{currentPresidentScenario.presidenteDefault.slogan}"
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-[#060911] border border-slate-800 space-y-2">
+                      <h4 className="text-[10px] font-mono text-amber-400/90 uppercase font-bold tracking-wider">
+                        Panorama Político & Desafios 2026
+                      </h4>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {currentPresidentScenario.descricao}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-center font-mono">
+                      <div className="p-2 rounded-lg bg-[#060911] border border-slate-800">
+                        <span className="text-[9px] text-slate-500 uppercase block">Base no Congresso</span>
+                        <span className="text-xs font-bold text-emerald-400">
+                          {currentPresidentScenario.modificadores.baseCongresso} Deputados
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[#060911] border border-slate-800">
+                        <span className="text-[9px] text-slate-500 uppercase block">Popularidade Inicial</span>
+                        <span className="text-xs font-bold text-amber-400">
+                          {currentPresidentScenario.modificadores.popularidadeGeral}% Aprov.
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 2. SELEÇÃO DE GOVERNADOR */}
+            {cargoAtivo === 'GOVERNADOR' && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 p-3 rounded-xl bg-[#060911] border border-slate-800">
+                  <img
+                    src={currentGovernor.portrait}
+                    alt={currentGovernor.governadorNome}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = '/photos/governador_generic.jpg';
+                    }}
+                    className="w-16 h-16 rounded-xl object-cover border-2 border-amber-400 shadow-lg shrink-0 bg-slate-900"
+                  />
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded bg-slate-800 text-amber-400 border border-amber-500/40 font-black text-[10px] font-mono">
+                        ESTADO DE {currentGovernor.uf}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-black text-[10px] font-mono">
+                        {currentGovernor.governadorPartido}
+                      </span>
+                    </div>
+                    <h2 className="text-sm font-bold text-slate-100 truncate font-sans mt-0.5">
+                      {currentGovernor.governadorNome}
+                    </h2>
+                    <p className="text-[11px] text-slate-400 truncate">
+                      Capital: {currentGovernor.capital} • {currentGovernor.populacao} habitantes
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-[#060911] border border-slate-800 space-y-2">
+                  <h4 className="text-[10px] font-mono text-amber-400/90 uppercase font-bold tracking-wider">
+                    Perfil Socioeconômico de {currentGovernor.nome}
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {currentGovernor.vocacoes.map((voc, i) => (
+                      <span key={i} className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700 font-mono">
+                        {voc}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-center font-mono">
+                  <div className="p-2 rounded-lg bg-[#060911] border border-slate-800">
+                    <span className="text-[9px] text-slate-500 uppercase block">PIB Estadual</span>
+                    <span className="text-xs font-bold text-emerald-400">
+                      R$ {currentGovernor.pibBi} Bilhões
+                    </span>
+                  </div>
+                  <div className="p-2 rounded-lg bg-[#060911] border border-slate-800">
+                    <span className="text-[9px] text-slate-500 uppercase block">Aprovação no Estado</span>
+                    <span className="text-xs font-bold text-amber-400">
+                      {currentGovernor.aprovacaoLocal}% Aprov.
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 3. SELEÇÃO DE PREFEITO */}
+            {cargoAtivo === 'PREFEITO' && (
+              <div className="space-y-4">
+                {selectedMayorMuni ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-3 p-3 rounded-xl bg-[#060911] border border-emerald-500/40">
+                      <div className="w-16 h-16 rounded-xl bg-slate-950 border-2 border-emerald-400 overflow-hidden shrink-0 shadow-lg">
+                        <PoliticianPortrait
+                          identifier={getMayorCanonicalId(selectedMayorMuni.uf, selectedMayorMuni.nome, selectedMayorMuni.id)}
+                          name={selectedMayorMuni.prefeitoNome}
+                          partyId={selectedMayorMuni.prefeitoPartido}
+                          photoUrl={selectedMayorMuni.foto}
+                          dna={getMayorStaticDna({
+                            id: getMayorCanonicalId(selectedMayorMuni.uf, selectedMayorMuni.nome, selectedMayorMuni.id),
+                            municipioId: selectedMayorMuni.id,
+                            municipioNome: selectedMayorMuni.nome,
+                            uf: selectedMayorMuni.uf,
+                            prefeitoNome: selectedMayorMuni.prefeitoNome,
+                            prefeitoPartido: selectedMayorMuni.prefeitoPartido,
+                            dna: (selectedMayorMuni as any).dna
+                          })}
+                          size="md"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40 font-black text-[10px] font-mono">
+                            {selectedMayorMuni.uf} • MUNICÍPIO
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-black text-[10px] font-mono">
+                            {selectedMayorMuni.prefeitoPartido}
+                          </span>
+                        </div>
+                        <h2 className="text-sm font-bold text-slate-100 truncate font-sans mt-0.5">
+                          {selectedMayorMuni.nome}
+                        </h2>
+                        <p className="text-[11px] text-emerald-300 font-semibold truncate">
+                          Prefeito(a) {selectedMayorMuni.prefeitoNome}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-[#060911] border border-slate-800 space-y-2">
+                      <h4 className="text-[10px] font-mono text-emerald-400/90 uppercase font-bold tracking-wider">
+                        Macrorregião & Consórcio Intermunicipal
+                      </h4>
+                      <p className="text-xs text-slate-300">
+                        {prefeitoSelectedMacro?.nome || 'Região Metropolitana'}
+                      </p>
+                      <p className="text-[10px] text-slate-400 leading-relaxed italic">
+                        {prefeitoSelectedMacro?.perfilEconomico || 'Polo regional com forte vocação produtiva e comercial.'}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-center font-mono">
+                      <div className="p-2 rounded-lg bg-[#060911] border border-slate-800">
+                        <span className="text-[9px] text-slate-500 uppercase block">PIB Municipal</span>
+                        <span className="text-xs font-bold text-emerald-400">
+                          R$ {selectedMayorMuni.pibBi} Bilhões
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-lg bg-[#060911] border border-slate-800">
+                        <span className="text-[9px] text-slate-500 uppercase block">População</span>
+                        <span className="text-xs font-bold text-amber-400">
+                          {selectedMayorMuni.populacao}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center p-6 text-slate-400 space-y-2">
+                    <Building2 size={32} className="mx-auto text-slate-600" />
+                    <p className="text-xs">Selecione um município na lista ao lado para inspecionar a prefeitura.</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* BOTÃO PRINCIPAL DE AÇÃO / INÍCIO DE MANDATO */}
+            <div className="pt-3 border-t border-slate-800">
+              <button
+                id="btn-iniciar-mandato"
+                onClick={handleStartCurrentMandate}
+                style={{
+                  background: cargoAtivo === 'PREFEITO'
+                    ? 'radial-gradient(circle at 50% 0%, #059669 0%, #064e3b 100%)'
+                    : 'radial-gradient(circle at 50% 0%, #d97706 0%, #78350f 100%)',
+                  border: cargoAtivo === 'PREFEITO' ? '2px solid #34d399' : '2px solid #fbbf24',
+                  boxShadow: 'inset 0 1px 2px rgba(255,255,255,0.4), 0 8px 20px rgba(0,0,0,0.6)'
+                }}
+                className="w-full py-3.5 px-4 rounded-xl text-white font-bold font-sans uppercase tracking-widest text-xs hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-2.5 shadow-xl"
+              >
+                <Play size={16} className="fill-current" />
+                <span>
+                  {cargoAtivo === 'PRESIDENTE'
+                    ? 'Iniciar Mandato Presidencial'
+                    : cargoAtivo === 'GOVERNADOR'
+                      ? `Assumir Governo de ${currentGovernor.nome}`
+                      : `Assumir Prefeitura de ${selectedMayorMuni?.nome || 'Município'}`}
+                </span>
+              </button>
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
     </div>
   );
 };

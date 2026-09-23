@@ -49,6 +49,40 @@ export interface TraitDefinition {
  * Registro oficial de traços com efeitos base e modificadores dinâmicos por Cargo (Title ID)
  */
 export const TRAITS_REGISTRY: Record<string, TraitDefinition> = {
+  // Dedo-duro (Delator Premiado da PGR)
+  dedo_duro: {
+    id: 'dedo_duro',
+    name: 'Dedo-duro',
+    category: 'politico',
+    icone: '🐀',
+    description: 'Firmou acordo de delação premiada com o Ministério Público Federal para escapar da cadeia, entregando todo o esquema ilícito e seus cúmplices. Sofre repúdio generalizado no meio político.',
+    baseEffect: {
+      description: '-50 de Opinião Geral com toda a classe política e bancadas partidárias',
+      modifiers: {
+        opiniaoGeral: -50,
+        aprovacaoGeral: -25
+      }
+    },
+    titleModifiers: {
+      [TITLE_IDS.TITLE_DEPUTY]: {
+        titleId: TITLE_IDS.TITLE_DEPUTY,
+        titleName: 'Deputado Federal',
+        description: '-50 de Opinião com o Planalto e Bancadas; perda severa de capital de articulação',
+        modifiers: {
+          coesaBancada: -40,
+          articulacaoPolitica: -30
+        }
+      },
+      [TITLE_IDS.TITLE_MINISTER]: {
+        titleId: TITLE_IDS.TITLE_MINISTER,
+        titleName: 'Ministro de Estado',
+        description: 'Excluído de investigações em troca de delação; repúdio unânime no parlamento',
+        modifiers: {
+          articulacaoPolitica: -40
+        }
+      }
+    }
+  },
   // 1. Orador Populista (Exemplo canônico da especificação)
   orador_populista: {
     id: 'orador_populista',
@@ -729,6 +763,9 @@ export function getTraitDefinition(traitKey: string): TraitDefinition {
   }
   if (normKey.includes('desenvolv') || normKey.includes('obras')) {
     return TRAITS_REGISTRY['desenvolvimentista'];
+  }
+  if (normKey.includes('dedo') || normKey.includes('delat') || normKey.includes('traidor')) {
+    return TRAITS_REGISTRY['dedo_duro'];
   }
 
   // Trait genérico procedural

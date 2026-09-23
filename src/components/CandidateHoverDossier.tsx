@@ -224,7 +224,7 @@ export const CandidateHoverDossier: React.FC<CandidateHoverDossierProps> = ({ ca
 
             return (
               <div 
-                key={trait.id || idx}
+                key={`cand-trait-${trait.id || 'trait'}-${idx}`}
                 className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border shadow-xs ${badgeColorClass}`}
                 title={traitObj.description || trait.description}
               >

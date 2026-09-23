@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { GameState, MonthlyDecision, LawProject } from '../types';
 import { sound } from '../utils/audio';
 import { Avatar } from './Avatar';
+import { MonthlyDecisionsCard } from './MonthlyDecisionsCard';
 import { MandateStatisticsModal } from './MandateStatisticsModal';
 import { PoliticianDossierModal } from './PoliticianDossierModal';
 import { DebugBadge } from './DebugBadge';
@@ -156,7 +157,7 @@ export const GabineteTab: React.FC<GabineteTabProps> = ({
                 <div className="flex items-center gap-1.5 mt-2 flex-wrap">
                   {presidentEvaluation.activeTraits.map((t, idx) => (
                     <span
-                      key={idx}
+                      key={`pres-trait-${t.id || idx}-${idx}`}
                       onClick={() => {
                         sound.playClick();
                         setIsDossierOpen(true);
@@ -200,6 +201,15 @@ export const GabineteTab: React.FC<GabineteTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Bloco de Despachos Executivos / Crises Pendentes */}
+      {state.decisoesPendentes && state.decisoesPendentes.length > 0 && (
+        <MonthlyDecisionsCard
+          decisoes={state.decisoesPendentes}
+          onApplyDecision={onApplyDecision}
+          cargo="PRESIDENTE"
+        />
+      )}
 
       {/* Main Grid: Government Plan (Left) & Laws / Quick Acts (Right) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

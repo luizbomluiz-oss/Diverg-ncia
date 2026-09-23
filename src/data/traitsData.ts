@@ -291,6 +291,20 @@ export const TRAIT_ANTAGONISM: Record<string, string[]> = {
 };
 
 export const INITIAL_TRAITS: Record<string, Trait> = {
+  dedo_duro: {
+    id: 'dedo_duro',
+    name: 'Dedo-duro',
+    category: 'personalidade',
+    description: 'Firmou acordo de delação premiada com o Ministério Público Federal, entregando todos os envolvidos em troca de imunidade penal. Rejeitado e isolado por toda a classe política.',
+    statModifiers: {
+      integrity: -5,
+      charisma: -3,
+      articulation: -4,
+      pragmatism: 3
+    },
+    icon: '🐀',
+    effects: { congressOpinion: -50, popularSupport: -20 }
+  },
   dynasty: {
     id: 'dynasty',
     name: 'Herdeiro Político',
@@ -649,21 +663,54 @@ export const INITIAL_TRAITS: Record<string, Trait> = {
     extraEffects: {},
     effects: { popularSupport: 10, marketConfidence: 10 }
   },
-  tecno_burocrata: {
-    id: 'technocrat',
-    name: 'Tecno-burocrata',
+  municipalista: {
+    id: 'municipalista',
+    name: 'Municipalista / Gestor Local',
     category: 'gestao',
-    icon: '📊',
-    description: 'Foco técnico, rigor orçamentário e crença na eficiência administrativa acima da política tradicional.',
+    icon: '🏙️',
+    description: 'Forte atuação voltada aos municípios, descentralização orçamentária e defesa incansável do pacto federativo.',
     statModifiers: {
-      management: 4,
-      pragmatism: 2,
-      charisma: -2
+      management: 3,
+      articulation: 3,
+      strategy: 1
     },
     extraEffects: {
-      amendmentCostMult: 1.15
+      amendmentCostMult: 0.90
     },
-    effects: { marketConfidence: 15, congressOpinion: -10 }
+    effects: { popularSupport: 10, congressOpinion: 10 }
+  },
+  decano: {
+    id: 'decano',
+    name: 'Decano / Experiente',
+    category: 'background',
+    icon: '👴',
+    description: 'Décadas de vida pública e profundo conhecimento dos meandros do poder e da liturgia institucional.',
+    statModifiers: {
+      articulation: 4,
+      strategy: 3,
+      integrity: 1,
+      charisma: 1
+    },
+    extraEffects: {
+      crisisResilience: 15
+    },
+    effects: { congressOpinion: 15, stfOpinion: 10 }
+  },
+  negotiator: {
+    id: 'negotiator',
+    name: 'Habilidoso Negociador',
+    category: 'personalidade',
+    icon: '🤝',
+    description: 'Capaz de costurar acordos improváveis nos bastidores, apaziguar tensões e construir maiorias sólidas.',
+    statModifiers: {
+      articulation: 5,
+      pragmatism: 3,
+      charisma: 2
+    },
+    extraEffects: {
+      amendmentCostMult: 0.85
+    },
+    effects: { congressOpinion: 20 }
   },
   orador_nato: {
     id: 'master_orator',

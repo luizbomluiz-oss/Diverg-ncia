@@ -31,14 +31,15 @@ export const Avatar: React.FC<AvatarProps> = ({
     setImgError(false);
   }, [src]);
 
+  const isGeneric = src === '/photos/governador_generic.jpg' || src === '/photos/prefeito_generic.jpg';
   const isUrl = src && (
     src.startsWith('http://') || 
     src.startsWith('https://') || 
     src.startsWith('/')
-  );
+  ) && !isGeneric;
 
-  // Se houver DNA explícito OU se não for URL válida (ex: emoji '👨‍💼', '👩‍💼', undefined), e usePortraitFallback for true
-  if (dna || (!isUrl && usePortraitFallback) || (imgError && usePortraitFallback)) {
+  // Se houver DNA explícito OU se for genérico OU se não for URL válida (ex: emoji '👨‍💼', '👩‍💼', undefined), e usePortraitFallback for true
+  if (dna || isGeneric || (!isUrl && usePortraitFallback) || (imgError && usePortraitFallback)) {
     return (
       <PoliticianPortrait
         dna={dna}

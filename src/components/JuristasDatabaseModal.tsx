@@ -228,7 +228,7 @@ export const JuristasDatabaseModal: React.FC<JuristasDatabaseModalProps> = ({
                   <div className="flex flex-wrap gap-2">
                     {selectedJurist.traits.map((trait, idx) => (
                       <span
-                        key={idx}
+                        key={`jurist-trait-${trait}-${idx}`}
                         className="px-3 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold flex items-center gap-1.5"
                       >
                         <Sparkles size={12} />

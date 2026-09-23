@@ -405,6 +405,19 @@ export function calculateOpinion(
     }
   }
 
+  // Traço Especial: Dedo-duro (-50 de Opinião Geral)
+  if (hasTraitOrAlias(traitsA, 'dedo_duro', ['dedoduro', 'delator', 'dedo-duro'])) {
+    traitSynergyTotal -= 50;
+    factors.push({
+      id: 'trait_dedo_duro',
+      label: 'Traço: Dedo-duro (Delator da PGR)',
+      shortTag: '[-] Dedo-duro (-50)',
+      value: -50,
+      description: 'Firmou acordo de delação premiada entregando antigos aliados em troca de imunidade penal. Rejeitado e isolado por toda a classe política (-50 de Opinião Geral).',
+      type: 'trait'
+    });
+  }
+
   // ==========================================
   // 3. Histórico Financeiro / Fisiologismo (0 a +30)
   // ==========================================
@@ -514,6 +527,25 @@ export function calculateOpinion(
         shortTag: `[-] Crise de CPI no Congresso (-10)`,
         value: -10,
         description: `Investigações parlamentares em curso aumentam a desconfiança sobre o governo.`,
+        type: 'stability'
+      });
+    }
+
+    // Penalidade por Recusa de Audiência com a PGR (-10 por 12 meses)
+    const isPGRorPresident = 
+      entityA.role === 'PGR' || entityB.role === 'PGR' || 
+      (entityA.cargo && entityA.cargo.toLowerCase().includes('procurador')) || 
+      (entityB.cargo && entityB.cargo.toLowerCase().includes('procurador'));
+
+    if (isPGRorPresident && state.pgr?.penalidadeOpiniaoRecusa && state.pgr.penalidadeOpiniaoRecusa.mesesRestantes > 0) {
+      const pen = state.pgr.penalidadeOpiniaoRecusa;
+      stabilityScore += pen.valor;
+      factors.push({
+        id: 'pgr_recusa_audiencia_penalidade',
+        label: 'Recusa Institucional de Audiência pela PGR',
+        shortTag: `[-] Recusa de Audiência (${pen.valor})`,
+        value: pen.valor,
+        description: `O PGR recusou reunião reservada sobre delação premiada (${pen.mesesRestantes} meses restantes de tensão).`,
         type: 'stability'
       });
     }

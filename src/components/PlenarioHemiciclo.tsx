@@ -1,13 +1,66 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { GameState, Deputado, PoliticalParty } from '../types';
 import { gerarBancoDeputados } from '../data/deputados';
+import { gerarBancoSenadores } from '../data/senadores';
 import { INITIAL_PARTIES } from '../data/parties';
 import { BRAZIL_MAP_PATHS } from '../data/brazilMapData';
 import { Avatar } from './Avatar';
 import { PoliticianPortrait } from './PoliticianPortrait';
 import { calculateInitialOpinionTowardsPresident } from '../utils/relationshipEngine';
 import { PRESET_POLITICIANS_MAP } from '../data/presetPoliticians';
-import { getCachedPoliticianPortrait, fetchPoliticianPortrait } from '../utils/politicianApi';
+import { PRESET_CHARACTER_IDS } from '../types/politician';
+import { getCachedPoliticianPortrait, fetchPoliticianPortrait, EXPLICIT_PORTRAITS } from '../utils/politicianApi';
+import { getOpenPeepsAvatarUrl } from '../utils/portraitGenerator';
+import { PoliticianDossierModal } from './PoliticianDossierModal';
+
+/**
+ * Utilitário de Resolução Estrita de Foto por ID e Entidade
+ */
+export function getDeputyPhotoUrl(dep: Deputado): string {
+  if (!dep) return '/photos/arthur_lira.jpg';
+  
+  // 1. Resolução estrita por ID de Entidade em EXPLICIT_PORTRAITS
+  if (dep.characterId && EXPLICIT_PORTRAITS[String(dep.characterId)]) {
+    return EXPLICIT_PORTRAITS[String(dep.characterId)];
+  }
+  if (dep.id && EXPLICIT_PORTRAITS[String(dep.id)]) {
+    return EXPLICIT_PORTRAITS[String(dep.id)];
+  }
+  if (dep.nome && EXPLICIT_PORTRAITS[dep.nome]) {
+    return EXPLICIT_PORTRAITS[dep.nome];
+  }
+
+  // 2. Autoridades Públicas com Fotos Oficiais Locais
+  if (dep.nome === 'Arthur Lira' || dep.id === 'dep_160541' || dep.id === '160541' || dep.characterId === 1016) {
+    return '/photos/arthur_lira.jpg';
+  }
+  if (dep.nome === 'Rodrigo Pacheco' || dep.id === 'sen_5558' || dep.id === '5558' || dep.characterId === 1015) {
+    return '/photos/rodrigo_pacheco.jpg';
+  }
+  if (dep.nome === 'Sergio Moro' || dep.id === 'sen_5995' || dep.id === '5995') {
+    return '/photos/sergio_moro.jpg';
+  }
+
+  // 3. Foto explícita válida presente no cadastro
+  if (dep.foto && !dep.foto.includes('ui-avatars.com')) {
+    return dep.foto;
+  }
+
+  // 4. Deputado Federal da Câmara com ID numérico oficial
+  const idStr = String(dep.id || '');
+  const digits = idStr.match(/\d+/);
+  if (digits && idStr.startsWith('dep_')) {
+    return `https://www.camara.leg.br/internet/deputado/bandep/${digits[0]}.jpg`;
+  }
+
+  // 5. Senador da República com ID numérico oficial
+  if (digits && idStr.startsWith('sen_')) {
+    return `https://www.senado.leg.br/senadores/img/perfil/${digits[0]}.jpg`;
+  }
+
+  // 6. Gerador Vetorial de Avatares com semente única de DNA/ID
+  return getOpenPeepsAvatarUrl(dep.characterId || dep.id || dep.nome, dep.dna);
+}
 
 interface UfSector {
   uf: string;
@@ -190,6 +243,14 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
     return deps;
   }, [state.deputados]);
 
+  // Master pool of senators (81 únicos)
+  const senatorsPool = useMemo(() => {
+    if (state.senadores && Array.isArray(state.senadores) && state.senadores.length === 81) {
+      return state.senadores;
+    }
+    return gerarBancoSenadores();
+  }, [state.senadores]);
+
   // Helper map for parties
   const partyMap = useMemo(() => {
     const map = new Map<string, PoliticalParty>();
@@ -203,78 +264,81 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
   // Current presiding officer for Câmara / Senado from state.congresso
   const currentPresident = useMemo(() => {
     const occupantId = house === 'camara'
-      ? state.congresso?.presidenteCamaraOccupantId
-      : state.congresso?.presidenteSenadoOccupantId;
+      ? (state.congresso?.presidenteCamaraOccupantId ?? PRESET_CHARACTER_IDS.LIRA)
+      : (state.congresso?.presidenteSenadoOccupantId ?? PRESET_CHARACTER_IDS.PACHECO);
 
-    if (occupantId) {
-      const fromPreset = PRESET_POLITICIANS_MAP[Number(occupantId)];
-      if (fromPreset) {
-        return {
-          id: String(fromPreset.characterId),
-          nome: fromPreset.nome,
-          partidoId: fromPreset.partidoPadrao?.toLowerCase(),
-          partido: fromPreset.partidoPadrao,
-          estado: 'DF',
-          foto: fromPreset.foto,
-          dna: `char_${fromPreset.apelido.toLowerCase()}`,
-          cargo: house === 'camara' ? 'Presidente da Câmara dos Deputados' : 'Presidente do Senado Federal'
-        };
-      }
-      const fromStatePol = state.politicians?.find(p => p.id === occupantId);
-      if (fromStatePol) {
-        return {
-          id: String(fromStatePol.id),
-          nome: fromStatePol.nome,
-          partidoId: fromStatePol.partidoId,
-          partido: fromStatePol.partido,
-          estado: fromStatePol.estado,
-          foto: fromStatePol.foto,
-          dna: fromStatePol.dna,
-          cargo: house === 'camara' ? 'Presidente da Câmara dos Deputados' : 'Presidente do Senado Federal'
-        };
-      }
-      const fromDeps = deputiesPool.find(d => d.id === occupantId || String(d.id) === String(occupantId));
-      if (fromDeps) {
-        return {
-          id: String(fromDeps.id),
-          nome: fromDeps.nome,
-          partidoId: fromDeps.partidoId,
-          partido: fromDeps.partido,
-          estado: fromDeps.estado || fromDeps.uf,
-          foto: fromDeps.foto,
-          dna: fromDeps.dna,
-          cargo: house === 'camara' ? 'Presidente da Câmara dos Deputados' : 'Presidente do Senado Federal'
-        };
-      }
+    // 1. Verificação por characterId de Preset
+    const fromPreset = PRESET_POLITICIANS_MAP[Number(occupantId)];
+    if (fromPreset) {
+      const explicitPhoto = EXPLICIT_PORTRAITS[String(fromPreset.characterId)] || 
+                            EXPLICIT_PORTRAITS[fromPreset.nome] || 
+                            fromPreset.foto;
+      return {
+        id: String(fromPreset.characterId),
+        characterId: fromPreset.characterId,
+        nome: fromPreset.nome,
+        partidoId: fromPreset.partidoPadrao?.toLowerCase(),
+        partido: fromPreset.partidoPadrao,
+        estado: fromPreset.characterId === PRESET_CHARACTER_IDS.LIRA ? 'AL' : 'MG',
+        uf: fromPreset.characterId === PRESET_CHARACTER_IDS.LIRA ? 'AL' : 'MG',
+        foto: explicitPhoto || (fromPreset.characterId === PRESET_CHARACTER_IDS.LIRA ? '/photos/arthur_lira.jpg' : '/photos/rodrigo_pacheco.jpg'),
+        dna: `char_${fromPreset.apelido.toLowerCase()}`,
+        cargo: house === 'camara' ? 'Presidente da Câmara dos Deputados' : 'Presidente do Senado Federal'
+      };
     }
 
-    // Default canonical leaders
-    if (house === 'camara') {
-      const lira = deputiesPool.find(d => String(d.id) === '1016' || String(d.id) === 'dep_204379' || d.nome === 'Arthur Lira');
+    // 2. Verificação no banco de políticos do Estado
+    const fromStatePol = state.politicians?.find(p => p.id === occupantId || p.characterId === Number(occupantId));
+    if (fromStatePol) {
+      const explicitPhoto = EXPLICIT_PORTRAITS[String(fromStatePol.id)] || 
+                            EXPLICIT_PORTRAITS[String(fromStatePol.characterId)] || 
+                            EXPLICIT_PORTRAITS[fromStatePol.nome] || 
+                            fromStatePol.foto;
       return {
-        id: lira?.id || '1016',
-        nome: lira?.nome || 'Arthur Lira',
-        partidoId: lira?.partidoId || 'pp',
-        partido: lira?.partido || 'PP',
-        estado: lira?.estado || lira?.uf || 'AL',
-        foto: lira?.foto || getCachedPoliticianPortrait('Arthur Lira'),
-        dna: lira?.dna || 'char_arthur_lira',
-        cargo: 'Presidente da Câmara dos Deputados'
+        id: String(fromStatePol.id),
+        characterId: fromStatePol.characterId,
+        nome: fromStatePol.nome,
+        partidoId: fromStatePol.partidoId,
+        partido: fromStatePol.partido,
+        estado: fromStatePol.estado,
+        uf: fromStatePol.estado,
+        foto: explicitPhoto || fromStatePol.foto,
+        dna: fromStatePol.dna,
+        cargo: house === 'camara' ? 'Presidente da Câmara dos Deputados' : 'Presidente do Senado Federal'
       };
-    } else {
-      const pacheco = deputiesPool.find(d => String(d.id) === '1015' || String(d.id) === 'sen_5558' || d.nome === 'Rodrigo Pacheco');
+    }
+
+    // 3. Fallback estrito por ID e Nome Canônico
+    if (house === 'senado') {
+      const pacheco = senatorsPool.find(s => s.id === 'sen_5558' || s.characterId === 1015 || s.id === String(occupantId) || s.nome.includes('Pacheco'));
       return {
-        id: pacheco?.id || '1015',
+        id: pacheco?.id || 'sen_5558',
+        characterId: 1015,
         nome: pacheco?.nome || 'Rodrigo Pacheco',
         partidoId: pacheco?.partidoId || 'psd',
         partido: pacheco?.partido || 'PSD',
-        estado: pacheco?.estado || pacheco?.uf || 'MG',
-        foto: pacheco?.foto || getCachedPoliticianPortrait('Rodrigo Pacheco'),
-        dna: pacheco?.dna || 'char_rodrigo_pacheco',
+        estado: pacheco?.estado || 'MG',
+        uf: pacheco?.uf || 'MG',
+        foto: '/photos/rodrigo_pacheco.jpg',
+        dna: 'char_rodrigo_pacheco',
         cargo: 'Presidente do Senado Federal'
       };
+    } else {
+      const lira = deputiesPool.find(d => d.id === 'dep_160541' || d.characterId === 1016 || d.id === String(occupantId) || d.nome.includes('Lira'));
+      return {
+        id: lira?.id || 'dep_160541',
+        characterId: 1016,
+        nome: lira?.nome || 'Arthur Lira',
+        partidoId: lira?.partidoId || 'pp',
+        partido: lira?.partido || 'PP',
+        estado: lira?.estado || 'AL',
+        uf: lira?.uf || 'AL',
+        foto: '/photos/arthur_lira.jpg',
+        dna: 'char_arthur_lira',
+        cargo: 'Presidente da Câmara dos Deputados'
+      };
     }
-  }, [house, state.congresso?.presidenteCamaraOccupantId, state.congresso?.presidenteSenadoOccupantId, state.politicians, deputiesPool]);
+  }, [house, state.congresso?.presidenteCamaraOccupantId, state.congresso?.presidenteSenadoOccupantId, state.politicians, deputiesPool, senatorsPool]);
 
   // Total seats depending on house selection
   const totalSeats = house === 'camara' ? 513 : 81;
@@ -285,31 +349,42 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
   // Sort and filter deputies according to house and groupMode
   const sortedDeputies = useMemo(() => {
     if (house === 'senado') {
-      // Generate 81 senators grouped by 27 UFs (3 per state)
-      const senators: Deputado[] = [];
-      BRAZIL_UFS.forEach((uf, ufIdx) => {
-        for (let i = 1; i <= 3; i++) {
-          const matchingDep = deputiesPool.find(d => (d.estado || d.uf) === uf && d.partidoId) || deputiesPool[ufIdx * 3 + i - 1];
-          const party = partyMap.get(matchingDep?.partidoId?.toLowerCase() || 'pl') || parties[0];
-          senators.push({
-            id: `sen_${uf}_${i}`,
-            nome: matchingDep ? `Sen. ${matchingDep.nome}` : `Senador(a) ${uf}-${i}`,
-            partidoId: party.id,
-            partido: party.sigla,
-            estado: uf,
-            uf: uf,
-            idade: 55,
-            competencia: 70,
-            cadeirasControle: 1,
-            custoApoio: 50,
-            experiencia: 20,
-            traits: matchingDep?.traits || [],
-            foto: matchingDep?.foto || 'https://www.camara.leg.br/internet/deputado/bandep/204379.jpg',
-            bloco: matchingDep?.bloco || (party.posicaoAtual === 'base' ? 'base' : party.posicaoAtual === 'centrao' ? 'centrao' : 'oposicao')
-          });
-        }
-      });
-      return senators;
+      // 81 senadores únicos do banco de dados oficial (3 por UF)
+      const list = [...senatorsPool];
+      if (groupMode === 'estado') {
+        return list.sort((a, b) => {
+          const ufA = (a.estado || a.uf || 'DF').toUpperCase();
+          const ufB = (b.estado || b.uf || 'DF').toUpperCase();
+          const idxA = BRAZIL_UFS.indexOf(ufA);
+          const idxB = BRAZIL_UFS.indexOf(ufB);
+          if (idxA !== idxB) {
+            return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+          }
+          return a.nome.localeCompare(b.nome);
+        });
+      } else if (groupMode === 'partido') {
+        return list.sort((a, b) => {
+          const pA = (a.partido || a.partidoId || '').toUpperCase();
+          const pB = (b.partido || b.partidoId || '').toUpperCase();
+          if (pA !== pB) return pA.localeCompare(pB);
+          return a.nome.localeCompare(b.nome);
+        });
+      } else if (groupMode === 'bloco') {
+        const order: Record<string, number> = { base: 0, centrao: 1, oposicao: 2 };
+        return list.sort((a, b) => {
+          const bA = order[a.bloco as string] ?? 1;
+          const bB = order[b.bloco as string] ?? 1;
+          if (bA !== bB) return bA - bB;
+          return a.nome.localeCompare(b.nome);
+        });
+      } else {
+        // postura
+        return list.sort((a, b) => {
+          const opA = calculateInitialOpinionTowardsPresident(a, state.presidente)?.opinion ?? 0;
+          const opB = calculateInitialOpinionTowardsPresident(b, state.presidente)?.opinion ?? 0;
+          return opB - opA;
+        });
+      }
     }
 
     // Chamber: 513 deputies
@@ -342,6 +417,12 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
         const ufB = (b.estado || b.uf || 'DF').toUpperCase();
         return ufA.localeCompare(ufB);
       });
+    } else if (groupMode === 'postura') {
+      return list.sort((a, b) => {
+        const opA = calculateInitialOpinionTowardsPresident(a, state.presidente)?.opinion ?? 0;
+        const opB = calculateInitialOpinionTowardsPresident(b, state.presidente)?.opinion ?? 0;
+        return opB - opA;
+      });
     } else {
       // Bloco (Base -> Centrão -> Oposição)
       const getBlocoOrder = (d: Deputado) => {
@@ -356,13 +437,10 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
         const orderA = getBlocoOrder(a);
         const orderB = getBlocoOrder(b);
         if (orderA !== orderB) return orderA - orderB;
-        
-        const ufA = (a.estado || a.uf || 'DF').toUpperCase();
-        const ufB = (b.estado || b.uf || 'DF').toUpperCase();
-        return ufA.localeCompare(ufB);
+        return (a.nome || '').localeCompare(b.nome || '');
       });
     }
-  }, [deputiesPool, house, groupMode, partyMap, parties]);
+  }, [house, groupMode, deputiesPool, senatorsPool, partyMap, state.presidente]);
 
   // Combine seats and deputies into mapped seat objects
   const mappedSeats = useMemo(() => {
@@ -830,7 +908,7 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
                 </clipPath>
                 
                 <image
-                  href={currentPresident.foto || 'https://www.camara.leg.br/internet/deputado/bandep/204379.jpg'}
+                  href={currentPresident.foto || (house === 'camara' ? '/photos/arthur_lira.jpg' : '/photos/rodrigo_pacheco.jpg')}
                   x="-21"
                   y="-39"
                   width="42"
@@ -839,7 +917,7 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
                   preserveAspectRatio="xMidYMid slice"
                   referrerPolicy="no-referrer"
                   onError={(e: any) => {
-                    const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(currentPresident.nome)}&background=0f172a&color=fbbf24&size=250&bold=true`;
+                    const fallback = house === 'camara' ? '/photos/arthur_lira.jpg' : '/photos/rodrigo_pacheco.jpg';
                     if (e.currentTarget.getAttribute('href') !== fallback) {
                       e.currentTarget.setAttribute('href', fallback);
                     }
@@ -935,112 +1013,157 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
               );
             })}
 
-            {/* PARLIAMENTARIAN SEAT DOTS (ELECTRONIC VOTING PANEL STYLE) */}
+            {/* PARLIAMENTARIAN SEAT PHOTO NODES (FOTOS REAIS DOS PARLAMENTARES) */}
             {mappedSeats.map((seat, idx) => {
               const isHovered = hoveredDeputy?.deputy.id === seat.deputy.id;
               const isDimmed = !seat.isHighlighted || (hoveredUf && seat.uf !== hoveredUf);
-              const dotRadius = house === 'senado' ? 7 : (isHovered ? 6.5 : 4.2);
+              const seatRadius = house === 'senado' ? 13 : 7.2;
+              const photoUrl = getDeputyPhotoUrl(seat.deputy);
+              const clipId = `seat_photo_clip_${house}_${seat.deputy.id}_${idx}`;
 
               return (
-                <g key={`${seat.deputy.id}_${idx}`} className="transition-all duration-150">
-                  {/* Outer Bezel (Party Color Background) */}
+                <g 
+                  key={`${seat.deputy.id}_${idx}`} 
+                  className="transition-all duration-150 cursor-pointer"
+                  onMouseEnter={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const container = e.currentTarget.closest('.relative')?.getBoundingClientRect();
+                    if (container) {
+                      setHoveredDeputy({
+                        deputy: seat.deputy,
+                        x: rect.left - container.left + rect.width / 2,
+                        y: rect.top - container.top
+                      });
+                    }
+                  }}
+                  onMouseLeave={() => setHoveredDeputy(null)}
+                  onClick={() => {
+                    if (onOpenDossier) {
+                      onOpenDossier(seat.deputy);
+                    } else {
+                      setSelectedDeputyModal(seat.deputy);
+                    }
+                    if (onSelectDeputy) onSelectDeputy(seat.deputy);
+                  }}
+                >
+                  <defs>
+                    <clipPath id={clipId}>
+                      <circle cx={seat.x} cy={seat.y} r={seatRadius} />
+                    </clipPath>
+                  </defs>
+
+                  {/* Party Colored Border Halo */}
                   <circle
                     cx={seat.x}
                     cy={seat.y}
-                    r={dotRadius * 1.55}
+                    r={seatRadius + (house === 'senado' ? 1.8 : 1.2)}
                     fill={seat.color}
-                    opacity={isDimmed ? 0.15 : (isHovered ? 1 : 0.8)}
-                    className="pointer-events-none"
+                    opacity={isDimmed ? 0.2 : 0.95}
                   />
-                  
-                  {/* LED Ambient Halo */}
-                  {!isDimmed && (
-                    <circle
-                      cx={seat.x}
-                      cy={seat.y}
-                      r={dotRadius * 2.5}
-                      fill={seat.color}
-                      opacity={isHovered ? 0.95 : 0.42}
-                      filter="url(#ledDotGlow)"
-                      className="pointer-events-none"
-                    />
-                  )}
 
-                  {/* Photo Node instead of LED Lens */}
-                  <g 
-                    className="transition-all duration-150 cursor-pointer"
-                    onMouseEnter={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const container = e.currentTarget.closest('.relative')?.getBoundingClientRect();
-                      if (container) {
-                        setHoveredDeputy({
-                          deputy: seat.deputy,
-                          x: rect.left - container.left + rect.width / 2,
-                          y: rect.top - container.top
-                        });
+                  {/* Dark navy base background */}
+                  <circle
+                    cx={seat.x}
+                    cy={seat.y}
+                    r={seatRadius}
+                    fill="#0f172a"
+                  />
+
+                  {/* Actual Politician Photo */}
+                  <image
+                    href={photoUrl}
+                    x={seat.x - seatRadius}
+                    y={seat.y - seatRadius}
+                    width={seatRadius * 2}
+                    height={seatRadius * 2}
+                    clipPath={`url(#${clipId})`}
+                    preserveAspectRatio="xMidYMid slice"
+                    referrerPolicy="no-referrer"
+                    opacity={isDimmed ? 0.25 : 1}
+                    onError={(e: any) => {
+                      const fallback = getOpenPeepsAvatarUrl(seat.deputy.characterId || seat.deputy.id || seat.deputy.nome, seat.deputy.dna);
+                      if (e.currentTarget.getAttribute('href') !== fallback) {
+                        e.currentTarget.setAttribute('href', fallback);
                       }
                     }}
-                    onMouseLeave={() => setHoveredDeputy(null)}
-                    onClick={() => {
-                      if (onOpenDossier) {
-                        onOpenDossier(seat.deputy);
-                      } else {
-                        setSelectedDeputyModal(seat.deputy);
-                      }
-                      if (onSelectDeputy) onSelectDeputy(seat.deputy);
-                    }}
-                  >
-                    <clipPath id={`clip_seat_${seat.deputy.id}`}>
-                      <circle cx={seat.x} cy={seat.y} r={dotRadius * 1.3} />
-                    </clipPath>
-                    
-                    <image
-                      href={seat.deputy.foto || getCachedPoliticianPortrait(seat.deputy.nome)}
-                      x={seat.x - dotRadius * 1.3}
-                      y={seat.y - dotRadius * 1.3}
-                      width={dotRadius * 2.6}
-                      height={dotRadius * 2.6}
-                      clipPath={`url(#clip_seat_${seat.deputy.id})`}
-                      preserveAspectRatio="xMidYMid slice"
-                      referrerPolicy="no-referrer"
-                      opacity={isDimmed ? 0.15 : (isHovered ? 0 : 1)}
-                      onError={(e: any) => {
-                        const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(seat.deputy.nome)}&background=0f172a&color=fbbf24&size=150&bold=true`;
-                        if (e.currentTarget.getAttribute('href') !== fallback) {
-                          e.currentTarget.setAttribute('href', fallback);
-                        }
-                      }}
-                    />
-                  </g>
+                  />
 
-                  {/* Dynamic Photo on Hover (Larger) */}
-                  {isHovered && !isDimmed && (
-                    <g className="pointer-events-none transition-all duration-150 z-10">
-                      <clipPath id={`clip_hover_${seat.deputy.id}`}>
-                         <circle cx={seat.x} cy={seat.y} r={dotRadius * 3.5} />
-                      </clipPath>
-                      <image
-                         href={seat.deputy.foto || getCachedPoliticianPortrait(seat.deputy.nome)}
-                         x={seat.x - dotRadius * 3.5}
-                         y={seat.y - dotRadius * 3.5}
-                         width={dotRadius * 7}
-                         height={dotRadius * 7}
-                         clipPath={`url(#clip_hover_${seat.deputy.id})`}
-                         preserveAspectRatio="xMidYMid slice"
-                         referrerPolicy="no-referrer"
-                         onError={(e: any) => {
-                           const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(seat.deputy.nome)}&background=0f172a&color=fbbf24&size=150&bold=true`;
-                           if (e.currentTarget.getAttribute('href') !== fallback) {
-                             e.currentTarget.setAttribute('href', fallback);
-                           }
-                         }}
-                      />
-                      <circle cx={seat.x} cy={seat.y} r={dotRadius * 3.5} fill="none" stroke={seat.color} strokeWidth="1.5" />
-                    </g>
-                  )}
+                  {/* Inner subtle rim stroke */}
+                  <circle
+                    cx={seat.x}
+                    cy={seat.y}
+                    r={seatRadius}
+                    fill="none"
+                    stroke={seat.color}
+                    strokeWidth={house === 'senado' ? 1.5 : 0.8}
+                    opacity={isDimmed ? 0.25 : 0.9}
+                  />
                 </g>
               );
             })}
+
+            {/* FLOATING ENLARGED HOVER LENS OVERLAY */}
+            {hoveredDeputy && (
+              (() => {
+                const hoveredSeat = mappedSeats.find(s => s.deputy.id === hoveredDeputy.deputy.id);
+                if (!hoveredSeat) return null;
+                const hoverRadius = house === 'senado' ? 24 : 18;
+                const photoUrl = getDeputyPhotoUrl(hoveredSeat.deputy);
+                const hoverClipId = `lens_hover_clip_${hoveredSeat.deputy.id}`;
+
+                return (
+                  <g 
+                    className="pointer-events-none transition-all duration-150"
+                    style={{ filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.9))' }}
+                  >
+                    <defs>
+                      <clipPath id={hoverClipId}>
+                        <circle cx={hoveredSeat.x} cy={hoveredSeat.y} r={hoverRadius} />
+                      </clipPath>
+                    </defs>
+
+                    {/* Gold Outer Glow Ring */}
+                    <circle
+                      cx={hoveredSeat.x}
+                      cy={hoveredSeat.y}
+                      r={hoverRadius + 3}
+                      fill="#f59e0b"
+                      opacity={0.95}
+                    />
+
+                    {/* Background */}
+                    <circle
+                      cx={hoveredSeat.x}
+                      cy={hoveredSeat.y}
+                      r={hoverRadius}
+                      fill="#020617"
+                    />
+
+                    {/* Enlarged HD Photo */}
+                    <image
+                      href={photoUrl}
+                      x={hoveredSeat.x - hoverRadius}
+                      y={hoveredSeat.y - hoverRadius}
+                      width={hoverRadius * 2}
+                      height={hoverRadius * 2}
+                      clipPath={`url(#${hoverClipId})`}
+                      preserveAspectRatio="xMidYMid slice"
+                      referrerPolicy="no-referrer"
+                    />
+
+                    {/* Framing Gold Ring */}
+                    <circle
+                      cx={hoveredSeat.x}
+                      cy={hoveredSeat.y}
+                      r={hoverRadius}
+                      fill="none"
+                      stroke="#fbbf24"
+                      strokeWidth={2.5}
+                    />
+                  </g>
+                );
+              })()
+            )}
           </svg>
         </div>
 
@@ -1206,7 +1329,7 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
                 <span className="text-xs text-slate-400 font-semibold block">Atributos e Perfil:</span>
                 <div className="flex flex-wrap gap-1.5">
                   {selectedDeputyModal.traits.map((t, idx) => (
-                    <span key={idx} className="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full border border-slate-700">
+                    <span key={`dep-trait-${t}-${idx}`} className="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full border border-slate-700">
                       {t}
                     </span>
                   ))}

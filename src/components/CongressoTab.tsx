@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { GameState, PoliticalParty, SpecialGroup, BargainAgreement, LawProject, Deputado, Suplente } from '../types';
 import { BANCO_SUPLENTES_DATABASE } from '../data/bancoSuplentes';
 import { SuplentesDatabaseModal } from './SuplentesDatabaseModal';
-import { PlenarioHemiciclo } from './PlenarioHemiciclo';
+import { PlenarioHemiciclo, getDeputyPhotoUrl } from './PlenarioHemiciclo';
 import { sound } from '../utils/audio';
 import { calculateLawVoteEstimate } from '../utils/legislative';
 import { distribuirFundoParaDeputado } from '../utils/desvioCorrupcaoLogic';
@@ -440,18 +440,39 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
           state={state} 
           onOpenDossier={(dep) => {
             sound.playClick();
+            const idStr = String(dep.id || '');
+            const isSenador = idStr.startsWith('sen_') || dep.cargo?.includes('Senad') || dep.characterId === 1015;
+            const isPresCamara = dep.characterId === 1016 || dep.nome === 'Arthur Lira' || dep.cargo?.includes('Presidente da Câmara');
+            const isPresSenado = dep.characterId === 1015 || dep.nome === 'Rodrigo Pacheco' || dep.cargo?.includes('Presidente do Senado');
+
+            const cargo = isPresCamara
+              ? 'Presidente da Câmara dos Deputados'
+              : isPresSenado
+              ? 'Presidente do Senado Federal'
+              : isSenador
+              ? 'Senador da República'
+              : 'Deputado Federal';
+
+            const titleId = isPresCamara
+              ? TITLE_IDS.TITLE_CHAMBER_PRESIDENT
+              : isPresSenado
+              ? TITLE_IDS.TITLE_SENATE_PRESIDENT
+              : isSenador
+              ? TITLE_IDS.TITLE_SENATOR
+              : TITLE_IDS.TITLE_DEPUTY;
+
             setSelectedDossierPolitician({
-              characterId: dep.characterId || 200000,
+              characterId: dep.characterId || (isSenador ? 300000 : 200000),
               nome: dep.nome,
               partido: dep.partido || dep.partidoId?.toUpperCase(),
               estado: dep.estado || dep.uf,
-              cargo: 'Deputado Federal',
-              foto: dep.foto,
+              cargo,
+              foto: getDeputyPhotoUrl(dep),
               traits: dep.traits,
               idade: dep.idade,
               competencia: dep.competencia,
               lealdade: dep.fidelidadeGoverno ?? dep.lealdade,
-              titleId: TITLE_IDS.TITLE_DEPUTY
+              titleId
             });
           }}
         />
@@ -1808,7 +1829,7 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                               <div className="flex flex-wrap gap-1">
                                 {sup.traits.map((t, idx) => (
                                   <span
-                                    key={idx}
+                                    key={`cong-sup-trait-${t}-${idx}`}
                                     className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800"
                                   >
                                     {t}

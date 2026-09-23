@@ -197,38 +197,45 @@ export function getRealisticPortraitUrl(dna: PoliticianDNA, identifier: string |
 export function getOpenPeepsAvatarUrl(seedInput?: string | number, dna?: PoliticianDNA): string {
   const seed = encodeURIComponent(String(seedInput || 'politico'));
   
-  const headVariants = ['afro', 'bangs', 'bangs2', 'bun', 'cornrows', 'dreads1', 'flatTop', 'grayBun', 'grayMedium', 'grayShort', 'long', 'medium1', 'noHair1', 'noHair3', 'pomp', 'shaved1', 'short1', 'short2', 'short3', 'short4', 'short5'];
+  const maleHeadVariants = ['short1', 'short2', 'short3', 'short4', 'short5', 'pomp', 'shaved1', 'afro', 'cornrows', 'dreads1', 'flatTop', 'grayShort', 'medium1', 'noHair1', 'noHair3'];
+  const femaleHeadVariants = ['bangs', 'bangs2', 'bun', 'grayBun', 'grayMedium', 'long', 'medium1', 'short1', 'short2', 'short3'];
   
   let headVariant = dna?.headVariant;
   if (!headVariant && dna?.hairStyle) {
-    if (typeof dna.hairStyle === 'string' && headVariants.includes(dna.hairStyle)) {
+    const list = dna.gender === 'feminino' ? femaleHeadVariants : maleHeadVariants;
+    if (typeof dna.hairStyle === 'string' && (maleHeadVariants.includes(dna.hairStyle) || femaleHeadVariants.includes(dna.hairStyle))) {
       headVariant = dna.hairStyle;
     } else if (typeof dna.hairStyle === 'number') {
-      headVariant = headVariants[(Number(dna.hairStyle) - 1) % headVariants.length];
+      headVariant = list[(Number(dna.hairStyle) - 1) % list.length];
     } else {
       headVariant = String(dna.hairStyle);
     }
   }
-  if (!headVariant) headVariant = 'short1';
+  if (!headVariant) {
+    headVariant = dna?.gender === 'feminino' ? 'medium1' : 'short1';
+  }
 
   let accessoriesVariant = dna?.accessoriesVariant;
-  if (!accessoriesVariant && dna?.eyewear && dna.eyewear !== 'nenhum') {
-    const eyewearMap: Record<string, string> = {
-      oculos_grau: 'glasses',
-      oculos_redondo: 'glasses2',
-      oculos_leitura: 'glasses3',
-      oculos_fino: 'glasses4',
-      oculos_solar: 'sunglasses',
-      glasses: 'glasses',
-      glasses2: 'glasses2',
-      glasses3: 'glasses3',
-      glasses4: 'glasses4',
-      glasses5: 'glasses5',
-      sunglasses: 'sunglasses',
-    };
-    accessoriesVariant = eyewearMap[String(dna.eyewear)] || String(dna.eyewear);
+  if (!accessoriesVariant && dna?.eyewear) {
+    if (dna.eyewear === 'nenhum' || dna.eyewear === 'none') {
+      accessoriesVariant = 'none';
+    } else {
+      const eyewearMap: Record<string, string> = {
+        oculos_grau: 'glasses',
+        oculos_redondo: 'glasses2',
+        oculos_leitura: 'glasses3',
+        oculos_fino: 'glasses4',
+        oculos_solar: 'sunglasses',
+        glasses: 'glasses',
+        glasses2: 'glasses2',
+        glasses3: 'glasses3',
+        glasses4: 'glasses4',
+        glasses5: 'glasses5',
+        sunglasses: 'sunglasses',
+      };
+      accessoriesVariant = eyewearMap[String(dna.eyewear)] || String(dna.eyewear);
+    }
   }
-  const accessoriesProbability = accessoriesVariant && accessoriesVariant !== 'nenhum' ? 100 : 15;
 
   let expressionVariant = dna?.expressionVariant || dna?.expression;
   const expressionMap: Record<string, string> = {
@@ -251,33 +258,34 @@ export function getOpenPeepsAvatarUrl(seedInput?: string | number, dna?: Politic
   if (!expressionVariant) expressionVariant = 'calm';
 
   let facialHairVariant = dna?.facialHairVariant || dna?.facialHair;
-  if (facialHairVariant === 'nenhum') facialHairVariant = undefined;
-  const facialHairMap: Record<string, string> = {
-    barba_curta: 'chin',
-    barba_cerrada: 'full',
-    bigode: 'moustache1',
-    cavanhaque: 'goatee1',
-    barba_cheia: 'full2',
-    barba_lenhador: 'full3',
-    cavanhaque_bigode: 'goatee2',
-    chin: 'chin',
-    full: 'full',
-    full2: 'full2',
-    full3: 'full3',
-    full4: 'full4',
-    goatee1: 'goatee1',
-    goatee2: 'goatee2',
-    moustache1: 'moustache1',
-    moustache2: 'moustache2',
-    moustache3: 'moustache3',
-    moustache4: 'moustache4',
-    moustache5: 'moustache5',
-    moustache6: 'moustache6',
-    moustache7: 'moustache7',
-    moustache9: 'moustache9',
-  };
-  if (facialHairVariant && facialHairMap[String(facialHairVariant)]) {
-    facialHairVariant = facialHairMap[String(facialHairVariant)];
+  if (facialHairVariant === 'nenhum' || facialHairVariant === 'none') {
+    facialHairVariant = 'none';
+  } else if (facialHairVariant) {
+    const facialHairMap: Record<string, string> = {
+      barba_curta: 'chin',
+      barba_cerrada: 'full',
+      bigode: 'moustache1',
+      cavanhaque: 'goatee1',
+      barba_cheia: 'full2',
+      barba_lenhador: 'full3',
+      cavanhaque_bigode: 'goatee2',
+      chin: 'chin',
+      full: 'full',
+      full2: 'full2',
+      full3: 'full3',
+      full4: 'full4',
+      goatee1: 'goatee1',
+      goatee2: 'goatee2',
+      moustache1: 'moustache1',
+      moustache2: 'moustache2',
+      moustache3: 'moustache3',
+      moustache4: 'moustache4',
+      moustache5: 'moustache5',
+      moustache6: 'moustache6',
+      moustache7: 'moustache7',
+      moustache9: 'moustache9',
+    };
+    facialHairVariant = facialHairMap[String(facialHairVariant)] || String(facialHairVariant);
   }
 
   const skinHex = dna?.skinColor ? SKIN_PALETTES[dna.skinColor]?.base?.replace('#', '') : undefined;
@@ -286,17 +294,21 @@ export function getOpenPeepsAvatarUrl(seedInput?: string | number, dna?: Politic
 
   let url = `https://api.dicebear.com/10.x/open-peeps/svg?seed=${seed}`;
   if (headVariant) url += `&headVariant=${headVariant}`;
-  if (accessoriesVariant && accessoriesVariant !== 'nenhum') {
+  
+  if (accessoriesVariant && accessoriesVariant !== 'none' && accessoriesVariant !== 'nenhum') {
     url += `&accessoriesVariant=${accessoriesVariant}&accessoriesProbability=100`;
   } else {
-    url += `&accessoriesProbability=15&accessoriesVariant=glasses,glasses2,glasses3,glasses4,glasses5,sunglasses`;
+    url += `&accessoriesProbability=0`;
   }
+
   if (expressionVariant) url += `&expressionVariant=${expressionVariant}`;
-  if (facialHairVariant) {
-    url += `&facialHairVariant=${facialHairVariant}`;
+  
+  if (facialHairVariant && facialHairVariant !== 'none' && facialHairVariant !== 'nenhum' && dna?.gender !== 'feminino') {
+    url += `&facialHairVariant=${facialHairVariant}&facialHairProbability=100`;
   } else {
-    url += `&facialHairVariant=chin,full,full2,full3,full4,goatee1,goatee2,moustache1,moustache2,moustache3,moustache4,moustache5,moustache6,moustache7,moustache9`;
+    url += `&facialHairProbability=0`;
   }
+
   if (skinHex) url += `&skinColor=${skinHex}`;
   if (hairHex) url += `&hairColor=${hairHex}`;
   if (clothingHex) url += `&clothingColor=${clothingHex}`;
@@ -340,8 +352,25 @@ export function getDeterministicDNA(
   const hairColor = hairColors[absHash % hairColors.length];
   const age = agePref || (45 + (absHash % 28));
 
-  const eyewearList: EyewearType[] = ['nenhum', 'oculos_grau', 'oculos_redondo', 'oculos_fino'];
-  const eyewear = eyewearList[absHash % eyewearList.length];
+  const maleHeadVariants = ['short1', 'short2', 'short3', 'short4', 'short5', 'pomp', 'grayShort', 'medium1', 'afro', 'flatTop'];
+  const femaleHeadVariants = ['bangs', 'bangs2', 'bun', 'grayBun', 'grayMedium', 'long', 'medium1', 'short1'];
+  const headVariant = gender === 'feminino'
+    ? femaleHeadVariants[absHash % femaleHeadVariants.length]
+    : maleHeadVariants[absHash % maleHeadVariants.length];
+
+  const hasGlasses = absHash % 3 === 0;
+  const glassesList = ['glasses', 'glasses2', 'glasses3', 'glasses4'];
+  const accessoriesVariant = hasGlasses ? glassesList[absHash % glassesList.length] : 'none';
+  const eyewear: EyewearType = hasGlasses ? 'oculos_grau' : 'nenhum';
+
+  const maleFacialHairVariants = ['chin', 'full', 'full2', 'goatee1', 'goatee2', 'moustache1'];
+  const hasFacialHair = gender === 'masculino' && absHash % 4 === 0;
+  const facialHairVariant = hasFacialHair ? maleFacialHairVariants[absHash % maleFacialHairVariants.length] : 'none';
+  const facialHair: FacialHairType = hasFacialHair ? 'bigode' : 'nenhum';
+
+  const expressions: ExpressionType[] = ['confiante', 'sorriso', 'serio'];
+  const expressionVariants = ['calm', 'smile', 'serious'];
+  const expIdx = absHash % expressions.length;
 
   const suitStyles: SuitStyleType[] = ['terno_classico', 'terno_moderno', 'terno_colete', 'traje_gala'];
   const suitStyle = suitStyles[absHash % suitStyles.length];
@@ -352,19 +381,78 @@ export function getDeterministicDNA(
     gender,
     skinColor,
     hairStyle,
+    headVariant,
     hairColor,
     eyewear,
+    accessoriesVariant,
     suitStyle,
     suitColor: attire.suitColor,
     tieColor: attire.tieColor,
     shirtColor: attire.shirtColor,
     background: 'azul_oficial',
-    facialHair: gender === 'masculino' && absHash % 4 === 0 ? 'bigode' : 'nenhum',
-    expression: absHash % 3 === 0 ? 'sorriso' : 'confiante',
+    facialHair,
+    facialHairVariant,
+    expression: expressions[expIdx],
+    expressionVariant: expressionVariants[expIdx],
     age,
     pinBadge: true,
-    presidentialSash: absHash % 5 === 0,
+    presidentialSash: false,
   };
+}
+
+/**
+ * Retorna o identificador canônico estável para um prefeito baseado no município e UF
+ */
+export function getMayorCanonicalId(uf?: string, muniNome?: string, muniId?: string): string {
+  if (muniId && muniId.startsWith('pref-')) return muniId;
+  const cleanUf = (uf || 'sp').toLowerCase().trim();
+  const cleanMuni = (muniNome || 'municipio')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  return `pref-${cleanUf}-${cleanMuni}`;
+}
+
+/**
+ * Gera ou recupera o DNA determinístico e 100% estático de um prefeito.
+ * Uma vez calculado para um município/prefeito, o resultado é imutável.
+ */
+export function getMayorStaticDna(muniOrMayor: {
+  id?: string;
+  municipioId?: string;
+  municipioNome?: string;
+  nome?: string;
+  prefeitoNome?: string;
+  uf?: string;
+  partido?: string;
+  prefeitoPartido?: string;
+  dna?: PoliticianDNA;
+}): PoliticianDNA {
+  if (muniOrMayor.dna && muniOrMayor.dna.headVariant && muniOrMayor.dna.skinColor) {
+    return muniOrMayor.dna;
+  }
+
+  const uf = muniOrMayor.uf || 'SP';
+  const muniNome = muniOrMayor.municipioNome || muniOrMayor.nome || 'Capital';
+  const prefNome = muniOrMayor.prefeitoNome || muniOrMayor.nome || 'Prefeito';
+  const partido = muniOrMayor.partido || muniOrMayor.prefeitoPartido || 'MDB';
+  const canonicalId = getMayorCanonicalId(uf, muniNome, muniOrMayor.id || muniOrMayor.municipioId);
+
+  // Determinação de gênero pelo primeiro nome (heurística comum brasileira)
+  const primeiroNome = prefNome.trim().split(' ')[0].toLowerCase();
+  const nomesFemininos = ['ana', 'maria', 'paula', 'carla', 'fernanda', 'juliana', 'patricia', 'marta', 'raquel', 'fatima', 'adriana', 'cinthia', 'elizabeth', 'suely', 'luiza', 'mariana', 'aline', 'camila', 'marina', 'simone', 'soraya', 'gleisi', 'erika', 'tabata', 'tabata'];
+  const isFemale = nomesFemininos.includes(primeiroNome) || primeiroNome.endsWith('a') && !['lucas', 'alexandre', 'jair', 'elias', 'josé', 'marcelo', 'andré'].includes(primeiroNome);
+  const genderPref: 'masculino' | 'feminino' = isFemale ? 'feminino' : 'masculino';
+
+  return getDeterministicDNA(
+    `${canonicalId}-${prefNome}-${partido}`,
+    prefNome,
+    partido,
+    genderPref,
+    50
+  );
 }
 
 export function getPartyAttireColors(partyId?: string, _ideology?: Ideology): { suitColor: string; tieColor: string; shirtColor: string } {
@@ -384,6 +472,99 @@ export function getPartyAttireColors(partyId?: string, _ideology?: Ideology): { 
     tieColor = '#FFFFFF';
   }
   return { suitColor, tieColor, shirtColor };
+}
+
+export function generateOfflineVectorAvatarDataUrl(
+  seedInput?: string | number,
+  name?: string,
+  partyId?: string,
+  dna?: PoliticianDNA
+): string {
+  const seedStr = String(seedInput || name || 'politico');
+  let hash = 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash = (hash << 5) - hash + seedStr.charCodeAt(i);
+    hash |= 0;
+  }
+  const absHash = Math.abs(hash);
+
+  const skinTones = ['#F8D9C0', '#ECC19C', '#DDA876', '#C68B59', '#8D5524', '#553419'];
+  const skin = dna?.skinColor && skinTones[dna.skinColor - 1] ? skinTones[dna.skinColor - 1] : skinTones[absHash % skinTones.length];
+  
+  const hairColors = ['#1C1917', '#44403C', '#78716C', '#D6D3D1', '#292524', '#573010'];
+  const hair = dna?.hairColor === 'grisalho' ? '#A8A29E' : dna?.hairColor === 'branco' ? '#E7E5E4' : (hairColors[absHash % hairColors.length]);
+  
+  const suitColor = dna?.suitColor || (absHash % 2 === 0 ? '#1E293B' : '#0F172A');
+  const tieColor = dna?.tieColor || (partyId === 'PT' ? '#DC2626' : partyId === 'PL' ? '#2563EB' : partyId === 'MDB' ? '#059669' : '#D97706');
+  
+  const initial = (name || seedStr || 'P').trim().charAt(0).toUpperCase();
+
+  const svg = `
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 140" width="100%" height="100%">
+    <defs>
+      <linearGradient id="bg_${absHash}" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#0f172a" />
+        <stop offset="50%" stop-color="#1e293b" />
+        <stop offset="100%" stop-color="#020617" />
+      </linearGradient>
+      <linearGradient id="suit_${absHash}" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="${suitColor}" />
+        <stop offset="100%" stop-color="#020617" />
+      </linearGradient>
+    </defs>
+    <!-- Background -->
+    <rect width="120" height="140" fill="url(#bg_${absHash})" />
+    
+    <!-- Subtle seal pattern in background -->
+    <circle cx="60" cy="55" r="42" fill="none" stroke="#ffffff" stroke-opacity="0.05" stroke-width="2" stroke-dasharray="4,4" />
+    
+    <!-- Neck -->
+    <rect x="52" y="68" width="16" height="22" rx="3" fill="${skin}" opacity="0.9" />
+    
+    <!-- Face / Head -->
+    <ellipse cx="60" cy="52" rx="22" ry="26" fill="${skin}" />
+    
+    <!-- Hair -->
+    <path d="M 38 48 C 38 28, 82 28, 82 48 C 82 40, 75 30, 60 30 C 45 30, 38 40, 38 48 Z" fill="${hair}" />
+    <path d="M 38 45 Q 35 55 40 60 Q 40 45 44 42 Z" fill="${hair}" />
+    <path d="M 82 45 Q 85 55 80 60 Q 80 45 76 42 Z" fill="${hair}" />
+    
+    <!-- Shoulders / Business Suit -->
+    <path d="M 12 140 C 15 95, 38 88, 52 86 L 68 86 C 82 88, 105 95, 108 140 Z" fill="url(#suit_${absHash})" />
+    
+    <!-- White Dress Shirt Collar -->
+    <polygon points="50,86 60,105 70,86 65,86 60,94 55,86" fill="#FFFFFF" />
+    <polygon points="44,86 52,86 60,104 46,95" fill="#F8FAFC" />
+    <polygon points="76,86 68,86 60,104 74,95" fill="#F8FAFC" />
+    
+    <!-- Silk Necktie -->
+    <polygon points="57,93 63,93 64,128 60,135 56,128" fill="${tieColor}" />
+    <polygon points="56,92 64,92 62,99 58,99" fill="${tieColor}" filter="brightness(1.15)" />
+    
+    <!-- Lapels -->
+    <path d="M 38 90 L 52 118 L 46 140 L 26 140 Z" fill="${suitColor}" opacity="0.95" />
+    <path d="M 82 90 L 68 118 L 74 140 L 94 140 Z" fill="${suitColor}" opacity="0.95" />
+    
+    <!-- Eyebrows & Eyes (Minimalist Dignified) -->
+    <ellipse cx="50" cy="51" rx="2.5" ry="1.5" fill="#334155" />
+    <ellipse cx="70" cy="51" rx="2.5" ry="1.5" fill="#334155" />
+    <path d="M 45 46 Q 50 44 55 46" stroke="${hair}" stroke-width="1.8" fill="none" stroke-linecap="round" />
+    <path d="M 65 46 Q 70 44 75 46" stroke="${hair}" stroke-width="1.8" fill="none" stroke-linecap="round" />
+    
+    <!-- Glasses if applicable -->
+    ${dna?.eyewear && dna.eyewear !== 'nenhum' ? `
+      <rect x="43" y="46" width="13" height="10" rx="3" fill="none" stroke="#94a3b8" stroke-width="1.5" />
+      <rect x="64" y="46" width="13" height="10" rx="3" fill="none" stroke="#94a3b8" stroke-width="1.5" />
+      <line x1="56" y1="50" x2="64" y2="50" stroke="#94a3b8" stroke-width="1.5" />
+    ` : ''}
+
+    <!-- Official Badge Pin on Left Lapel -->
+    <circle cx="38" cy="112" r="3.5" fill="#EAB308" stroke="#713F12" stroke-width="0.8" />
+    <circle cx="38" cy="112" r="1.5" fill="#15803D" />
+  </svg>
+  `.trim();
+
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
 export const PRESET_PORTRAITS = [

@@ -151,6 +151,7 @@ export const PRESET_POLITICIANS_MAP: Record<number, PoliticianProfile> = {
     apelido: 'Pacheco',
     partidoPadrao: 'PSD',
     cargoHistorico: 'Presidente do Senado Federal',
+    foto: '/photos/rodrigo_pacheco.jpg',
     traits: ['lawyer', 'diplomat', 'conciliator', 'ex_deputy']
   },
   [PRESET_CHARACTER_IDS.LIRA]: {
@@ -160,6 +161,7 @@ export const PRESET_POLITICIANS_MAP: Record<number, PoliticianProfile> = {
     apelido: 'Lira',
     partidoPadrao: 'PP',
     cargoHistorico: 'Presidente da Câmara dos Deputados',
+    foto: '/photos/arthur_lira.jpg',
     traits: ['coronel', 'ex_deputy', 'pragmatic', 'centralizer']
   },
   [PRESET_CHARACTER_IDS.BARROSO]: {

@@ -218,6 +218,19 @@ class SoundManager {
       // ignore
     }
   }
+
+  // Alias methods for ergonomic usage in UI components
+  playSuccess() {
+    this.playVictory();
+  }
+
+  playError() {
+    this.playDefeat();
+  }
+
+  playBargain() {
+    this.playCoin();
+  }
 }
 
 export const sound = new SoundManager();

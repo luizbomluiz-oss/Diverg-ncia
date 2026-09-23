@@ -15,7 +15,8 @@ import {
   SpecialGroup, 
   BargainAgreement, 
   AVAILABLE_PROMISES,
-  PoliticianDNA
+  PoliticianDNA,
+  RegionId
 } from './types';
 import { createInitialGameState, PRESET_SCENARIOS } from './data/scenarios';
 import { CANDIDATE_MINISTERS_POOL } from './data/ministers';
@@ -28,6 +29,7 @@ import {
   checkImpeachmentAutoRecovery,
   executeMinisterProject
 } from './utils/simulation';
+import { applyGameEventDecision } from './utils/eventEngine';
 import { IDEOLOGY_PROFILES, PROFESSION_PROFILES } from './data/politicalProfiles';
 import { applyGovernmentActionOnSegment } from './utils/economySimulation';
 import { generatePolitician } from './utils/politicianGenerator';
@@ -46,6 +48,24 @@ import { FederacaoTab } from './components/FederacaoTab';
 import { STFTab } from './components/STFTab';
 import { PGRTab } from './components/PGRTab';
 import { GeopoliticaTab } from './components/GeopoliticaTab';
+import { MacrorregiaoTab } from './components/MacrorregiaoTab';
+import { GovernadorPalacioTab } from './components/GovernadorPalacioTab';
+import { AssembleiaLegislativaTab } from './components/AssembleiaLegislativaTab';
+import { GovernadorPrefeitosTab } from './components/GovernadorPrefeitosTab';
+import { GovernadorPlanaltoTab } from './components/GovernadorPlanaltoTab';
+import { GovernadorSecretariasTab } from './components/GovernadorSecretariasTab';
+import { GovernadorFazendaTab } from './components/GovernadorFazendaTab';
+import { PrefeituraTab } from './components/PrefeituraTab';
+import { CamaraMunicipalTab } from './components/CamaraMunicipalTab';
+import { PrefeituraSecretariasTab } from './components/PrefeituraSecretariasTab';
+import { PrefeituraFinancasTab } from './components/PrefeituraFinancasTab';
+import { DossieEntidadeJogavelScreen } from './components/DossieEntidadeJogavelScreen';
+import { ensureMacrorregiaoState } from './utils/macrorregiaoLogic';
+import { ensureGovernadorState } from './utils/governorLogic';
+import { BRAZIL_GOVERNORS } from './data/governors';
+import { TITLE_IDS } from './types/office';
+import { getMayorStaticDna, getMayorCanonicalId } from './utils/portraitGenerator';
+import { resolveEntityForOffice, syncEntityToOffice, bindEntityToOffice } from './utils/entityResolver';
 import { ImpeachmentBanner } from './components/ImpeachmentBanner';
 import { CampanhaTab } from './components/CampanhaTab';
 import { VotingModal } from './components/VotingModal';
@@ -62,6 +82,14 @@ import { MainMenu } from './components/MainMenu';
 import { MinisterialManagementModal } from './components/MinisterialManagementModal';
 import { MonthlyNewspaperModal } from './components/MonthlyNewspaperModal';
 import { TutorialModal } from './components/TutorialModal';
+import { DelacaoPremiadaModal } from './components/DelacaoPremiadaModal';
+import { ConversaPGRDelacaoModal } from './components/ConversaPGRDelacaoModal';
+import { RecusaPGRModal } from './components/RecusaPGRModal';
+import { InterferenciaPGRModal } from './components/InterferenciaPGRModal';
+import { iniciarConversaComPGR, executarOpcaoConversaPGR } from './utils/desvioCorrupcaoLogic';
+import { DebugEntityEditorModal } from './components/DebugEntityEditorModal';
+import { DebugEventLauncherModal } from './components/DebugEventLauncherModal';
+import { updateEntityInGameState, EditableEntityFields, EntityDebugCategory } from './utils/entityDebugger';
 import { MapaBrasilPopularidade } from './components/MapaBrasilPopularidade';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -98,6 +126,9 @@ const TAB_THEMES: Record<string, 'stf' | 'congresso' | 'economia' | 'social' | '
   stf: 'stf',
   pgr: 'stf',
   geopolitica: 'gabinete',
+  macrorregiao: 'congresso',
+  dossie: 'gabinete',
+  secretarias: 'gabinete',
 };
 
 const THEMES = {
@@ -217,7 +248,7 @@ const THEMES = {
 export default function App() {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [isMinisterialManagementOpen, setIsMinisterialManagementOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'gabinete' | 'congresso' | 'economia' | 'social' | 'ministerios' | 'opiniao' | 'federacao' | 'stf' | 'pgr' | 'geopolitica'>('federacao');
+  const [activeTab, setActiveTab] = useState<string>('gabinete');
   const [targetEconomySegmentId, setTargetEconomySegmentId] = useState<string | undefined>(undefined);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [activeVotingLaw, setActiveVotingLaw] = useState<LawProject | null>(null);
@@ -233,10 +264,49 @@ export default function App() {
   const [autoOpenSTF, setAutoOpenSTF] = useState(false);
   const [autoOpenPGR, setAutoOpenPGR] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [debugEditorEntityId, setDebugEditorEntityId] = useState<string | number | null>(null);
+  const [isDebugEventLauncherOpen, setIsDebugEventLauncherOpen] = useState<boolean>(false);
+
+  // Sincronização e proteção de abas ativas com base na esfera do cargo do jogador
+  useEffect(() => {
+    if (!gameState) return;
+    if (gameState.cargoJogavel === 'PREFEITO' || gameState.cargoJogavel === 'GOVERNADOR') {
+      const validLocalTabs = ['dossie', 'secretarias'];
+      if (!validLocalTabs.includes(activeTab)) {
+        setActiveTab('dossie');
+      }
+    } else {
+      const validPresTabs = ['gabinete', 'congresso', 'economia', 'social', 'loa', 'federacao', 'ministerios', 'opiniao', 'stf', 'pgr', 'geopolitica', 'campanha'];
+      if (!validPresTabs.includes(activeTab)) {
+        setActiveTab('gabinete');
+      }
+    }
+  }, [gameState?.cargoJogavel]);
+
+  // Debug Event Hook: Listen for clicks on entities when debug is active
+  useEffect(() => {
+    const handleOpenDebugEditor = (e: Event) => {
+      const customEvent = e as CustomEvent<{ id: string | number; rawEntity?: any; category?: string }>;
+      if (customEvent.detail?.id !== undefined && customEvent.detail?.id !== null) {
+        setDebugEditorEntityId(customEvent.detail.id);
+      }
+    };
+    window.addEventListener('open-debug-entity-editor', handleOpenDebugEditor);
+    return () => window.removeEventListener('open-debug-entity-editor', handleOpenDebugEditor);
+  }, []);
+
+  const handleSaveDebugEntity = (category: EntityDebugCategory, entityId: string | number, updatedFields: EditableEntityFields) => {
+    setGameState(prev => {
+      if (!prev) return null;
+      const next = updateEntityInGameState(prev, category, entityId, updatedFields);
+      saveGame(next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (gameState) {
-      if (gameState.isNegotiatingMinisterios) {
+      if (gameState.isNegotiatingMinisterios && gameState.cargoJogavel !== 'PREFEITO' && gameState.cargoJogavel !== 'GOVERNADOR') {
         setIsMinisterialManagementOpen(true);
       }
       
@@ -267,24 +337,84 @@ export default function App() {
   };
 
   const handleToggleDebugMode = useCallback(() => {
+    sound.playClick();
     setGameState(prev => {
       if (!prev) return null;
       const nextDebug = !prev.debugMode;
-      showToast(nextDebug ? '🐞 Modo Debug ATIVADO: IDs e telemetria visíveis' : '🐞 Modo Debug DESATIVADO');
+      showToast(nextDebug ? '🐞 MODO DEBUG SECRETO ATIVADO: Painéis de teste e telemetria liberados!' : '🐞 MODO DEBUG DESATIVADO: Interface normal restaurada.');
       return { ...prev, debugMode: nextDebug };
     });
   }, []);
 
   useEffect(() => {
+    const heldKeys = new Set<string>();
+    let typedBuffer = '';
+    let bufferTimer: any = null;
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+      // Ignorar digitação quando o foco estiver em campos de texto (input, textarea)
+      const target = e.target as HTMLElement | null;
+      const isInputFocused = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+
+      const keyLower = e.key.toLowerCase();
+      heldKeys.add(keyLower);
+
+      // 1. Verificação Simultânea: Todas as teclas D, E, B, U, G pressionadas juntas
+      if (
+        heldKeys.has('d') && 
+        heldKeys.has('e') && 
+        heldKeys.has('b') && 
+        heldKeys.has('u') && 
+        heldKeys.has('g')
+      ) {
+        e.preventDefault();
+        heldKeys.clear();
+        handleToggleDebugMode();
+        return;
+      }
+
+      // 2. Atalhos padrão de desenvolvedor
+      if (e.ctrlKey && e.shiftKey && (keyLower === 'd')) {
         e.preventDefault();
         handleToggleDebugMode();
+        return;
+      } else if (e.ctrlKey && e.shiftKey && (keyLower === 'e')) {
+        e.preventDefault();
+        if (gameState?.debugMode) {
+          setIsDebugEventLauncherOpen(prev => !prev);
+        }
+        return;
+      }
+
+      // 3. Verificação Sequencial de Cheat Code ("DEBUG") quando fora de inputs
+      if (!isInputFocused && keyLower.length === 1 && /[a-z]/i.test(keyLower)) {
+        typedBuffer = (typedBuffer + keyLower).slice(-10); // mantém últimos 10 caracteres
+        if (typedBuffer.endsWith('debug')) {
+          e.preventDefault();
+          typedBuffer = '';
+          handleToggleDebugMode();
+          return;
+        }
+
+        clearTimeout(bufferTimer);
+        bufferTimer = setTimeout(() => {
+          typedBuffer = '';
+        }, 3000);
       }
     };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      heldKeys.delete(e.key.toLowerCase());
+    };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleToggleDebugMode]);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      clearTimeout(bufferTimer);
+    };
+  }, [handleToggleDebugMode, gameState?.debugMode]);
 
   // Advance 1 Month in Presidency
   const handleAdvanceMonth = () => {
@@ -328,81 +458,91 @@ export default function App() {
     });
   };
 
-  // Apply a presidential decree/decision on monthly dispatch
+  // Apply an executive decree/decision on monthly dispatch
   const handleApplyDecision = (decisionId: string, optionId: string) => {
     setGameState(prev => {
       if (!prev) return prev;
-      const consumed = consumePresidentialAction(prev, 'Decreto Presidencial');
+      const consumed = consumePresidentialAction(prev, 'Despacho Executivo');
       if (!consumed.success) {
         showToast(consumed.message);
         return prev;
       }
-      const next = consumed.state;
-      const decision = next.decisoesPendentes.find(d => d.id === decisionId);
-      if (!decision) return prev;
+      
+      const { state: updatedState, optionText, title } = applyGameEventDecision(consumed.state, decisionId, optionId);
+      
+      const cargoLabel = updatedState.cargoJogavel === 'PREFEITO' ? 'Diário Oficial do Município' :
+                         updatedState.cargoJogavel === 'GOVERNADOR' ? 'Diário Oficial do Estado' :
+                         'Diário Oficial da União';
+      
+      showToast(`Despacho publicado no ${cargoLabel}: ${(optionText || title).slice(0, 50)}...`);
+      return updatedState;
+    });
+  };
 
-      const option = decision.opcoes.find(o => o.id === optionId);
-      if (!option) return prev;
+  // Handlers para o Evento de Delação Premiada da PGR
+  const handleDelacaoFalarComPGR = () => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const { state: updatedState, mensagem } = iniciarConversaComPGR(prev);
+      showToast(mensagem);
+      return updatedState;
+    });
+  };
 
-      const e = option.efeitos;
+  const handleEscolherOpcaoConversaPGR = (
+    opcaoId: 'pedir_arquivar' | 'denunciar_apenas_opositores' | 'adicionar_opositores'
+  ) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const { state: updatedState, mensagem } = executarOpcaoConversaPGR(prev, opcaoId);
+      showToast(mensagem);
+      return updatedState;
+    });
+  };
 
-      // Apply budget & economy effects
-      if (e.orcamento) {
-        next.economia.orcamentoLivre = Math.max(0, next.economia.orcamentoLivre + e.orcamento);
+  const handleFecharRecusaPGR = () => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      return { ...prev, eventoRecusaPGRAtivo: null };
+    });
+  };
+
+  const handleFecharInterferenciaPGR = () => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      return { ...prev, eventoInterferenciaPGRAtivo: null };
+    });
+  };
+
+  const handleDelacaoIgnorar = () => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const next = { ...prev };
+      const delacao = next.eventoDelacaoPremiadaAtivo;
+      const delacaoId = delacao ? delacao.id : '';
+
+      next.eventoDelacaoPremiadaAtivo = null;
+
+      if (!next.eventosAtivosFlags) next.eventosAtivosFlags = [];
+      if (!next.eventosAtivosFlags.includes('delacao_ignorada_curso_normal')) {
+        next.eventosAtivosFlags.push('delacao_ignorada_curso_normal');
       }
-      if (e.inflacao) next.economia.inflation = Math.max(1, Number((next.economia.inflation + e.inflacao).toFixed(2)));
-      if (e.pib) next.economia.pibGrowth = Number((next.economia.pibGrowth + e.pib).toFixed(2));
-      if (e.dolar) next.economia.dolar = Number((next.economia.dolar + e.dolar).toFixed(2));
-      if (e.selic) next.economia.selic = Number((next.economia.selic + e.selic).toFixed(2));
 
-      // Apply popularity effects
-      if (e.popularidade) {
-        next.popularidade.geral = Math.max(5, Math.min(95, next.popularidade.geral + e.popularidade));
-        next.popularidade.rejeicao = Math.max(5, Math.min(95, 100 - next.popularidade.geral));
+      if (next.decisoesPendentes) {
+        next.decisoesPendentes = next.decisoesPendentes.filter(d => 
+          d.id !== `decisao_${delacaoId}` && d.id !== 'pres_delacao_premiada'
+        );
       }
 
-      // Apply Congress effects
-      if (e.baseCongresso) {
-        next.congresso.deputadosBase = Math.max(80, Math.min(380, next.congresso.deputadosBase + e.baseCongresso));
-        next.congresso.deputadosCentrao = Math.max(50, 513 - next.congresso.deputadosBase - next.congresso.deputadosOposicao);
-      }
-      if (e.relacaoCentrao) {
-        next.congresso.relacaoPresidenteCamara = Math.max(0, Math.min(100, next.congresso.relacaoPresidenteCamara + e.relacaoCentrao));
-      }
-      if (e.relacaoSTF) {
-        next.stf.climaHarmonia = Math.max(0, Math.min(100, next.stf.climaHarmonia + e.relacaoSTF));
-      }
-
-      // Apply classes and groups
-      if (e.classes) {
-        Object.entries(e.classes).forEach(([cls, val]) => {
-          const k = cls as SocialClass;
-          next.popularidade.classes[k] = Math.max(0, Math.min(100, next.popularidade.classes[k] + (val || 0)));
-        });
-      }
-      if (e.mercado) next.popularidade.grupos.mercado = Math.max(0, Math.min(100, next.popularidade.grupos.mercado + e.mercado));
-      if (e.empresarios) next.popularidade.grupos.empresarios = Math.max(0, Math.min(100, next.popularidade.grupos.empresarios + e.empresarios));
-      if (e.agro) next.popularidade.grupos.agro = Math.max(0, Math.min(100, next.popularidade.grupos.agro + e.agro));
-      if (e.evangelicos) next.popularidade.grupos.evangelicos = Math.max(0, Math.min(100, next.popularidade.grupos.evangelicos + e.evangelicos));
-      if (e.sindicatos) next.popularidade.grupos.sindicatos = Math.max(0, Math.min(100, next.popularidade.grupos.sindicatos + e.sindicatos));
-      if (e.operarios) next.popularidade.grupos.operarios = Math.max(0, Math.min(100, next.popularidade.grupos.operarios + e.operarios));
-      if (e.professores) next.popularidade.grupos.professores = Math.max(0, Math.min(100, next.popularidade.grupos.professores + e.professores));
-      if (e.advogados) next.popularidade.grupos.advogados = Math.max(0, Math.min(100, next.popularidade.grupos.advogados + e.advogados));
-      if (e.servidores) next.popularidade.grupos.servidores = Math.max(0, Math.min(100, next.popularidade.grupos.servidores + e.servidores));
-      if (e.militares_seguranca) next.popularidade.grupos.militares_seguranca = Math.max(0, Math.min(100, next.popularidade.grupos.militares_seguranca + e.militares_seguranca));
-      if (e.unemployment) next.economia.unemployment = Math.max(3, Number((next.economia.unemployment + e.unemployment).toFixed(1)));
-      if (e.confiancaEmpresarial) next.economia.confiancaEmpresarial = Math.max(0, Math.min(100, next.economia.confiancaEmpresarial + e.confiancaEmpresarial));
-
-      // Remove from pending and record in history
-      next.decisoesPendentes = next.decisoesPendentes.filter(d => d.id !== decisionId);
+      if (!next.decisoesTomadas) next.decisoesTomadas = [];
       next.decisoesTomadas.push({
         mes: next.mes,
         ano: next.ano,
-        titulo: decision.titulo,
-        opcaoEscolhida: option.texto
+        titulo: 'Delação Premiada da PGR',
+        opcaoEscolhida: 'Ignorar'
       });
 
-      showToast(`Decreto publicado no Diário Oficial da União: ${option.texto.slice(0, 45)}...`);
+      showToast('⚖️ O Planalto optou por não intervir. A delação premiada segue os trâmites do Ministério Público Federal.');
       return next;
     });
   };
@@ -981,7 +1121,7 @@ export default function App() {
 
   // Navigate to tab and optionally focus a specific segment
   const handleNavigateToTab = (
-    tab: 'gabinete' | 'congresso' | 'economia' | 'social' | 'ministerios' | 'opiniao' | 'federacao' | 'stf' | 'pgr' | 'geopolitica',
+    tab: 'gabinete' | 'congresso' | 'economia' | 'social' | 'ministerios' | 'opiniao' | 'federacao' | 'stf' | 'pgr' | 'geopolitica' | 'macrorregiao',
     targetSegmentId?: string
   ) => {
     setActiveTab(tab);
@@ -1162,22 +1302,130 @@ export default function App() {
     corPele?: string;
     genero?: 'masculino' | 'feminino';
     promessas?: string[];
+    cargoJogavel?: 'PRESIDENTE' | 'GOVERNADOR' | 'PREFEITO';
+    localidadeId?: string;
+    uf?: string;
+    estado?: string;
+    municipioId?: string;
+    municipioNome?: string;
+    macrorregiaoId?: string;
+    macrorregiaoNome?: string;
+    pontosPoder?: number;
   }) => {
-    const fresh = createInitialGameState(scenarioId);
+    let fresh = createInitialGameState(scenarioId);
+    fresh.id = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : `save_${(customData?.cargoJogavel || 'pres').toLowerCase()}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    fresh.lastSavedAt = Date.now();
     fresh.promessas = [];
     
     if (customData) {
-      fresh.presidente.nome = customData.nome;
-      fresh.presidente.sobrenome = customData.sobrenome;
-      fresh.presidente.partido = customData.partido;
-      fresh.presidente.ideologia = customData.ideologia;
-      fresh.presidente.slogan = customData.slogan;
-      if (customData.foto) fresh.presidente.foto = customData.foto;
-      if (customData.dna) fresh.presidente.dna = customData.dna;
-      if (customData.idade) fresh.presidente.idade = customData.idade;
-      if (customData.profissao) fresh.presidente.profissao = customData.profissao;
-      if (customData.corPele) fresh.presidente.corPele = customData.corPele;
-      if (customData.genero) fresh.presidente.genero = customData.genero;
+      if (customData.cargoJogavel) fresh.cargoJogavel = customData.cargoJogavel;
+      if (customData.municipioId) fresh.municipioId = customData.municipioId;
+      if (customData.municipioNome) fresh.municipioNome = customData.municipioNome;
+      if (customData.macrorregiaoId) fresh.macrorregiaoId = customData.macrorregiaoId;
+      if (customData.macrorregiaoNome) fresh.macrorregiaoNome = customData.macrorregiaoNome;
+      if (customData.pontosPoder !== undefined) fresh.pontosPoder = customData.pontosPoder;
+
+      if (fresh.cargoJogavel === 'PREFEITO') {
+        const mayorCanonicalId = getMayorCanonicalId(customData.uf, customData.municipioNome, customData.municipioId || (customData as any).id);
+        fresh.localidadeId = mayorCanonicalId;
+        fresh.municipioId = customData.municipioId || (customData as any).id || mayorCanonicalId;
+        fresh.municipioNome = customData.municipioNome || 'São Paulo';
+        fresh.macrorregiaoId = customData.macrorregiaoId || 'sudeste';
+        fresh.macrorregiaoNome = customData.macrorregiaoNome || 'Sudeste';
+        fresh.pontosPoder = customData.pontosPoder ?? 75;
+
+        const mayorStaticDna = customData.dna || getMayorStaticDna({
+          id: mayorCanonicalId,
+          municipioId: fresh.municipioId,
+          municipioNome: fresh.municipioNome,
+          uf: customData.uf,
+          nome: customData.nome,
+          partido: customData.partido,
+          dna: customData.dna
+        });
+
+        const canonicalMayor = resolveEntityForOffice({
+          cargo: 'PREFEITO',
+          id: (customData as any).id || mayorCanonicalId,
+          municipioId: fresh.municipioId,
+          municipioNome: fresh.municipioNome,
+          uf: customData.uf,
+          characterId: (customData as any).characterId,
+          nome: customData.nome,
+          partido: customData.partido,
+          dna: mayorStaticDna
+        }, fresh);
+
+        const synchronizedMayor = syncEntityToOffice(fresh, canonicalMayor);
+
+        fresh.jogadorPrefeito = {
+          id: (customData as any).id || mayorCanonicalId || synchronizedMayor.id,
+          characterId: (customData as any).characterId || synchronizedMayor.characterId,
+          titleId: (customData as any).titleId || synchronizedMayor.titleId || TITLE_IDS.TITLE_MAYOR,
+          cargo: (customData as any).cargo || canonicalMayor.cargo,
+          traits: (customData as any).traits || synchronizedMayor.traits || ['municipalista', 'gestor', 'articulador'],
+          nome: customData.nome || synchronizedMayor.nome || 'Prefeito Eleito',
+          sobrenome: customData.sobrenome || '',
+          partido: customData.partido || synchronizedMayor.partido || 'MDB',
+          ideologia: customData.ideologia || synchronizedMayor.ideologia || 'centro',
+          foto: customData.foto || synchronizedMayor.foto || '/photos/prefeito_generic.jpg',
+          dna: customData.dna || synchronizedMayor.dna || mayorStaticDna,
+          localidadeId: fresh.municipioId,
+          municipioId: fresh.municipioId,
+          municipioNome: fresh.municipioNome,
+          uf: customData.uf || synchronizedMayor.uf || 'SP',
+          macrorregiaoId: (fresh.macrorregiaoId as RegionId) || 'sudeste',
+          macrorregiaoNome: fresh.macrorregiaoNome,
+          pontosPoder: fresh.pontosPoder,
+          aprovacaoLocal: (customData as any).aprovacaoLocal || synchronizedMayor.aprovacaoLocal || 62,
+          reputacaoRegional: (customData as any).reputacaoRegional || synchronizedMayor.reputacaoRegional || 65
+        };
+
+        fresh.prefeitos = ensureMacrorregiaoState(fresh).prefeitos;
+        fresh = bindEntityToOffice(fresh);
+      } else if (fresh.cargoJogavel === 'GOVERNADOR') {
+        fresh.localidadeId = customData.uf || customData.localidadeId || 'SP';
+        const govPreset = BRAZIL_GOVERNORS.find(g => g.uf === fresh.localidadeId) || fresh.governadores?.find(g => g.uf === fresh.localidadeId) || BRAZIL_GOVERNORS[0];
+        fresh.jogadorGovernador = {
+          id: (customData as any).id || govPreset.id,
+          characterId: (customData as any).characterId || govPreset.characterId || 6001,
+          titleId: (customData as any).titleId || govPreset.titleId || TITLE_IDS.TITLE_GOVERNOR,
+          nome: customData.nome || govPreset.nome || 'Governador Eleito',
+          sobrenome: customData.sobrenome || '',
+          partido: customData.partido || govPreset.partido || 'Republicanos',
+          foto: customData.foto || govPreset.foto || '/photos/tarcisio_freitas.jpg',
+          uf: govPreset.uf || fresh.localidadeId,
+          estado: customData.estado || govPreset.estado || 'São Paulo',
+          regiao: govPreset.regiao || 'sudeste',
+          aprovacaoLocal: govPreset.aprovacaoLocal || 65,
+          relacaoPresidente: govPreset.afinidadeGoverno || 50,
+          caixaEstadualMi: 450,
+          reputacaoEstadual: 65,
+          emCrisePolitica: false,
+          mesesRestantesCrise: undefined,
+          historicoRepassesFederaisMi: 0,
+          obrasFederaisAtivas: [],
+          traits: (customData as any).traits || govPreset.traits || []
+        };
+        fresh.pontosPoder = fresh.pontosPoder ?? 80;
+        fresh = ensureGovernadorState(fresh);
+      }
+
+      if (!fresh.cargoJogavel || fresh.cargoJogavel === 'PRESIDENTE') {
+        if (customData.nome) fresh.presidente.nome = customData.nome;
+        if (customData.sobrenome) fresh.presidente.sobrenome = customData.sobrenome;
+        if (customData.partido) fresh.presidente.partido = customData.partido;
+        if (customData.ideologia) fresh.presidente.ideologia = customData.ideologia;
+        if (customData.slogan) fresh.presidente.slogan = customData.slogan;
+        if (customData.foto) fresh.presidente.foto = customData.foto;
+        if (customData.dna) fresh.presidente.dna = customData.dna;
+        if (customData.idade) fresh.presidente.idade = customData.idade;
+        if (customData.profissao) fresh.presidente.profissao = customData.profissao;
+        if (customData.corPele) fresh.presidente.corPele = customData.corPele;
+        if (customData.genero) fresh.presidente.genero = customData.genero;
+      }
 
       if (customData.partido || customData.ideologia) {
         const pPartyStr = (customData.partido || '').toLowerCase();
@@ -1500,16 +1748,38 @@ export default function App() {
         });
       }
     }
+    if (fresh.cargoJogavel === 'PREFEITO' || fresh.cargoJogavel === 'GOVERNADOR') {
+      fresh.isNegotiatingMinisterios = false;
+    }
+    fresh = bindEntityToOffice(fresh);
     setGameState(fresh);
-    setActiveTab('federacao');
-    showToast(`Novo mandato iniciado! Boa sorte na Presidência da República.`);
+    if (fresh.cargoJogavel === 'PREFEITO') {
+      setActiveTab('dossie');
+      showToast(`Mandato municipal iniciado em ${fresh.municipioNome || 'sua cidade'}! Dossiê do Prefeito carregado.`);
+    } else if (fresh.cargoJogavel === 'GOVERNADOR') {
+      setActiveTab('dossie');
+      showToast(`Mandato estadual iniciado em ${fresh.jogadorGovernador?.estado || 'seu estado'}! Dossiê do Governador carregado.`);
+    } else {
+      setActiveTab('gabinete');
+      showToast(`Novo mandato iniciado! Boa sorte na Presidência da República.`);
+    }
+  };
+
+  const handleLoadGame = (savedState: GameState) => {
+    if (savedState.cargoJogavel === 'PREFEITO' || savedState.cargoJogavel === 'GOVERNADOR') {
+      setActiveTab('dossie');
+    } else {
+      setActiveTab('gabinete');
+    }
+    setGameState(savedState);
+    sound.playClick();
   };
 
   if (!gameState) {
     return (
       <MainMenu
         onStartNewGame={handleStartNewGame}
-        onLoadGame={setGameState}
+        onLoadGame={handleLoadGame}
       />
     );
   }
@@ -1522,30 +1792,64 @@ export default function App() {
 
   const isElectoralPeriod = (gameState.mes >= 37 && gameState.mes <= 48) || (gameState.mes >= 85 && gameState.mes <= 96);
 
-  const navTabs = [
-    { 
-      id: 'gabinete' as const, 
-      label: 'Gabinete', 
-      icon: Building2, 
-      count: gameState.decisoesPendentes.length + pendingSanctionsCount 
-    },
-    { 
-      id: 'congresso' as const, 
-      label: 'Congresso', 
-      icon: Landmark, 
-      count: readyVotingCount + pendingSanctionsCount > 0 ? readyVotingCount + pendingSanctionsCount : null 
-    },
-    ...(isElectoralPeriod ? [{ id: 'campanha' as const, label: 'Campanha', icon: Vote, count: 'TSE' }] : []),
-    { id: 'economia' as const, label: 'Economia', icon: DollarSign, count: null },
-    { id: 'social' as const, label: 'PAC', icon: TrendingUp, count: null },
-    { id: 'loa' as const, label: 'LOA', icon: Coins, count: null },
-    { id: 'federacao' as const, label: 'Regiões', icon: MapPin, count: null },
-    { id: 'ministerios' as const, label: 'Ministérios', icon: Briefcase, count: null },
-    { id: 'opiniao' as const, label: 'Opinião', icon: Users, count: null },
-    { id: 'stf' as const, label: 'STF', icon: Scale, count: null },
-    { id: 'pgr' as const, label: 'PGR', icon: ShieldAlert, count: (gameState.inqueritosMPF || []).length > 0 ? (gameState.inqueritosMPF || []).length : null },
-    { id: 'geopolitica' as const, label: 'Geopolítica', icon: Globe, count: null }
-  ];
+  let navTabs: Array<{ id: string; label: string; icon: any; count: any }> = [];
+
+  if (gameState.cargoJogavel === 'PREFEITO') {
+    navTabs = [
+      { 
+        id: 'dossie', 
+        label: 'Dossiê do Prefeito', 
+        icon: Building2, 
+        count: null 
+      },
+      {
+        id: 'secretarias',
+        label: 'Secretarias',
+        icon: Briefcase,
+        count: null
+      }
+    ];
+  } else if (gameState.cargoJogavel === 'GOVERNADOR') {
+    navTabs = [
+      { 
+        id: 'dossie', 
+        label: 'Dossiê do Governador', 
+        icon: Landmark, 
+        count: null 
+      },
+      {
+        id: 'secretarias',
+        label: 'Secretarias',
+        icon: Briefcase,
+        count: null
+      }
+    ];
+  } else {
+    navTabs = [
+      { 
+        id: 'gabinete', 
+        label: 'Gabinete', 
+        icon: Building2, 
+        count: gameState.decisoesPendentes.length + pendingSanctionsCount 
+      },
+      { 
+        id: 'congresso', 
+        label: 'Congresso', 
+        icon: Landmark, 
+        count: readyVotingCount + pendingSanctionsCount > 0 ? readyVotingCount + pendingSanctionsCount : null 
+      },
+      ...(isElectoralPeriod ? [{ id: 'campanha', label: 'Campanha', icon: Vote, count: 'TSE' }] : []),
+      { id: 'economia', label: 'Economia', icon: DollarSign, count: null },
+      { id: 'social', label: 'PAC', icon: TrendingUp, count: null },
+      { id: 'loa', label: 'LOA', icon: Coins, count: null },
+      { id: 'federacao', label: 'Regiões', icon: MapPin, count: null },
+      { id: 'ministerios', label: 'Ministérios', icon: Briefcase, count: null },
+      { id: 'opiniao', label: 'Opinião', icon: Users, count: null },
+      { id: 'stf', label: 'STF', icon: Scale, count: null },
+      { id: 'pgr', label: 'PGR', icon: ShieldAlert, count: (gameState.inqueritosMPF || []).length > 0 ? (gameState.inqueritosMPF || []).length : null },
+      { id: 'geopolitica', label: 'Geopolítica', icon: Globe, count: null }
+    ];
+  }
 
   const targetBargainParty = gameState.partidos.find(p => p.id === activeBargainPartyId);
 
@@ -1560,6 +1864,7 @@ export default function App() {
         onExitToMenu={() => setGameState(null)}
         onOpenTutorial={() => setIsTutorialOpen(true)}
         onToggleDebugMode={handleToggleDebugMode}
+        onOpenDebugEventLauncher={() => setIsDebugEventLauncherOpen(true)}
       />
 
       {/* Global Horizontal Navigation Bar (Gabinete de Estado Style) */}
@@ -1588,7 +1893,7 @@ export default function App() {
               >
                 <Icon size={13} className={isActive ? 'text-[#d4af37]' : 'text-slate-400'} />
                 <span>{tab.label}</span>
-                {tab.count !== null && tab.count > 0 && (
+                {tab.count !== null && tab.count !== undefined && tab.count !== '' && (
                   <span className={`px-1 rounded font-sans font-black text-[9px] leading-none ${
                     isActive ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800/80 text-slate-300'
                   }`}>
@@ -1643,6 +1948,13 @@ export default function App() {
                 onGovernmentActionOnSegment={handleGovernmentActionOnSegment}
                 initialTargetSegmentId={targetEconomySegmentId}
                 onUpdateGameState={setGameState}
+              />
+            )}
+
+            {activeTab === 'macrorregiao' && (
+              <MacrorregiaoTab
+                state={gameState}
+                onUpdateState={(newState) => setGameState(newState)}
               />
             )}
 
@@ -1737,6 +2049,31 @@ export default function App() {
               <CampanhaTab
                 state={gameState}
                 onUpdateState={setGameState}
+              />
+            )}
+
+            {/* Tela Limpa: Dossiê Oficial da Autoridade Jogada (Prefeito ou Governador) */}
+            {activeTab === 'dossie' && (
+              <DossieEntidadeJogavelScreen
+                state={gameState}
+                onUpdateState={setGameState}
+                onNavigateToSecretarias={() => setActiveTab('secretarias')}
+              />
+            )}
+
+            {activeTab === 'secretarias' && gameState.cargoJogavel === 'GOVERNADOR' && (
+              <GovernadorSecretariasTab
+                state={gameState}
+                onUpdateState={setGameState}
+                onNavigateToPalacio={() => setActiveTab('palacio')}
+              />
+            )}
+
+            {activeTab === 'secretarias' && gameState.cargoJogavel === 'PREFEITO' && (
+              <PrefeituraSecretariasTab
+                state={gameState}
+                onUpdateState={setGameState}
+                onNavigateToPrefeitura={() => setActiveTab('prefeitura')}
               />
             )}
           </div>
@@ -1964,6 +2301,63 @@ export default function App() {
         isOpen={isTutorialOpen}
         onClose={() => setIsTutorialOpen(false)}
       />
+
+      {/* Modal de Delação Premiada da PGR */}
+      {gameState?.eventoDelacaoPremiadaAtivo && (
+        <DelacaoPremiadaModal
+          delacao={gameState.eventoDelacaoPremiadaAtivo}
+          onFalarComPGR={handleDelacaoFalarComPGR}
+          onIgnorar={handleDelacaoIgnorar}
+        />
+      )}
+
+      {/* Modal de Audiência Reservada com a PGR */}
+      {gameState?.eventoConversaPGRAtivo && (
+        <ConversaPGRDelacaoModal
+          conversa={gameState.eventoConversaPGRAtivo}
+          onEscolherOpcao={handleEscolherOpcaoConversaPGR}
+          onDesistir={() => setGameState(p => p ? ({ ...p, eventoConversaPGRAtivo: null }) : p)}
+        />
+      )}
+
+      {/* Modal de Recusa de Audiência pela PGR */}
+      {gameState?.eventoRecusaPGRAtivo && (
+        <RecusaPGRModal
+          recusa={gameState.eventoRecusaPGRAtivo}
+          onConfirm={handleFecharRecusaPGR}
+        />
+      )}
+
+      {/* Modal de Escândalo: Presidente Tenta Interferir na Investigação (-25% popularidade) */}
+      {gameState?.eventoInterferenciaPGRAtivo && (
+        <InterferenciaPGRModal
+          interferencia={gameState.eventoInterferenciaPGRAtivo}
+          onConfirm={handleFecharInterferenciaPGR}
+        />
+      )}
+
+      {/* Debug Entity Editor Modal */}
+      {gameState && debugEditorEntityId !== null && (
+        <DebugEntityEditorModal
+          state={gameState}
+          entityId={debugEditorEntityId}
+          isOpen={debugEditorEntityId !== null}
+          onClose={() => setDebugEditorEntityId(null)}
+          onSave={handleSaveDebugEntity}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Debug Event Launcher Modal */}
+      {gameState && isDebugEventLauncherOpen && (
+        <DebugEventLauncherModal
+          isOpen={isDebugEventLauncherOpen}
+          onClose={() => setIsDebugEventLauncherOpen(false)}
+          state={gameState}
+          onUpdateState={(updater) => setGameState(prev => prev ? updater(prev) : prev)}
+          onShowToast={showToast}
+        />
+      )}
     </div>
   );
 }

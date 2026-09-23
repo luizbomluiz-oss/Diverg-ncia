@@ -1,12 +1,34 @@
 import { GameState, FederativeEntity } from '../types';
 import { BRAZIL_MICROREGIONS_BY_UF, BRAZIL_STATES_LOCATIONS } from '../data/brazilLocationsData';
+import { CIDADES_JOGAVEIS_PREFEITO } from '../data/prefeitosData';
+
+export function formatMoedaBR(valorBi: number): string {
+  if (Math.abs(valorBi) >= 1) {
+    return `R$ ${valorBi.toFixed(2)} Bi`;
+  }
+  const valorMi = valorBi * 1000;
+  if (Math.abs(valorMi) < 1 && Math.abs(valorBi) > 0) {
+    return `R$ ${Math.round(valorBi * 1_000_000)} Mil`;
+  }
+  return `R$ ${Math.round(valorMi)} Mi`;
+}
+
+interface MuniAliasInfo {
+  canonicalId: string;
+  nome: string;
+  uf: string;
+  pibBi: number;
+  aliases: string[];
+}
 
 /**
- * Helper: Mapeia cada município para sua microrregião correspondente
+ * Helper: Mapeia cada município para sua microrregião correspondente e indexa todos os aliases
  */
 const MUNICIPALITY_TO_MICROREGION_MAP: Record<string, { microId: string; microNome: string; uf: string }> = {};
+const MUNICIPALITY_ALIASES_MAP: Record<string, MuniAliasInfo> = {};
+const CANONICAL_MUNI_DATA: Record<string, MuniAliasInfo> = {};
 
-function initMunicipalityMap() {
+export function initMunicipalityMap() {
   if (Object.keys(MUNICIPALITY_TO_MICROREGION_MAP).length > 0) return;
   for (const [uf, microList] of Object.entries(BRAZIL_MICROREGIONS_BY_UF)) {
     for (const micro of microList) {
@@ -16,9 +38,206 @@ function initMunicipalityMap() {
           microNome: micro.nome,
           uf: uf
         };
+
+        const slug = muni.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-");
+        const muniPrefId = `pref-${uf.toLowerCase()}-${slug}`;
+        const cleanNome = muni.nome.replace(/\s*\(Capital\)/i, '').trim();
+        const cleanSlug = cleanNome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-");
+        const cleanPrefId = `pref-${uf.toLowerCase()}-${cleanSlug}`;
+
+        const aliases = new Set<string>([
+          muni.id,
+          muni.id.toLowerCase(),
+          muniPrefId,
+          cleanPrefId,
+          muni.nome.toLowerCase(),
+          cleanNome.toLowerCase(),
+          `${muni.nome.toLowerCase()} - ${uf.toLowerCase()}`,
+          `${cleanNome.toLowerCase()} - ${uf.toLowerCase()}`,
+          `${cleanNome.toLowerCase()}-${uf.toLowerCase()}`,
+        ]);
+
+        const isCapital = muni.nome.toLowerCase().includes('(capital)') || cleanNome.toLowerCase() === 'brasília' || cleanNome.toLowerCase() === 'brasilia';
+        if (isCapital) {
+          aliases.add(`${uf.toLowerCase()}-capital`);
+          aliases.add(`${uf.toUpperCase()}-capital`);
+          aliases.add(`pref-${uf.toLowerCase()}-capital`);
+        }
+
+        const info: MuniAliasInfo = {
+          canonicalId: muni.id,
+          nome: muni.nome,
+          uf: uf,
+          pibBi: muni.pibBi || 1.2,
+          aliases: Array.from(aliases)
+        };
+
+        CANONICAL_MUNI_DATA[muni.id] = info;
+        for (const alias of aliases) {
+          MUNICIPALITY_ALIASES_MAP[alias.toLowerCase()] = info;
+        }
       }
     }
   }
+
+  // Mapeia também as cidades pré-definidas em CIDADES_JOGAVEIS_PREFEITO
+  try {
+    for (const c of CIDADES_JOGAVEIS_PREFEITO) {
+      const canonicalMatch = MUNICIPALITY_ALIASES_MAP[c.municipioNome.toLowerCase()] || 
+                             MUNICIPALITY_ALIASES_MAP[c.id.toLowerCase()] ||
+                             MUNICIPALITY_ALIASES_MAP[c.municipioId.toLowerCase()];
+      if (canonicalMatch) {
+        MUNICIPALITY_ALIASES_MAP[c.id.toLowerCase()] = canonicalMatch;
+        MUNICIPALITY_ALIASES_MAP[c.municipioId.toLowerCase()] = canonicalMatch;
+        if (!canonicalMatch.aliases.includes(c.id)) canonicalMatch.aliases.push(c.id);
+        if (!canonicalMatch.aliases.includes(c.municipioId)) canonicalMatch.aliases.push(c.municipioId);
+      }
+    }
+  } catch (e) {
+    // fallback seguro
+  }
+}
+
+/**
+ * Resolve o identificador canônico (IBGE) de um município a partir de qualquer ID, nome ou slug
+ */
+export function resolveCanonicalMuniId(idOrName?: string, uf?: string): string {
+  if (!idOrName) return '3550308';
+  initMunicipalityMap();
+  const lower = String(idOrName).toLowerCase().trim();
+  
+  if (MUNICIPALITY_ALIASES_MAP[lower]) {
+    return MUNICIPALITY_ALIASES_MAP[lower].canonicalId;
+  }
+  
+  if (MUNICIPALITY_TO_MICROREGION_MAP[idOrName]) {
+    return idOrName;
+  }
+
+  if (uf) {
+    const withUf = `${lower} - ${uf.toLowerCase()}`;
+    if (MUNICIPALITY_ALIASES_MAP[withUf]) {
+      return MUNICIPALITY_ALIASES_MAP[withUf].canonicalId;
+    }
+  }
+  
+  return idOrName;
+}
+
+/**
+ * Retorna o saldo do caixa municipal em R$ Bilhões, normalizado e com fallback dinâmico
+ */
+export function getMunicipalityCashBi(state: GameState, idOrName?: string, uf?: string): number {
+  if (!state.caixaMunicipal) state.caixaMunicipal = {};
+  if (!idOrName) return 0.045;
+  initMunicipalityMap();
+
+  const lower = String(idOrName).toLowerCase().trim();
+  const aliasInfo = MUNICIPALITY_ALIASES_MAP[lower];
+  const canonicalId = aliasInfo?.canonicalId || idOrName;
+
+  // 1. Busca chave direta
+  let rawVal = state.caixaMunicipal[idOrName];
+
+  // 2. Busca chave canônica
+  if (rawVal === undefined && state.caixaMunicipal[canonicalId] !== undefined) {
+    rawVal = state.caixaMunicipal[canonicalId];
+  }
+
+  // 3. Busca através de qualquer alias conhecido
+  if (rawVal === undefined && aliasInfo) {
+    for (const al of aliasInfo.aliases) {
+      if (state.caixaMunicipal[al] !== undefined) {
+        rawVal = state.caixaMunicipal[al];
+        break;
+      }
+    }
+  }
+
+  // 4. Busca em entesMunicipais
+  if (rawVal === undefined && state.entesMunicipais?.[canonicalId]?.caixaDisponivel !== undefined) {
+    rawVal = state.entesMunicipais[canonicalId].caixaDisponivel;
+  }
+
+  const basePib = aliasInfo?.pibBi || state.pibMunicipal?.[canonicalId] || 1.5;
+
+  // 5. Se encontrou, sanitiza eventuais valores gravados em Milhões por código legado
+  if (rawVal !== undefined && !isNaN(rawVal)) {
+    if (rawVal >= 25 && basePib < 60) {
+      rawVal = Number((rawVal / 1000).toFixed(4));
+      state.caixaMunicipal[idOrName] = rawVal;
+      state.caixaMunicipal[canonicalId] = rawVal;
+    }
+    return rawVal;
+  }
+
+  // 6. Cálculo orçamentário determinístico inicial baseado no PIB municipal (~1.2% do PIB anual)
+  const calculatedCash = Number((basePib * 0.012).toFixed(3));
+  setMunicipalityCashBi(state, canonicalId, calculatedCash, uf || aliasInfo?.uf);
+  return calculatedCash;
+}
+
+/**
+ * Atualiza o saldo do caixa municipal em R$ Bilhões e sincroniza todos os seus aliases
+ */
+export function setMunicipalityCashBi(state: GameState, idOrName: string, newCashBi: number, uf?: string): void {
+  if (!state.caixaMunicipal) state.caixaMunicipal = {};
+  if (!state.percentualDividaMunicipal) state.percentualDividaMunicipal = {};
+  if (!state.fatorEficienciaMunicipal) state.fatorEficienciaMunicipal = {};
+  if (!state.entesMunicipais) state.entesMunicipais = {};
+  initMunicipalityMap();
+
+  const safeVal = Number(newCashBi.toFixed(4));
+  const lower = String(idOrName).toLowerCase().trim();
+  const aliasInfo = MUNICIPALITY_ALIASES_MAP[lower];
+  const canonicalId = aliasInfo?.canonicalId || idOrName;
+
+  state.caixaMunicipal[idOrName] = safeVal;
+  state.caixaMunicipal[canonicalId] = safeVal;
+
+  if (aliasInfo) {
+    for (const al of aliasInfo.aliases) {
+      state.caixaMunicipal[al] = safeVal;
+    }
+  }
+
+  const pib = aliasInfo?.pibBi || state.pibMunicipal?.[canonicalId] || 1.5;
+  const { percentualDivida, fatorEficiencia } = calculateFiscalEfficiency(safeVal, pib);
+  state.percentualDividaMunicipal[canonicalId] = percentualDivida;
+  state.fatorEficienciaMunicipal[canonicalId] = fatorEficiencia;
+  state.percentualDividaMunicipal[idOrName] = percentualDivida;
+  state.fatorEficienciaMunicipal[idOrName] = fatorEficiencia;
+
+  const mUf = uf || aliasInfo?.uf || 'BR';
+  const mNome = aliasInfo?.nome || idOrName;
+  if (!state.entesMunicipais[canonicalId]) {
+    const arrecadacaoPropria = Number(((pib / 12) * 0.08).toFixed(3));
+    state.entesMunicipais[canonicalId] = {
+      id: canonicalId,
+      nome: mNome,
+      esfera: 'municipio',
+      uf: mUf,
+      caixaDisponivel: safeVal,
+      arrecadacaoPropria,
+      repassesEnviados: Number((arrecadacaoPropria * 0.30).toFixed(3)),
+      repassesRecebidos: Number((arrecadacaoPropria * 0.15).toFixed(3)),
+      capacidadeInvestimento: Number((Math.max(0, safeVal) * 0.70).toFixed(3)),
+      despesasObrigatorias: Number(((pib / 12) * 0.055).toFixed(3))
+    };
+  } else {
+    state.entesMunicipais[canonicalId].caixaDisponivel = safeVal;
+    state.entesMunicipais[canonicalId].capacidadeInvestimento = Number((Math.max(0, safeVal) * 0.70).toFixed(3));
+  }
+}
+
+/**
+ * Adiciona ou subtrai montante do caixa municipal em R$ Bilhões e retorna o novo saldo
+ */
+export function addMunicipalityCash(state: GameState, idOrName: string, deltaBi: number, uf?: string): number {
+  const current = getMunicipalityCashBi(state, idOrName, uf);
+  const updated = Number((current + deltaBi).toFixed(4));
+  setMunicipalityCashBi(state, idOrName, updated, uf);
+  return updated;
 }
 
 /**
@@ -172,7 +391,15 @@ export function updateFederativeFiscalHealth(state: GameState): void {
   // Processa Caixas Municipais
   for (const [muniId, pib] of Object.entries(pibMunicipal)) {
     if (state.caixaMunicipal[muniId] === undefined) {
-      state.caixaMunicipal[muniId] = Number(((Math.random() * 1.5) - 0.5).toFixed(2));
+      const baseCaixa = Number((pib * 0.012).toFixed(3));
+      setMunicipalityCashBi(state, muniId, baseCaixa);
+    } else {
+      let currentCaixa = state.caixaMunicipal[muniId];
+      if (currentCaixa >= 25 && pib < 60) {
+        currentCaixa = Number((currentCaixa / 1000).toFixed(4));
+        state.caixaMunicipal[muniId] = currentCaixa;
+      }
+      setMunicipalityCashBi(state, muniId, currentCaixa);
     }
 
     const caixa = state.caixaMunicipal[muniId];
@@ -180,6 +407,24 @@ export function updateFederativeFiscalHealth(state: GameState): void {
 
     state.percentualDividaMunicipal[muniId] = percentualDivida;
     state.fatorEficienciaMunicipal[muniId] = fatorEficiencia;
+  }
+
+  // Sincroniza Governador se ativo
+  if (state.jogadorGovernador && state.jogadorGovernador.uf) {
+    const uf = state.jogadorGovernador.uf;
+    if (state.caixaEstadual[uf] !== undefined) {
+      state.jogadorGovernador.caixaEstadualMi = Math.round(state.caixaEstadual[uf] * 1000);
+    } else if (state.jogadorGovernador.caixaEstadualMi !== undefined) {
+      state.caixaEstadual[uf] = Number((state.jogadorGovernador.caixaEstadualMi / 1000).toFixed(3));
+    }
+  }
+
+  // Sincroniza Prefeito se ativo
+  if (state.jogadorPrefeito && state.jogadorPrefeito.municipioId) {
+    const pMuniId = state.jogadorPrefeito.municipioId;
+    const pUf = state.jogadorPrefeito.uf;
+    const currentCash = getMunicipalityCashBi(state, pMuniId, pUf);
+    setMunicipalityCashBi(state, pMuniId, currentCash, pUf);
   }
 }
 
@@ -304,19 +549,19 @@ export function simulateMonthlyFederativeCashflow(state: GameState): void {
         const saldoMensalLocal = impostoRetidoLocalBi - despesasLocaisBi;
         state.caixaMicrorregiao[microId] = Number(((state.caixaMicrorregiao[microId] || 0) + saldoMensalLocal).toFixed(3));
 
-        // Atualiza proporcionalmente os Municípios e grava suas FederativeEntity autônomas
-        const numMunis = micro.municipios?.length || 1;
-        const saldoPorMuni = saldoMensalLocal / numMunis;
-        const impostoBrutoPorMuni = impostoEfetivoBi / numMunis;
-        const repassePorMuni = repasseEstadoBi / numMunis;
-
+        // Atualiza proporcionalmente cada Município com base em seu PIB individual e eficiência fiscal
         for (const muni of micro.municipios) {
           const mId = muni.id;
-          if (state.caixaMunicipal) {
-            state.caixaMunicipal[mId] = Number(((state.caixaMunicipal[mId] || 0) + saldoPorMuni).toFixed(3));
-          }
-          const novoCaixaMuni = state.caixaMunicipal?.[mId] ?? 0.045;
-          const pibMuni = state.pibMunicipal?.[mId] ?? (pibMicro / numMunis);
+          const pibMuni = state.pibMunicipal?.[mId] ?? muni.pibBi ?? (pibMicro / (micro.municipios?.length || 1));
+          
+          const impostoMuniBi = (pibMuni / 12) * 0.08 * effMicro;
+          const repasseMuniBi = impostoMuniBi * 0.30; // 30% vai ao Estado
+          const retidoMuniBi = impostoMuniBi - repasseMuniBi; // 70% retido
+          const repasseRecebidoMuniBi = impostoMuniBi * 0.15; // Repasses da União (FPM) e do Estado (ICMS/IPVA)
+          const despesasMuniBi = (pibMuni / 12) * 0.055; // Custeio, servidores e UBS/escolas
+          
+          const saldoMensalMuni = (retidoMuniBi + repasseRecebidoMuniBi) - despesasMuniBi;
+          const novoCaixaMuni = addMunicipalityCash(state, mId, saldoMensalMuni, uf);
 
           state.entesMunicipais[mId] = {
             id: mId,
@@ -324,11 +569,11 @@ export function simulateMonthlyFederativeCashflow(state: GameState): void {
             esfera: 'municipio',
             uf: uf,
             caixaDisponivel: Number(novoCaixaMuni.toFixed(3)),
-            arrecadacaoPropria: Number(impostoBrutoPorMuni.toFixed(3)),
-            repassesEnviados: Number(repassePorMuni.toFixed(3)),
-            repassesRecebidos: Number((impostoBrutoPorMuni * 0.10).toFixed(3)),
+            arrecadacaoPropria: Number(impostoMuniBi.toFixed(3)),
+            repassesEnviados: Number(repasseMuniBi.toFixed(3)),
+            repassesRecebidos: Number(repasseRecebidoMuniBi.toFixed(3)),
             capacidadeInvestimento: Number((Math.max(0, novoCaixaMuni) * 0.70).toFixed(3)),
-            despesasObrigatorias: Number((pibMuni / 12 * 0.055).toFixed(3))
+            despesasObrigatorias: Number(despesasMuniBi.toFixed(3))
           };
         }
       }
@@ -374,7 +619,17 @@ export function simulateMonthlyFederativeCashflow(state: GameState): void {
         capacidadeInvestimento: Number((Math.max(0, novoCaixaEstadual) * 0.70).toFixed(3)),
         despesasObrigatorias: Number(despesasEstaduaisBi.toFixed(3))
       };
+
+      if (state.jogadorGovernador && state.jogadorGovernador.uf === uf) {
+        state.jogadorGovernador.caixaEstadualMi = Math.round(novoCaixaEstadual * 1000);
+      }
     }
+  }
+
+  // Sincroniza Prefeito se ativo
+  if (state.jogadorPrefeito && state.jogadorPrefeito.municipioId) {
+    const pCash = getMunicipalityCashBi(state, state.jogadorPrefeito.municipioId, state.jogadorPrefeito.uf);
+    setMunicipalityCashBi(state, state.jogadorPrefeito.municipioId, pCash, state.jogadorPrefeito.uf);
   }
 
   // 3. Injeta o Repasse da União no Orçamento Federativo Livre & constrói Ente União

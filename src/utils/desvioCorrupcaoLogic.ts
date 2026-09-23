@@ -1,4 +1,4 @@
-import { GameState, InqueritoMPF, Minister, Deputado, PoliticalParty } from '../types';
+import { GameState, InqueritoMPF, Minister, Deputado, PoliticalParty, DelacaoPremiadaData, MonthlyDecision } from '../types';
 import { BANCO_SUPLENTES_DATABASE, buscarEEmpossarSuplente } from '../data/bancoSuplentes';
 import { getPoliticianEffectiveStats, getAttributeModifier } from './politicianEvaluator';
 
@@ -354,7 +354,186 @@ export function processarInqueritosMensais(state: GameState): {
     }
   });
 
+  // Evento Dinâmico de Delação Premiada:
+  // Sempre que houver uma investigação pela PGR, há 10% de chance por turno de um co-investigado delatar todos os envolvidos.
+  processarDelacaoPremiadaMensal(next, noticias);
+
   return { updatedState: next, noticias };
+}
+
+/**
+ * Processa a chance de 10% por turno de um co-investigado firmar Delação Premiada
+ * sempre que houver investigação ativa da PGR.
+ * - O delator ganha o Traço "Dedo-duro" (-50 de Opinião Geral).
+ * - O delator sai da investigação penal (imunidade concedida).
+ * - Abre a página/modal na tela com quem ele delatou e frase explicativa de contexto.
+ */
+export function processarDelacaoPremiadaMensal(
+  next: GameState,
+  noticias: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>
+): void {
+  // 1. Verifica se há investigações ativas da PGR
+  const inqueritosAtivos = (next.inqueritosMPF || []).filter(i => i.status === 'em_investigacao');
+  if (inqueritosAtivos.length === 0) return;
+
+  // Se já houver uma delação em aberto na tela do jogador pendente de decisão, não sobrepõe
+  if (next.eventoDelacaoPremiadaAtivo && next.eventoDelacaoPremiadaAtivo.status === 'pendente') {
+    return;
+  }
+
+  // 2. Chance de 10% por turno
+  const roll = Math.random() * 100;
+  if (roll >= 10) return; // 10% de chance (roll < 10)
+
+  // 3. Escolhe o inquérito ativo
+  const inq = inqueritosAtivos[Math.floor(Math.random() * inqueritosAtivos.length)];
+  const principalNome = inq.ministroNome || 'Ministro de Estado';
+  const principalCargo = inq.ministerioNome ? `Ministro de Estado (${inq.ministerioNome})` : 'Ministro de Estado';
+
+  // 4. Seleciona um investigado que NÃO seja o principal da ação
+  let delatorDep: Deputado | undefined = undefined;
+
+  // Primeiro busca entre deputados já citados no inquérito
+  if (inq.deputadosBeneficiadosIds && inq.deputadosBeneficiadosIds.length > 0) {
+    delatorDep = next.deputados.find(d => 
+      inq.deputadosBeneficiadosIds.includes(d.id) &&
+      !d.cassadoPeloSTF &&
+      d.nome !== principalNome &&
+      !((d.traits || []) as any[]).some(t => (typeof t === 'string' ? t : t?.id) === 'dedo_duro')
+    );
+  }
+
+  // Se não houver entre os já citados no inquérito, seleciona um deputado do partido do inquérito envolvido no esquema
+  if (!delatorDep) {
+    const candidatosPartido = next.deputados.filter(d => 
+      (d.partidoId?.toLowerCase() === inq.partidoId?.toLowerCase() ||
+       d.partido?.toLowerCase() === inq.partidoSigla?.toLowerCase()) &&
+      !d.cassadoPeloSTF &&
+      d.nome !== principalNome &&
+      !((d.traits || []) as any[]).some(t => (typeof t === 'string' ? t : t?.id) === 'dedo_duro')
+    );
+    if (candidatosPartido.length > 0) {
+      delatorDep = candidatosPartido[Math.floor(Math.random() * candidatosPartido.length)];
+    }
+  }
+
+  // Se ainda assim não encontrar, busca outro parlamentar elegível da base/centrão
+  if (!delatorDep) {
+    const candidatosGerais = next.deputados.filter(d => 
+      !d.cassadoPeloSTF &&
+      d.nome !== principalNome &&
+      !((d.traits || []) as any[]).some(t => (typeof t === 'string' ? t : t?.id) === 'dedo_duro')
+    );
+    if (candidatosGerais.length > 0) {
+      delatorDep = candidatosGerais[Math.floor(Math.random() * candidatosGerais.length)];
+    }
+  }
+
+  if (!delatorDep) return;
+
+  // 5. O delator ganha o Traço Dedo duro dando um debuff de -50 de opinião geral
+  if (!delatorDep.traits) delatorDep.traits = [];
+  const jaTemTrait = delatorDep.traits.some((t: any) => (typeof t === 'string' ? t : t?.id) === 'dedo_duro');
+  if (!jaTemTrait) {
+    const traitDedoDuro = {
+      id: 'dedo_duro',
+      name: 'Dedo-duro',
+      category: 'personalidade',
+      description: 'Firmou acordo de delação premiada com a PGR em troca de imunidade. Rejeitado e isolado por toda a classe política.',
+      statModifiers: { integrity: -5, charisma: -3, articulation: -4, pragmatism: 3 },
+      icon: '🐀',
+      effects: { congressOpinion: -50, popularSupport: -20 }
+    };
+    delatorDep.traits.push(traitDedoDuro as any);
+  }
+
+  // Aplica o debuff de -50 de opinião geral
+  delatorDep.opiniaoPresidente = Math.max(-100, (delatorDep.opiniaoPresidente || 0) - 50);
+  if (typeof delatorDep.lealdade === 'number') {
+    delatorDep.lealdade = Math.max(0, delatorDep.lealdade - 50);
+  }
+
+  // 6. O delator sai da investigação
+  inq.deputadosBeneficiadosIds = inq.deputadosBeneficiadosIds.filter(id => id !== delatorDep!.id);
+  inq.nomesDeputadosBeneficiados = inq.nomesDeputadosBeneficiados.filter(nome => nome !== delatorDep!.nome);
+  delatorDep.investigadoPorDesvio = false;
+
+  // Registra evidências detalhadas no inquérito
+  inq.relatorioEvidencias.push(
+    `⚖️ ACORDO DE DELAÇÃO PREMIADA HOMOLOGADO PELA PGR: O Dep. ${delatorDep.nome} confessou participação, entregou áudios, extratos bancários e planilhas de propina contra o Ministro ${principalNome} e a bancada do ${inq.partidoSigla}. Em virtude do acordo, o delator recebeu imunidade penal e foi excluído dos autos.`
+  );
+
+  // 7. Elabora quem ele delatou
+  const outrosEnvolvidos = inq.nomesDeputadosBeneficiados.filter(n => n !== delatorDep!.nome);
+  const delatadosNomes = [
+    `${principalNome} (${principalCargo})`,
+    ...(outrosEnvolvidos.length > 0 ? outrosEnvolvidos.map(n => `Dep. ${n}`) : []),
+    `Cúpula partidária e operadores financeiros do ${inq.partidoSigla}`
+  ];
+
+  // 8. Frase explicando o contexto
+  const fraseContexto = `Diante da iminência de um mandado de prisão preventiva e da quebra de sigilos bancários e telemáticos autorizada pela Justiça no inquérito do ${inq.ministerioNome}, o Deputado ${delatorDep.nome} decidiu quebrar o pacto de silêncio partidário e fechou acordo de delação premiada com a PGR. Em depoimento formal gravado, entregou gravações telefônicas, mensagens cifradas e planilhas de distribuição de propina que detalham todo o esquema de desvio, incriminando frontalmente o Ministro ${principalNome} e as lideranças do ${inq.partidoSigla}. Como contrapartida homologada, obteve perdão judicial e imunidade penal, sendo excluído da investigação criminal, mas passa a carregar o estigma indelével de "Dedo-duro", sofrendo um debuff de -50 de opinião geral perante todo o meio político.`;
+
+  // 9. Armazena no estado para abrir a página/modal na tela
+  const delacaoData: DelacaoPremiadaData = {
+    id: `delacao_${Date.now()}_${delatorDep.id}`,
+    inqueritoId: inq.id,
+    inqueritoTitulo: inq.titulo,
+    delatorId: delatorDep.id,
+    delatorNome: delatorDep.nome,
+    delatorCargo: `Deputado Federal (${delatorDep.partidoId?.toUpperCase() || inq.partidoSigla}-${delatorDep.estado})`,
+    delatorPartido: delatorDep.partidoId?.toUpperCase() || inq.partidoSigla,
+    delatorFoto: delatorDep.foto,
+    delatorCharacterId: delatorDep.characterId,
+    delatadoPrincipalNome: principalNome,
+    delatadoPrincipalCargo: principalCargo,
+    delatadosNomes,
+    ministerioNome: inq.ministerioNome,
+    partidoSigla: inq.partidoSigla,
+    fraseContexto,
+    status: 'pendente'
+  };
+
+  next.eventoDelacaoPremiadaAtivo = delacaoData;
+
+  // 10. Registra também na mesa de despachos/decisões do presidente
+  if (!next.decisoesPendentes) next.decisoesPendentes = [];
+  const decisaoId = `decisao_${delacaoData.id}`;
+  if (!next.decisoesPendentes.some(d => d.id === decisaoId || d.id === 'pres_delacao_premiada')) {
+    const novaDecisao: MonthlyDecision = {
+      id: decisaoId,
+      titulo: `Bomba na PGR: Delação Premiada de ${delatorDep.nome}`,
+      subtitulo: `Co-investigado entregou o Ministro ${principalNome} e o esquema no ${inq.ministerioNome}`,
+      descricao: fraseContexto,
+      urgencia: 'alta',
+      categoria: 'crise',
+      origem: 'Procuradoria-Geral da República (PGR)',
+      opcoes: [
+        {
+          id: 'falar_com_pgr',
+          nome: 'Falar com a PGR',
+          texto: 'Falar com a PGR',
+          efeitoDescricao: 'Convocar audiência reservada de emergência com o Procurador-Geral da República para deliberar sobre a delação.',
+          efeitos: { popularidade: -1 }
+        },
+        {
+          id: 'ignorar',
+          nome: 'Ignorar',
+          texto: 'Ignorar',
+          efeitoDescricao: 'Não intervir. O processo segue o curso normal na Justiça com o aprofundamento das provas contra os delatados.',
+          efeitos: { popularidade: -3, mercado: -2 }
+        }
+      ]
+    };
+    next.decisoesPendentes.unshift(novaDecisao);
+  }
+
+  // 11. Notícia nos jornais
+  noticias.push({
+    manchete: `🚨 BOMBA NA PGR: Acordo de colaboração premiada homologado! ${delatorDep.nome} quebra o silêncio, entrega o Ministro ${principalNome} e revela engrenagens de desvio no ${inq.ministerioNome}!`,
+    jornal: 'O Antagonista',
+    tipo: 'ruim'
+  });
 }
 
 /**
@@ -720,5 +899,297 @@ export function distribuirFundoParaDeputado(
     success: true,
     message: `Repasse de R$ ${valorMi} Mi realizado ao Dep. ${dep.nome} (${party.sigla}). Ele agora votará rigorosamente alinhado à orientação da bancada!`,
     state: next
+  };
+}
+
+/**
+ * Inicia a tentativa de audiência com a PGR após a delação premiada.
+ * O procurador pode ignorar se não gostar do presidente (gera -10 de opinião mútua por 12 meses).
+ * Se aceitar, abre o evento conversa_com_pgr_delacao_iniciada.
+ */
+export function iniciarConversaComPGR(state: GameState): {
+  state: GameState;
+  resultado: 'recusou' | 'aceitou';
+  mensagem: string;
+} {
+  const next = JSON.parse(JSON.stringify(state)) as GameState;
+  const delacao = next.eventoDelacaoPremiadaAtivo;
+  const pgr = next.pgr;
+
+  if (!pgr) {
+    return { state, resultado: 'recusou', mensagem: 'PGR não empossado.' };
+  }
+
+  const alinhamento = pgr.alinhamentoGoverno ?? 50;
+  const opiniao = pgr.opiniaoPresidente ?? (alinhamento - 50);
+  const perfil = pgr.perfil || 'independente';
+  const autonomia = pgr.autonomia ?? 50;
+
+  // Critério de desdém / não gostar do presidente
+  const naoGostaDoPresidente = alinhamento < 45 || opiniao < 0;
+
+  let recusou = false;
+  if (naoGostaDoPresidente) {
+    let refusalChance = (50 - alinhamento) * 1.5;
+    if (perfil === 'rigoroso') refusalChance += 25;
+    if (perfil === 'independente') refusalChance += 15;
+    if (autonomia >= 70) refusalChance += 15;
+    refusalChance = Math.max(25, Math.min(90, refusalChance));
+
+    const roll = Math.random() * 100;
+    if (roll < refusalChance) {
+      recusou = true;
+    }
+  }
+
+  if (recusou) {
+    // Aplica penalidade mútua de -10 por 12 meses
+    pgr.penalidadeOpiniaoRecusa = {
+      valor: -10,
+      mesesRestantes: 12,
+      motivo: 'Recusa de audiência sobre delação premiada com o Planalto'
+    };
+    pgr.alinhamentoGoverno = Math.max(0, pgr.alinhamentoGoverno - 10);
+    pgr.opiniaoPresidente = (pgr.opiniaoPresidente || 0) - 10;
+
+    next.eventoRecusaPGRAtivo = {
+      pgrNome: pgr.nome,
+      pgrFoto: pgr.foto,
+      motivo: `O Procurador-Geral ${pgr.nome} entende que o Ministério Público não deve submeter investigações da delação a acordos políticos no Palácio do Planalto.`,
+      penalidadeOpiniao: -10,
+      duracaoMeses: 12
+    };
+
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift({
+      manchete: `⚡ TENSÃO REPUBLICANA: PGR recusa convite para audiência reservada com o Presidente da República sobre delação premiada!`,
+      jornal: 'O Globo',
+      tipo: 'ruim'
+    });
+
+    next.eventoDelacaoPremiadaAtivo = null;
+    next.conversaPGRDelacaoAtiva = false;
+
+    return {
+      state: next,
+      resultado: 'recusou',
+      mensagem: `O PGR ${pgr.nome} ignorou a reunião. -10 de opinião bilateral por 12 meses.`
+    };
+  }
+
+  // Se aceitou, abre a conversa com a PGR
+  const delacaoId = delacao?.id || `delacao_${Date.now()}`;
+  next.eventoConversaPGRAtivo = {
+    id: delacaoId,
+    inqueritoId: delacao?.inqueritoId || '',
+    inqueritoTitulo: delacao?.inqueritoTitulo || 'Inquérito da Delação Premiada',
+    delatorNome: delacao?.delatorNome || 'Parlamentar Delator',
+    delatadoPrincipalNome: delacao?.delatadoPrincipalNome || 'Ministro de Estado',
+    ministerioNome: delacao?.ministerioNome || 'Ministério sob Investigação',
+    partidoSigla: delacao?.partidoSigla || 'GOV',
+    pgrNome: pgr.nome,
+    pgrFoto: pgr.foto,
+    pgrPerfil: pgr.perfil,
+    alinhamentoGoverno: pgr.alinhamentoGoverno,
+    autonomia: pgr.autonomia
+  };
+
+  next.conversaPGRDelacaoAtiva = true;
+  next.eventoDelacaoPremiadaAtivo = null;
+
+  if (!next.eventosAtivosFlags) next.eventosAtivosFlags = [];
+  if (!next.eventosAtivosFlags.includes('conversa_com_pgr_delacao_iniciada')) {
+    next.eventosAtivosFlags.push('conversa_com_pgr_delacao_iniciada');
+  }
+
+  return {
+    state: next,
+    resultado: 'aceitou',
+    mensagem: `O PGR ${pgr.nome} aceitou a audiência e compareceu ao Palácio do Planalto.`
+  };
+}
+
+/**
+ * Executa a escolha do Presidente na conversa com a PGR:
+ * - 'pedir_arquivar'
+ * - 'denunciar_apenas_opositores'
+ * - 'adicionar_opositores'
+ *
+ * Se a PGR se negar em qualquer um:
+ *   -> Abre evento "Presidente tenta interferir na investigação" dando -25 de popularidade global!
+ * Se a PGR aceitar:
+ *   -> Cria -5 de opinião do procurador com o presidente por "quis mandar no meu trabalho".
+ */
+export function executarOpcaoConversaPGR(
+  state: GameState,
+  opcaoId: 'pedir_arquivar' | 'denunciar_apenas_opositores' | 'adicionar_opositores'
+): {
+  state: GameState;
+  resultado: 'aceito' | 'negado';
+  mensagem: string;
+} {
+  const next = JSON.parse(JSON.stringify(state)) as GameState;
+  const pgr = next.pgr;
+
+  if (!pgr) {
+    return { state, resultado: 'negado', mensagem: 'PGR não encontrado.' };
+  }
+
+  const alinhamento = pgr.alinhamentoGoverno ?? 50;
+  const autonomia = pgr.autonomia ?? 50;
+  const perfil = (pgr.perfil || 'independente').toLowerCase();
+
+  // Cálculo da chance de aceite
+  let chance = 50;
+  let tituloOpcao = '';
+  let descricaoOpcao = '';
+
+  if (opcaoId === 'pedir_arquivar') {
+    tituloOpcao = 'Pedir para arquivar a denúncia';
+    descricaoOpcao = 'O Planalto pressionou pelo arquivamento sumário dos autos sob pretexto de fragilidade probatória.';
+    chance = Math.round((alinhamento * 0.7) + ((100 - autonomia) * 0.3) - 20);
+    if (perfil === 'governista') chance += 25;
+    if (perfil === 'rigoroso') chance -= 30;
+    if (perfil === 'institucionalista') chance -= 15;
+    chance = Math.max(10, Math.min(90, chance));
+  } else if (opcaoId === 'denunciar_apenas_opositores') {
+    tituloOpcao = 'Denunciar apenas opositores políticos';
+    descricaoOpcao = 'O Presidente exigiu que o MPF poupasse ministros aliados e focasse a denúncia exclusivamente na oposição.';
+    chance = Math.round((alinhamento * 0.8) + ((100 - autonomia) * 0.2) - 25);
+    if (perfil === 'governista') chance += 20;
+    if (perfil === 'rigoroso') chance -= 35;
+    chance = Math.max(5, Math.min(85, chance));
+  } else {
+    tituloOpcao = 'Pedir para a PGR adicionar opositores políticos na denúncia';
+    descricaoOpcao = 'O Chefe do Executivo propôs incluir lideranças oposicionistas na apuração para nivelar o jogo político.';
+    chance = Math.round((alinhamento * 0.5) + ((100 - autonomia) * 0.2) + 15);
+    if (perfil === 'rigoroso') chance += 10;
+    if (perfil === 'governista') chance += 15;
+    chance = Math.max(25, Math.min(95, chance));
+  }
+
+  const roll = Math.random() * 100;
+  const aceitou = roll < chance;
+
+  if (!aceitou) {
+    // -------------------------------------------------------------
+    // CASO A PGR SE NEGUE:
+    // "abre um novo evento, presidente tenta interfirir na investigação dando -25 de popularidade global"
+    // -------------------------------------------------------------
+    if (next.popularidade) {
+      next.popularidade.geral = Math.max(5, Number((next.popularidade.geral - 25).toFixed(1)));
+      next.popularidade.rejeicao = Math.min(95, Number((next.popularidade.rejeicao + 20).toFixed(1)));
+    }
+
+    if (next.congresso) {
+      next.congresso.climaCPI = Math.min(100, (next.congresso.climaCPI || 15) + 25);
+    }
+
+    // Registra evento de interferência ativo
+    next.eventoInterferenciaPGRAtivo = {
+      pgrNome: pgr.nome,
+      pgrFoto: pgr.foto,
+      opcaoTentada: tituloOpcao,
+      descricaoTentativa: descricaoOpcao,
+      perdaPopularidade: -25
+    };
+
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift({
+      manchete: `🚨 BOMBA POLÍTICA: PGR denuncia que Presidente tentou interferir nas investigações da delação premiada! Popularidade despenca (-25%)!`,
+      jornal: 'Folha de S.Paulo',
+      tipo: 'ruim'
+    });
+
+    next.eventoConversaPGRAtivo = null;
+
+    return {
+      state: next,
+      resultado: 'negado',
+      mensagem: `A PGR recusou a investida! Escândalo de interferência deflagrado (-25% de popularidade global).`
+    };
+  }
+
+  // -------------------------------------------------------------
+  // CASO A PGR ACEITE:
+  // "cria -5 de opinião do procurador com o presidente por 'quis mandar no meu trabalho'"
+  // -------------------------------------------------------------
+  pgr.alinhamentoGoverno = Math.max(0, pgr.alinhamentoGoverno - 5);
+  pgr.opiniaoPresidente = (pgr.opiniaoPresidente || 0) - 5;
+  pgr.reputacaoMPF = Math.max(10, pgr.reputacaoMPF - 6);
+
+  // Executa o efeito específico da opção aceita
+  const conversa = next.eventoConversaPGRAtivo;
+  const inqueritoId = conversa?.inqueritoId;
+  const inq = (next.inqueritosMPF || []).find(i => i.id === inqueritoId) || (next.inqueritosMPF || [])[0];
+
+  if (opcaoId === 'pedir_arquivar') {
+    if (inq) {
+      inq.status = 'arquivado';
+      inq.faseDescricao = 'Inquérito arquivado pela PGR após reavaliação de justa causa pelo Ministério Público.';
+      // Desmarca ministros investigados
+      (next.ministros || []).forEach(m => {
+        if (m.nome === inq.ministroNome || m.pasta === inq.ministerioNome) {
+          m.sobSuspeita = false;
+        }
+      });
+    }
+
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift({
+      manchete: `⚖️ ARQUIVAMENTO HOMOLOGADO: PGR arquiva denúncia da delação premiada no ${inq?.ministerioNome || 'Governo'} por falta de justa causa.`,
+      jornal: 'Diário Oficial da União',
+      tipo: 'boa'
+    });
+
+  } else if (opcaoId === 'denunciar_apenas_opositores') {
+    if (inq) {
+      inq.deputadosBeneficiadosIds = [];
+      inq.nomesDeputadosBeneficiados = ['Dep. Liderança Opositora 1', 'Dep. Liderança Opositora 2'];
+      inq.faseDescricao = 'Foco da denúncia redirecionado exclusivamente contra líderes da oposição acusados de desvios.';
+      (next.ministros || []).forEach(m => {
+        if (m.nome === inq.ministroNome) {
+          m.sobSuspeita = false;
+        }
+      });
+    }
+
+    if (next.congresso) {
+      next.congresso.relacaoPresidenteCamara = Math.max(0, next.congresso.relacaoPresidenteCamara - 15);
+    }
+
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift({
+      manchete: `🎯 FOCO NA OPOSIÇÃO: PGR poupa ministros e apresenta denúncia criminal visando a cúpula da bancada de oposição!`,
+      jornal: 'G1',
+      tipo: 'neutra'
+    });
+
+  } else {
+    // adicionar_opositores
+    if (inq) {
+      if (!inq.nomesDeputadosBeneficiados) inq.nomesDeputadosBeneficiados = [];
+      inq.nomesDeputadosBeneficiados.push('Dep. Vice-Líder da Oposição');
+      inq.faseDescricao = 'Investigação expandida com inclusão de deputados da oposição citados em anexos da delação.';
+    }
+
+    if (next.popularidade) {
+      next.popularidade.geral = Math.min(100, next.popularidade.geral + 1);
+    }
+
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift({
+      manchete: `💥 DENÚNCIA AMPLIADA: PGR inclui lideranças oposicionistas no inquérito da delação premiada!`,
+      jornal: 'Valor Econômico',
+      tipo: 'neutra'
+    });
+  }
+
+  next.eventoConversaPGRAtivo = null;
+
+  return {
+    state: next,
+    resultado: 'aceito',
+    mensagem: `A PGR aceitou a proposta! Aplicado -5 de opinião ("quis mandar no meu trabalho") e o inquérito foi ajustado.`
   };
 }

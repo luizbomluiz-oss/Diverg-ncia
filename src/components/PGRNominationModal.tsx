@@ -349,7 +349,7 @@ export const PGRNominationModal: React.FC<PGRNominationModalProps> = ({
                           <p className="text-[11px] text-slate-400 font-mono truncate">{cand.cargoCarreira} &bull; {cand.idade} anos</p>
                           <div className="flex flex-wrap gap-1 mt-1">
                             {cand.traits.map((t, idx) => (
-                              <span key={idx} className="text-[9px] bg-slate-900 text-slate-300 px-1.5 py-0.5 rounded border border-slate-800">
+                              <span key={`pgr-cand-trait-${t}-${idx}`} className="text-[9px] bg-slate-900 text-slate-300 px-1.5 py-0.5 rounded border border-slate-800">
                                 {t}
                               </span>
                             ))}

@@ -10,6 +10,7 @@ import { feature } from 'topojson-client';
 import { PoliticianDossierModal } from './PoliticianDossierModal';
 import { InteractiveGlobe3D } from './InteractiveGlobe3D';
 import { TITLE_IDS } from '../types/office';
+import { resolveEntityForOffice } from '../utils/entityResolver';
 
 /**
  * Normaliza polígonos GeoJSON (IBGE v3) para garantir a ordem dos anéis (Right-Hand Rule)
@@ -592,21 +593,27 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
 
   const openGovernorDossier = (st: any) => {
     sound.playClick();
-    const charId = st.governador.characterId || Math.abs(String(st.governador.nome).split('').reduce((acc: number, char: string) => {
-      acc = ((acc << 5) - acc) + char.charCodeAt(0);
-      return acc & acc;
-    }, 0)) % 10000 + 6000;
+    const canonicalGov = resolveEntityForOffice({ 
+      cargo: 'GOVERNADOR', 
+      uf: st.uf, 
+      id: st.governador?.id, 
+      characterId: st.governador?.characterId, 
+      nome: st.governador?.nome 
+    }, state);
+
+    const charId = canonicalGov?.characterId || st.governador?.characterId || 6001;
 
     setDossierPolitician({
+      id: canonicalGov?.id || st.governador?.id || `gov-${st.uf.toLowerCase()}`,
       characterId: charId,
-      nome: st.governador.nome,
-      foto: GOVERNOR_PORTRAITS[st.uf] || `/photos/governador_generic.jpg`,
-      partido: st.governador.partido,
-      cargo: `Governador do Estado`,
+      nome: canonicalGov?.nome || st.governador?.nome,
+      foto: canonicalGov?.foto || st.governador?.foto || GOVERNOR_PORTRAITS[st.uf] || `/photos/governador_generic.jpg`,
+      partido: canonicalGov?.partido || st.governador?.partido,
+      cargo: canonicalGov?.cargo || `Governador de ${st.nome}`,
       estado: st.uf,
-      idade: st.governador.idade || 52,
-      biografia: st.governador.biografia || `Governador eleito do Estado de ${st.nome} (${st.uf}). Alinhamento federal de ${st.governador.afinidadeGoverno}% e popularidade local de ${st.governador.aprovacaoLocal}%.`,
-      traits: st.governador.traits, // Permite que o modal chame getPoliticianDefaultTraits automaticamente
+      idade: canonicalGov?.idade || st.governador?.idade || 52,
+      biografia: st.governador?.biografia || `Governador eleito do Estado de ${st.nome} (${st.uf}). Alinhamento federal de ${st.governador?.afinidadeGoverno ?? 50}% e popularidade local de ${st.governador?.aprovacaoLocal ?? 50}%.`,
+      traits: (canonicalGov?.traits && canonicalGov.traits.length > 0) ? canonicalGov.traits : st.governador?.traits,
       titleId: TITLE_IDS.TITLE_GOVERNOR,
     });
     setIsDossierOpen(true);
@@ -1014,7 +1021,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
   // Helper para calcular métricas e cores estaduais dinâmicas
   const stateDataList: StatePopularityInfo[] = useMemo(() => {
     return BRAZIL_MAP_PATHS.map(svgState => {
-      const gov = state.governadores.find(g => g.uf === svgState.uf) || {
+      const gov = state.governadores?.find(g => g.uf === svgState.uf) || resolveEntityForOffice({ cargo: 'GOVERNADOR', uf: svgState.uf }, state) || {
         uf: svgState.uf,
         estado: svgState.nome,
         regiao: svgState.regiao,

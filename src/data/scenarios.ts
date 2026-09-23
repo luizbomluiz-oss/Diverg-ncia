@@ -12,12 +12,14 @@ import { POOL_DECISIONS } from './events';
 import { INITIAL_PARTIES } from './parties';
 import { INITIAL_COUNTRIES } from './countries';
 import { gerarBancoDeputados } from './deputados';
+import { gerarBancoSenadores } from './senadores';
 import { INITIAL_ECONOMY_SEGMENTS } from './economySegmentsData';
 import { initAnnualBudgetPlan } from '../utils/annualBudgetLogic';
 import { calculateSocialClassesForSM } from '../utils/economySimulation';
 import { rollActions } from '../utils/actionLogic';
 import { getInitialPreexistingSlots } from '../utils/industrySlotLogic';
 import { getPoliticianDynamicAge, getPoliticianDynamicHealth } from '../utils/politicianEvaluator';
+import { bindEntityToOffice } from '../utils/entityResolver';
 
 export interface PresetScenario {
   id: string;
@@ -342,7 +344,7 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
 
     const initialActionsRoll = rollActions('jogando');
 
-  const initialGameState: GameState = {
+  let initialGameState: GameState = {
     id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(),
     debugMode: false,
     lastSavedAt: Date.now(),
@@ -459,6 +461,7 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
     },
     partidos: initialParties,
     deputados: gerarBancoDeputados(),
+    senadores: gerarBancoSenadores(),
     ministros: JSON.parse(JSON.stringify(INITIAL_MINISTERS)),
     governadores: JSON.parse(JSON.stringify(BRAZIL_GOVERNORS)),
     stf: {
@@ -570,6 +573,7 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
   };
 
   initialGameState.planoOrcamentarioAnual = initAnnualBudgetPlan(initialGameState, 1);
+  initialGameState = bindEntityToOffice(initialGameState);
   syncAllNumericCharacterIds(initialGameState);
   initializeCongressOfficeSlots(initialGameState);
   rehydratePresetTraitsInState(initialGameState);

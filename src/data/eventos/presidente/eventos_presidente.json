@@ -1,0 +1,528 @@
+[
+  {
+    "id": "pres_crise_combustiveis",
+    "cargo": "PRESIDENTE",
+    "nome": "Disparada do Petróleo e Preço do Diesel",
+    "subtitulo": "Petrobras anuncia reajuste após escalada internacional",
+    "categoria": "economia",
+    "urgencia": "alta",
+    "origem": "Ministério de Minas e Energia & Lideranças de Transporte",
+    "descricao": "O barril de petróleo atingiu patamares críticos. A alta do diesel ameaça inflacionar o frete dos alimentos e categorias de transporte ameaçam paralisações nacionais.",
+    "gatilhos": {
+      "probabilidade": 35,
+      "mesMin": 2,
+      "inflacaoMin": 3.0
+    },
+    "opcoes": [
+      {
+        "id": "subsidio_fiscal_diesel",
+        "nome": "Criar subsídio federal e desonerar impostos sobre combustíveis",
+        "efeitoDescricao": "Custo fiscal de R$ 12 bilhões ao Tesouro; reduz inflação imediata e agrada caminhoneiros, mas alarma a Faria Lima.",
+        "efeitos": {
+          "orcamento": -12,
+          "inflacao": -0.6,
+          "popularidade": 6,
+          "mercado": -8,
+          "agro": 8,
+          "operarios": 6,
+          "empresarios": 4
+        },
+        "disparaGatilhos": {
+          "eventoId": "pres_rombo_fiscal_combustiveis",
+          "delayMeses": 3,
+          "chance": 70,
+          "adicionarFlags": ["subsidio_combustivel_ativo"]
+        }
+      },
+      {
+        "id": "intervencao_petrobras",
+        "nome": "Pressionar a diretoria da Petrobras a congelar a paridade internacional",
+        "efeitoDescricao": "Ações da estatal caem e investidores internacionais criticam a intervenção, mas a inflação e a revolta popular são contidas.",
+        "efeitos": {
+          "inflacao": -0.9,
+          "popularidade": 8,
+          "mercado": -18,
+          "dolar": 0.20,
+          "operarios": 10,
+          "empresarios": -12
+        },
+        "disparaGatilhos": {
+          "eventoId": "pres_cpi_petrobras",
+          "delayMeses": 4,
+          "chance": 60,
+          "adicionarFlags": ["intervencao_estatal_feita"]
+        }
+      },
+      {
+        "id": "manter_paridade_mercado",
+        "nome": "Manter a paridade de preços de mercado e absorver o choque",
+        "efeitoDescricao": "Mercado financeiro aplaude a ortodoxia; porém a inflação sobe, o poder de compra cai e greves de caminhoneiros estouram.",
+        "efeitos": {
+          "inflacao": 1.2,
+          "popularidade": -10,
+          "rejeicao": 8,
+          "mercado": 14,
+          "empresarios": 6,
+          "operarios": -12,
+          "agro": -6
+        },
+        "disparaGatilhos": {
+          "eventoId": "pres_greve_caminhoneiros",
+          "delayMeses": 2,
+          "chance": 85,
+          "adicionarFlags": ["pressao_greve_transporte"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pres_greve_caminhoneiros",
+    "cargo": "PRESIDENTE",
+    "nome": "Paralisação Nacional das Rodovias",
+    "subtitulo": "Desabastecimento em capitais e bloqueios em rodovias federais",
+    "categoria": "crise",
+    "urgencia": "alta",
+    "origem": "Polícia Rodoviária Federal & Gabinete de Segurança Institucional",
+    "descricao": "Caminhoneiros autônomos e distribuidoras iniciaram bloqueios simultâneos em 18 estados. Postos estão sem combustível e supermercados registram falta de alimentos frescos.",
+    "gatilhos": {
+      "tagsExigidas": ["pressao_greve_transporte"],
+      "probabilidade": 90
+    },
+    "opcoes": [
+      {
+        "id": "mesa_negociacao_tabela_frete",
+        "nome": "Instituir piso mínimo de frete e criar linha de crédito subsidiada",
+        "efeitoDescricao": "Encerra a greve em 48h; custa R$ 5 bilhões e desagrada o agronegócio exportador.",
+        "efeitos": {
+          "orcamento": -5,
+          "popularidade": 5,
+          "agro": -10,
+          "operarios": 8,
+          "mercado": -4
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["pressao_greve_transporte"],
+          "adicionarFlags": ["tabela_frete_instituida"]
+        }
+      },
+      {
+        "id": "uso_forca_desobstrucao",
+        "nome": "Determinar uso da Força Nacional e multas judiciais pesadas",
+        "efeitoDescricao": "Libera as pistas rapidamente; gera atrito violento e grevistas prometem represálias eleitorais.",
+        "efeitos": {
+          "popularidade": -6,
+          "rejeicao": 8,
+          "militares_seguranca": 6,
+          "operarios": -14,
+          "mercado": 8
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["pressao_greve_transporte"],
+          "adicionarFlags": ["repressao_rodoviaria_executada"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pres_rombo_fiscal_combustiveis",
+    "cargo": "PRESIDENTE",
+    "nome": "Impacto Fiscal da Desoneração do Diesel",
+    "subtitulo": "Tesouro Nacional alerta para risco de estouro da meta primária",
+    "categoria": "economia",
+    "urgencia": "alta",
+    "origem": "Secretaria do Tesouro Nacional & Ministério da Fazenda",
+    "descricao": "O subsídio concedido aos combustíveis gerou uma perda de arrecadação superior ao projetado. O Tribunal de Contas da União exige contingenciamento imediato de despesas.",
+    "gatilhos": {
+      "tagsExigidas": ["subsidio_combustivel_ativo"],
+      "probabilidade": 80
+    },
+    "opcoes": [
+      {
+        "id": "contingenciar_ministerios",
+        "nome": "Contingenciar R$ 10 bi dos Ministérios da Educação e Saúde",
+        "efeitoDescricao": "Preserva a meta fiscal; enfurece parlamentares e movimentos sociais.",
+        "efeitos": {
+          "orcamento": 10,
+          "popularidade": -8,
+          "baseCongresso": -12,
+          "professores": -15,
+          "mercado": 12
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["subsidio_combustivel_ativo"]
+        }
+      },
+      {
+        "id": "renegociar_meta_fiscal",
+        "nome": "Enviar projeto ao Congresso ampliando a margem do déficit",
+        "efeitoDescricao": "Evita cortes nas pastas sociais; gera pessimismo na bolsa e desvalorização cambial.",
+        "efeitos": {
+          "popularidade": 2,
+          "mercado": -15,
+          "dolar": 0.25,
+          "baseCongresso": 6
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["subsidio_combustivel_ativo"],
+          "adicionarFlags": ["meta_fiscal_afrouxada"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pres_crise_governabilidade_centrao",
+    "cargo": "PRESIDENTE",
+    "nome": "Ultimato das Lideranças Partidárias do Congresso",
+    "subtitulo": "Bloco majoritário condiciona votações de reformas a cargos estratégicos",
+    "categoria": "politica",
+    "urgencia": "alta",
+    "origem": "Presidência da Câmara e do Senado",
+    "descricao": "Líderes do Congresso exigem a chefia de bancos públicos e ministérios de grande orçamento para manter a aprovação dos projetos do Executivo.",
+    "gatilhos": {
+      "governabilidadeMax": 50,
+      "probabilidade": 45
+    },
+    "opcoes": [
+      {
+        "id": "ceder_cargos_governabilidade",
+        "nome": "Abrir o governo à coalizão e nomear os indicados partidários",
+        "efeitoDescricao": "Garante +35 votos fiéis no plenário; a imprensa critica o loteamento político.",
+        "efeitos": {
+          "baseCongresso": 35,
+          "relacaoCentrao": 25,
+          "popularidade": -4,
+          "mercado": -3
+        },
+        "disparaGatilhos": {
+          "adicionarFlags": ["pacto_centrao_firmado"]
+        }
+      },
+      {
+        "id": "liberar_emendas_manter_tecnicos",
+        "nome": "Manter os ministros técnicos e ofertar R$ 6 bi em emendas impositivas",
+        "efeitoDescricao": "Preserva a autoridade ministerial ao custo de gasto orçamentário considerável.",
+        "efeitos": {
+          "orcamento": -6,
+          "baseCongresso": 20,
+          "relacaoCentrao": 10,
+          "mercado": -2
+        },
+        "disparaGatilhos": {
+          "adicionarFlags": ["emendas_liberadas_centrao"]
+        }
+      },
+      {
+        "id": "peitar_parlamento",
+        "nome": "Recusar concessões e denunciar a pressão em pronunciamento nacional",
+        "efeitoDescricao": "Mobiliza a base popular nas redes sociais (+10% aprovação), mas paralisa a pauta legislativa.",
+        "efeitos": {
+          "popularidade": 10,
+          "baseCongresso": -30,
+          "relacaoCentrao": -35
+        },
+        "disparaGatilhos": {
+          "eventoId": "pres_paralisia_legislativa",
+          "delayMeses": 2,
+          "chance": 80,
+          "adicionarFlags": ["guerra_declarada_congresso"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pres_paralisia_legislativa",
+    "cargo": "PRESIDENTE",
+    "nome": "Obstrução Total no Plenário do Congresso",
+    "subtitulo": "Comissões e plenários travam todas as Medidas Provisórias do governo",
+    "categoria": "crise",
+    "urgencia": "alta",
+    "origem": "Mesa Diretora da Câmara dos Deputados",
+    "descricao": "Após o confronto com o Congresso, nenhuma matéria de interesse do Palácio do Planalto avança. Três Medidas Provisórias essenciais estão prestes a caducar.",
+    "gatilhos": {
+      "tagsExigidas": ["guerra_declarada_congresso"],
+      "probabilidade": 95
+    },
+    "opcoes": [
+      {
+        "id": "acordo_armisticio",
+        "nome": "Convidar os presidentes da Câmara e Senado para jantar de reaproximação",
+        "efeitoDescricao": "Desfaz o clima de guerra; requer concessões de pauta de ambos os lados.",
+        "efeitos": {
+          "baseCongresso": 20,
+          "relacaoCentrao": 15,
+          "popularidade": -2
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["guerra_declarada_congresso"],
+          "adicionarFlags": ["armisticio_congresso"]
+        }
+      },
+      {
+        "id": "governar_por_decretos",
+        "nome": "Publicar decretos presidenciais e acionar o STF para garantir aplicabilidade",
+        "efeitoDescricao": "Mantém a gestão em funcionamento; transfere o conflito para a esfera judicial.",
+        "efeitos": {
+          "baseCongresso": -15,
+          "relacaoSTF": -10,
+          "popularidade": 4,
+          "pontosPoder": -15
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["guerra_declarada_congresso"],
+          "adicionarFlags": ["judicializacao_conflito_poderes"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pres_cpi_petrobras",
+    "cargo": "PRESIDENTE",
+    "nome": "Instalação de CPI da Petrobras no Senado",
+    "subtitulo": "Oposição protocola pedido de investigação sobre interferência na governança",
+    "categoria": "politica",
+    "urgencia": "alta",
+    "origem": "Comissão Parlamentar de Inquérito - Senado Federal",
+    "descricao": "A oposição reuniu as assinaturas necessárias e abriu a CPI da Petrobras. Convocação de ministros e quebra de sigilos estão na pauta da comissão.",
+    "gatilhos": {
+      "tagsExigidas": ["intervencao_estatal_feita"],
+      "probabilidade": 75
+    },
+    "opcoes": [
+      {
+        "id": "blindar_ministros_articulacao",
+        "nome": "Negociar relatoria da CPI com senadores aliados e blindar depoimentos",
+        "efeitoDescricao": "Custa R$ 3 bilhões em emendas de bancada; esvazia o poder ofensivo da oposição.",
+        "efeitos": {
+          "orcamento": -3,
+          "baseCongresso": 10,
+          "popularidade": -3
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["intervencao_estatal_feita"]
+        }
+      },
+      {
+        "id": "enfrentar_cpi_abertamente",
+        "nome": "Enviar diretores para prestar esclarecimentos técnicos com ampla transmissão",
+        "efeitoDescricao": "Ganha pontos de transparência; há risco de gafes e vazamentos prejudiciais.",
+        "efeitos": {
+          "popularidade": 4,
+          "rejeicao": 4,
+          "mercado": 4
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["intervencao_estatal_feita"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pres_acordo_comercial_internacional",
+    "cargo": "PRESIDENTE",
+    "nome": "Cúpula Bilateral e Megapacote de Exportações",
+    "subtitulo": "União Europeia e parceiros asiáticos oferecem acordo aduaneiro estratégico",
+    "categoria": "internacional",
+    "urgencia": "media",
+    "origem": "Ministério das Relações Exteriores (Itamaraty)",
+    "descricao": "Uma delegação internacional propõe zerar tarifas para produtos do agronegócio e manufaturados brasileiros em troca de metas ambientais rígidas e cotas industriais.",
+    "gatilhos": {
+      "probabilidade": 30,
+      "mesMin": 6
+    },
+    "opcoes": [
+      {
+        "id": "assinar_acordo_integral",
+        "nome": "Assinar o tratado na íntegra com metas ambientais vinculantes",
+        "efeitoDescricao": "Impulsiona o PIB e atrai US$ 20 bi em investimentos; exige fiscalização severa sobre o desmatamento.",
+        "efeitos": {
+          "pib": 0.8,
+          "mercado": 16,
+          "agro": 12,
+          "empresarios": 10,
+          "popularidade": 6
+        },
+        "disparaGatilhos": {
+          "eventoId": "pres_boom_investimento_verde",
+          "delayMeses": 6,
+          "chance": 75,
+          "adicionarFlags": ["acordo_verde_internacional_assinado"]
+        }
+      },
+      {
+        "id": "renegociar_salvaguardas_industria",
+        "nome": "Exigir salvaguardas protecionistas para a indústria nacional de máquinas",
+        "efeitoDescricao": "Protege empregos metalúrgicos locais; adia a entrada em vigor do tratado.",
+        "efeitos": {
+          "operarios": 12,
+          "empresarios": 8,
+          "mercado": -4,
+          "pib": 0.3
+        }
+      }
+    ]
+  },
+  {
+    "id": "pres_boom_investimento_verde",
+    "cargo": "PRESIDENTE",
+    "nome": "Aporte Bilionário do Fundo Global de Sustentabilidade",
+    "subtitulo": "Investimentos externos diretos aceleram a transição energética nacional",
+    "categoria": "economia",
+    "urgencia": "media",
+    "origem": "Banco Mundial e Ministérios da Fazenda e Meio Ambiente",
+    "descricao": "Graças ao tratado assinado, o Brasil recebe R$ 25 bilhões a fundo perdido para projetos de hidrogênio verde, ferrovias e bioeconomia na Amazônia.",
+    "gatilhos": {
+      "tagsExigidas": ["acordo_verde_internacional_assinado"],
+      "probabilidade": 85
+    },
+    "opcoes": [
+      {
+        "id": "aplicar_infraestrutura_verde",
+        "nome": "Investir em malhas ferroviárias elétricas e reflorestamento comercial",
+        "efeitoDescricao": "Gera milhares de empregos de alta qualificação e valoriza as commodities brasileiras.",
+        "efeitos": {
+          "orcamento": 15,
+          "pib": 0.9,
+          "unemployment": -0.6,
+          "popularidade": 8,
+          "mercado": 14
+        }
+      },
+      {
+        "id": "abater_divida_soberana",
+        "nome": "Destinar os recursos para recomposição de reservas e abatimento da dívida",
+        "efeitoDescricao": "Reduz a taxa de juros futura (Selic) e fortalece o Real frente ao Dólar.",
+        "efeitos": {
+          "orcamento": 20,
+          "selic": -0.5,
+          "dolar": -0.20,
+          "mercado": 18
+        }
+      }
+    ]
+  },
+  {
+    "id": "pres_delacao_premiada",
+    "cargo": "PRESIDENTE",
+    "nome": "Bomba Política: Delação Premiada Homologada na PGR",
+    "subtitulo": "Co-investigado quebra pacto de silêncio e entrega o esquema em troca de imunidade penal",
+    "categoria": "crise",
+    "urgencia": "alta",
+    "origem": "Procuradoria-Geral da República (PGR)",
+    "descricao": "Um dos parlamentares co-investigados pela PGR fechou acordo de delação premiada, entregando arquivos sigilosos, comprovantes bancários e gravações que incriminam o Ministro e a cúpula partidária. O delator recebe perdão penal, é excluído da investigação e recebe o traço 'Dedo-duro' (-50 de Opinião Geral). O Planalto precisa deliberar como agir diante da Procuradoria.",
+    "gatilhos": {
+      "probabilidade": 10
+    },
+    "opcoes": [
+      {
+        "id": "falar_com_pgr",
+        "nome": "Falar com a PGR",
+        "efeitoDescricao": "O Presidente decide abrir canal e convocar audiência reservada de emergência com o Procurador-Geral da República para tratar da delação.",
+        "efeitos": {
+          "popularidade": -1
+        },
+        "disparaGatilhos": {
+          "adicionarFlags": ["conversa_com_pgr_delacao_iniciada"]
+        }
+      },
+      {
+        "id": "ignorar",
+        "nome": "Ignorar",
+        "efeitoDescricao": "O Palácio do Planalto decide não interferir. O processo corre normalmente na Justiça, o delator assume o estigma de Dedo-duro (-50 Opinião) e as provas contra os demais investigados são aprofundadas.",
+        "efeitos": {
+          "popularidade": -3,
+          "mercado": -2
+        },
+        "disparaGatilhos": {
+          "adicionarFlags": ["delacao_ignorada_curso_normal"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pres_conversa_pgr_delacao",
+    "cargo": "PRESIDENTE",
+    "nome": "Audiência Reservada com a PGR (Delação Premiada)",
+    "subtitulo": "O Presidente delibera a portas fechadas com o Procurador-Geral da República",
+    "categoria": "crise",
+    "urgencia": "alta",
+    "origem": "Palácio do Planalto & Procuradoria-Geral da República",
+    "descricao": "Após a homologação de delação premiada, o Presidente recebe o Procurador-Geral da República em audiência privada para definir os rumos da apuração criminal. Cada postura acarreta riscos extremos de vazamento e desgaste institucional.",
+    "gatilhos": {
+      "tagsExigidas": ["conversa_com_pgr_delacao_iniciada"]
+    },
+    "opcoes": [
+      {
+        "id": "pedir_arquivar",
+        "nome": "Pedir para arquivar a denúncia",
+        "efeitoDescricao": "Solicitar que o PGR arquive a peça acusatória por falta de justa causa. Se aceito, blinda ministros com -5 de opinião do PGR ('quis mandar no meu trabalho'). Se recusado, deflagra escândalo de interferência com -25 de popularidade.",
+        "efeitos": {
+          "popularidade": -2
+        }
+      },
+      {
+        "id": "denunciar_apenas_opositores",
+        "nome": "Denunciar apenas opositores políticos",
+        "efeitoDescricao": "Pressionar a PGR para desviar o foco da denúncia, poupando a base e atingindo exclusivamente a oposição. Se aceito, custa -5 de opinião do PGR; se recusado, escândalo imediato de interferência com -25 de popularidade.",
+        "efeitos": {
+          "popularidade": -3
+        }
+      },
+      {
+        "id": "adicionar_opositores",
+        "nome": "Pedir para a PGR adicionar opositores políticos na denúncia",
+        "efeitoDescricao": "Propor a inclusão de nomes da oposição nas apurações para diluir a crise política. Se aceito, custa -5 de opinião do PGR; se recusado, escândalo imediato de interferência com -25 de popularidade.",
+        "efeitos": {
+          "popularidade": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "pres_interferencia_investigacao_pgr",
+    "cargo": "PRESIDENTE",
+    "nome": "Escândalo: Presidente Tenta Interferir na Investigação da PGR",
+    "subtitulo": "Procuradoria rejeita pressão governamental e vaza tentativa de obstrução de justiça",
+    "categoria": "crise",
+    "urgencia": "alta",
+    "origem": "Imprensa Nacional & Procuradoria-Geral da República",
+    "descricao": "A PGR rechaçou a tentativa do Chefe do Poder Executivo de direcionar ou arquivar inquérito penal derivado de delação premiada. A reação indignada do Ministério Público desencadeia um escândalo nacional com queda fulminante de popularidade e clamor por CPI.",
+    "gatilhos": {
+      "probabilidade": 100
+    },
+    "opcoes": [
+      {
+        "id": "conter_danos_interferencia",
+        "nome": "Emitir nota à nação e isolar assessores",
+        "efeitoDescricao": "O Planalto nega teor da conversa e tenta conter danos enquanto a oposição e o Congresso protocolam pedidos de CPI.",
+        "efeitos": {
+          "popularidade": -25,
+          "rejeicao": 20,
+          "mercado": -8
+        }
+      }
+    ]
+  },
+  {
+    "id": "pres_recusa_pgr_audiencia",
+    "cargo": "PRESIDENTE",
+    "nome": "PGR Recusa Audiência com o Presidente",
+    "subtitulo": "Chefe do Ministério Público Federal ignora convite do Palácio do Planalto",
+    "categoria": "politica",
+    "urgencia": "media",
+    "origem": "Gabinete da Procuradoria-Geral da República",
+    "descricao": "O Procurador-Geral da República, desalinhado politicamente com o Chefe de Estado, recusa formalmente o convite para reunião reservada sobre delação premiada, resguardando a independência do órgão e criando atrito bilateral de 12 meses.",
+    "gatilhos": {
+      "probabilidade": 100
+    },
+    "opcoes": [
+      {
+        "id": "acusar_recebimento_recusa",
+        "nome": "Acusar recebimento e manter distanciamento",
+        "efeitoDescricao": "O Planalto aceita o desdém institucional. Gera -10 de opinião mútua entre PGR e Presidente por 12 meses.",
+        "efeitos": {
+          "popularidade": -1
+        }
+      }
+    ]
+  }
+]

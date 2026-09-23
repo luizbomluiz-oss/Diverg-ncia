@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { PoliticianDNA } from '../types';
-import { getOpenPeepsAvatarUrl } from '../utils/portraitGenerator';
+import { getOpenPeepsAvatarUrl, generateOfflineVectorAvatarDataUrl, getMayorStaticDna, getMayorCanonicalId } from '../utils/portraitGenerator';
+import { getCachedPoliticianPortrait } from '../utils/politicianApi';
 
 export interface PoliticianPortraitProps {
   politician?: any;
@@ -13,6 +14,7 @@ export interface PoliticianPortraitProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full';
   className?: string;
   fallbackSrc?: string;
+  photoUrl?: string;
   showPin?: boolean;
   showOfficialBadge?: boolean;
 }
@@ -37,24 +39,97 @@ export const PoliticianPortrait: React.FC<PoliticianPortraitProps> = ({
   className = '',
   showOfficialBadge = false,
   fallbackSrc,
+  photoUrl,
 }) => {
   const sizeClass = size === 'full' ? 'w-full h-full' : (SIZE_CLASSES[size] || SIZE_CLASSES.md);
   
-  const dna = propDna || politician?.dna;
-  const seed = politician?.id || politician?.characterId || identifier || name || 'politico';
-  const generatedUrl = getOpenPeepsAvatarUrl(seed, dna);
-  const avatarUrl = fallbackSrc || politician?.foto || politician?.avatarUrl || generatedUrl;
+  const isMayor = (
+    (typeof politician?.cargo === 'string' && politician.cargo.toLowerCase().includes('prefeito')) ||
+    (typeof identifier === 'string' && (identifier.startsWith('pref-') || identifier.startsWith('muni-'))) ||
+    (typeof politician?.id === 'string' && (politician.id.startsWith('pref-') || politician.id.startsWith('muni-'))) ||
+    Boolean(politician?.municipioNome || politician?.municipioId)
+  );
 
-  const handleFallback = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
-    if (e.currentTarget.src !== generatedUrl) {
-      e.currentTarget.src = generatedUrl;
-    } else {
-      e.currentTarget.src = getOpenPeepsAvatarUrl('fallback_seed', dna);
-    }
-  };
+  const mayorId = isMayor 
+    ? getMayorCanonicalId(politician?.uf, politician?.municipioNome, politician?.id || (typeof identifier === 'string' ? identifier : undefined))
+    : undefined;
+
+  const dna = propDna || politician?.dna || (isMayor ? getMayorStaticDna({
+    id: mayorId,
+    municipioId: politician?.municipioId,
+    municipioNome: politician?.municipioNome,
+    uf: politician?.uf,
+    nome: name || politician?.nome || politician?.name,
+    prefeitoNome: politician?.prefeitoNome,
+    partido: partyId || politician?.partido,
+    prefeitoPartido: politician?.prefeitoPartido
+  }) : undefined);
 
   const displayName = name || politician?.name || politician?.nome || 'Retrato Oficial';
   const displayParty = partyId || politician?.partyId || politician?.partidoId || politician?.partido || 'BR';
+  const seed = String(
+    mayorId ||
+    politician?.id || 
+    politician?.characterId || 
+    identifier || 
+    (politician?.nome ? `${politician.nome}-${politician?.partido || ''}-${politician?.municipioNome || politician?.uf || ''}` : '') ||
+    (name ? `${name}-${partyId || ''}` : '') ||
+    'politico'
+  );
+
+  const isGovernor = (
+    (typeof politician?.cargo === 'string' && politician.cargo.toLowerCase().includes('governador')) ||
+    (typeof identifier === 'string' && (identifier.startsWith('gov-') || identifier.startsWith('governador-'))) ||
+    (typeof politician?.id === 'string' && (politician.id.startsWith('gov-') || politician.id.startsWith('governador-')))
+  );
+
+  // Only resolve Governor UF when it is explicitly a governor
+  const explicitKey = politician?.id || identifier || name || politician?.name || politician?.nome;
+  const lookupKey = isGovernor ? (politician?.uf || explicitKey || 'politico') : (explicitKey || 'politico');
+  const cachedPhoto = getCachedPoliticianPortrait(lookupKey);
+
+  // Filter out identical generic photos so unique avatars are generated instead
+  const isValidSpecificPhoto = (url?: string): boolean => {
+    if (!url) return false;
+    if (url === '/photos/governador_generic.jpg' || url === '/photos/prefeito_generic.jpg') return false;
+    if (url.includes('ui-avatars.com')) return false;
+    return true;
+  };
+
+  const getInitialUrl = (): string => {
+    if (isValidSpecificPhoto(fallbackSrc)) return fallbackSrc!;
+    if (isValidSpecificPhoto(photoUrl)) return photoUrl!;
+    if (isValidSpecificPhoto(politician?.foto)) return politician.foto!;
+    if (isValidSpecificPhoto(politician?.avatarUrl)) return politician.avatarUrl!;
+    if (isValidSpecificPhoto(cachedPhoto)) return cachedPhoto;
+    return getOpenPeepsAvatarUrl(seed, dna);
+  };
+
+  const [currentSrc, setCurrentSrc] = useState<string>(getInitialUrl);
+  const [fallbackStage, setFallbackStage] = useState<number>(0);
+
+  // Sync if photoUrl, politician, or seed changes
+  React.useEffect(() => {
+    setCurrentSrc(getInitialUrl());
+    setFallbackStage(0);
+  }, [fallbackSrc, photoUrl, politician?.foto, politician?.avatarUrl, cachedPhoto, seed]);
+
+  const handleFallback = (_e: React.SyntheticEvent<HTMLImageElement, Event>) => {
+    if (fallbackStage === 0) {
+      // Stage 1: Try dynamic deterministic OpenPeeps avatar
+      const openPeeps = getOpenPeepsAvatarUrl(seed, dna);
+      if (currentSrc !== openPeeps) {
+        setFallbackStage(1);
+        setCurrentSrc(openPeeps);
+        return;
+      }
+    }
+
+    // Stage 2: Guaranteed zero-network SVG data URL (never fails, zero loop, 100% unique per seed)
+    setFallbackStage(2);
+    const offlineSvg = generateOfflineVectorAvatarDataUrl(seed, displayName, displayParty, dna);
+    setCurrentSrc(offlineSvg);
+  };
 
   return (
     <div 
@@ -62,8 +137,8 @@ export const PoliticianPortrait: React.FC<PoliticianPortraitProps> = ({
       title={`${displayName} (${String(displayParty).toUpperCase()})`}
     >
       <img
-        key={avatarUrl}
-        src={avatarUrl}
+        key={currentSrc}
+        src={currentSrc}
         alt={displayName}
         className="w-full h-full object-cover rounded-md"
         referrerPolicy="no-referrer"
@@ -71,8 +146,8 @@ export const PoliticianPortrait: React.FC<PoliticianPortraitProps> = ({
         onError={handleFallback}
       />
       
-      {/* CAMADA / OVERLAY SVG INSTITUCIONAL DE GOLA DE TERNO COM GRAVATA */}
-      {(size !== 'xs' && size !== 'sm') && (
+      {/* CAMADA / OVERLAY SVG INSTITUCIONAL DE GOLA DE TERNO COM GRAVATA (Apenas para avatares desenhados via DNA) */}
+      {(size !== 'xs' && size !== 'sm' && dna && !currentSrc.startsWith('/photos/') && !photoUrl && !politician?.foto) && (
         <div className="absolute bottom-0 inset-x-0 h-8 sm:h-10 bg-gradient-to-t from-slate-950 via-slate-900/80 to-transparent flex items-end justify-center pb-0.5 pointer-events-none">
           <svg viewBox="0 0 100 30" className="w-full h-7 opacity-95">
             <path d="M 0 30 L 35 12 L 50 22 L 65 12 L 100 30 Z" fill={dna?.suitColor || '#1E293B'} />

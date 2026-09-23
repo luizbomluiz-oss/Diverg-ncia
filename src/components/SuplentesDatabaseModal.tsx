@@ -442,9 +442,9 @@ export const SuplentesDatabaseModal: React.FC<SuplentesDatabaseModalProps> = ({
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1.5">Perfil & Traços Políticos</span>
                   <div className="flex flex-wrap gap-1.5">
-                    {selectedSuplente.traits?.map(trait => (
+                    {selectedSuplente.traits?.map((trait, idx) => (
                       <span 
-                        key={trait} 
+                        key={`suplente-trait-${trait}-${idx}`} 
                         className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-slate-300 text-xs font-medium capitalize"
                       >
                         {trait}

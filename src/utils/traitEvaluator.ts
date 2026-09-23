@@ -43,42 +43,128 @@ import {
 } from '../data/biographicTraits';
 
 const LEGACY_TRAIT_MAP: Record<string, string> = {
-  progressista: 'visionary',
+  progressista: 'progressive',
+  progressive: 'progressive',
   tecnico: 'technocrat',
+  technocrat: 'technocrat',
+  tecno_burocrata: 'technocrat',
   conservador: 'conservative',
+  conservative: 'conservative',
   liberal: 'liberal',
   liberall: 'liberal',
-  ruralista: 'nationalist',
+  ruralista: 'ruralist',
+  ruralist: 'ruralist',
+  agro: 'ruralist',
   sindicalista: 'sindicalista',
   engenheiro_militar: 'engenheiro_militar',
+  infraestruturista: 'infraestruturista',
+  municipalista: 'municipalista',
+  gestor: 'technocrat',
+  gestor_urbano: 'technocrat',
+  empresario: 'businessman',
+  businessman: 'businessman',
+  medico: 'doctor',
+  doctor: 'doctor',
+  professor: 'professor',
+  lawyer: 'lawyer',
+  advogado: 'lawyer',
+  magistrado: 'magistrate',
+  magistrate: 'magistrate',
   ex_magistrado: 'magistrate',
   desenvolvimentista: 'visionary',
+  estrategista: 'visionary',
+  visionary: 'visionary',
   centrao: 'pragmatic',
+  pragmatic: 'pragmatic',
+  pragmatico: 'pragmatic',
   seguranca: 'security_focus',
+  security_focus: 'security_focus',
   herdeiro: 'dynasty',
+  dynasty: 'dynasty',
+  coronel: 'coronel',
   evangelico: 'conservative',
+  religious_leader: 'religious_leader',
   popular: 'charismatic',
+  charismatic: 'charismatic',
   lider: 'charismatic',
-  impopular: 'pessimistic',
+  impopular: 'unpopular',
+  unpopular: 'unpopular',
   orador_populista: 'master_orator',
-  populista: 'populist'
+  orador_nato: 'master_orator',
+  master_orator: 'master_orator',
+  comunicador: 'master_orator',
+  orador: 'master_orator',
+  populista: 'populist',
+  populist: 'populist',
+  articulador: 'negotiator',
+  articulador_nato: 'negotiator',
+  negotiator: 'negotiator',
+  conciliador: 'conciliator',
+  conciliator: 'conciliator',
+  moderado: 'conciliator',
+  decano: 'decano',
+  experiente: 'decano',
+  outsider: 'outsider',
+  austero: 'austerity_focused',
+  austerity_focused: 'austerity_focused',
+  fiscal_hawk: 'fiscal_hawk',
+  gastador: 'spendthrift',
+  spendthrift: 'spendthrift',
+  parlamentar: 'ex_deputy',
+  ex_deputy: 'ex_deputy',
+  ex_governador: 'ex_governor',
+  ex_governor: 'ex_governor',
+  ex_presidente: 'ex_president',
+  ex_president: 'ex_president',
+  partidario: 'pragmatic',
+  politico_tradicional: 'coronel',
+  combatente: 'security_focus',
+  meritocratic: 'meritocratic',
+  meritocratico: 'meritocratic',
+  anarcho_capitalist: 'anarcho_capitalist',
+  anti_establishment: 'anti_establishment',
+  institutionalist: 'institutionalist',
+  authoritarian: 'authoritarian',
+  autoritario: 'authoritarian'
 };
 
 export function getTraitDefinition(traitKey: string): Trait {
+  if (!traitKey) {
+    return INITIAL_TRAITS['technocrat'] || {
+      id: 'technocrat',
+      name: 'Tecno-burocrata',
+      category: 'gestao',
+      description: 'Perfil burocrático e técnico.',
+      statModifiers: { management: 3 },
+      extraEffects: {}
+    };
+  }
   if (INITIAL_TRAITS[traitKey]) {
     return INITIAL_TRAITS[traitKey];
   }
   const normKey = normalizeTraitId(traitKey);
+  if (INITIAL_TRAITS[normKey]) {
+    return INITIAL_TRAITS[normKey];
+  }
   const mappedKey = LEGACY_TRAIT_MAP[normKey] || normKey;
   if (INITIAL_TRAITS[mappedKey]) {
     return INITIAL_TRAITS[mappedKey];
   }
-  return INITIAL_TRAITS['technocrat'] || {
-    id: 'technocrat',
-    name: 'Tecno-burocrata',
-    category: 'gestao',
+  
+  // Retorna definição dinâmica personalizada preservando o ID único da característica
+  const cleanId = normKey || normalizeTraitId(traitKey) || 'trait_custom';
+  const formattedName = cleanId
+    .split('_')
+    .filter(Boolean)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+
+  return {
+    id: cleanId,
+    name: formattedName || 'Traço Político',
+    category: 'personalidade',
     description: `Característica política: ${traitKey}.`,
-    statModifiers: { management: 3 },
+    statModifiers: {},
     extraEffects: {}
   };
 }
@@ -246,8 +332,13 @@ export function getCharacterActiveTraits(
     dark: '☠️'
   };
 
+  const seenTraitIds = new Set<string>();
   traitsList.forEach(raw => {
+    if (!raw) return;
     const def = getTraitDefinition(raw);
+    if (seenTraitIds.has(def.id)) return;
+    seenTraitIds.add(def.id);
+
     if (def.statModifiers) {
       Object.entries(def.statModifiers).forEach(([k, v]) => {
         if (typeof v === 'number') {
@@ -375,18 +466,22 @@ export function getPoliticianSkills(personagem: any): CharacterStats {
   const basePoints = Math.floor(totalPool / 6);
   const remainder = totalPool % 6;
 
-  // Viés baseado em cargos e perfis específicos das entidades
+  // Viés baseado em cargos e perfis específicos das entidades de forma harmonizada
   const lowerName = (personagem.nome || '').toLowerCase();
   const isPgr = lowerName.includes('pgr') || (personagem.cargo && personagem.cargo.toLowerCase().includes('pgr'));
   const isStf = (personagem.cargo && personagem.cargo.toLowerCase().includes('stf')) || lowerName.includes('stf') || personagem.indicadoPor;
-  const isGovernor = (personagem.cargo && personagem.cargo.toLowerCase().includes('governador')) || personagem.uf || personagem.estado;
-  const isMinister = (personagem.cargo && personagem.cargo.toLowerCase().includes('ministro')) || personagem.pasta;
+  const isGovernor = (personagem.cargo && personagem.cargo.toLowerCase().includes('governador')) || (personagem.titleId === TITLE_IDS.TITLE_GOVERNOR);
+  const isMayor = (personagem.cargo && personagem.cargo.toLowerCase().includes('prefeito')) || (personagem.titleId === TITLE_IDS.TITLE_MAYOR);
+  const isMinister = (personagem.cargo && personagem.cargo.toLowerCase().includes('ministro')) || (personagem.titleId === TITLE_IDS.TITLE_MINISTER) || Boolean(personagem.pasta);
+  const isPresident = (personagem.cargo && personagem.cargo.toLowerCase().includes('presidente')) || (personagem.titleId === TITLE_IDS.TITLE_PRESIDENT);
 
   let bias = { articulation: 0, management: 0, charisma: 0, integrity: 0, strategy: 0, pragmatism: 0 };
   if (isPgr || isStf) {
     bias = { articulation: -1, management: 1, charisma: -2, integrity: 3, strategy: 2, pragmatism: -1 };
-  } else if (isGovernor || isMinister) {
+  } else if (isGovernor || isMinister || isPresident) {
     bias = { articulation: 2, management: 2, charisma: 1, integrity: -1, strategy: 1, pragmatism: 1 };
+  } else if (isMayor) {
+    bias = { articulation: 1, management: 3, charisma: 1, integrity: 0, strategy: 0, pragmatism: 1 };
   }
 
   const getDistributedStat = (statName: keyof CharacterStats, index: number) => {
@@ -409,6 +504,7 @@ export function getPoliticianSkills(personagem: any): CharacterStats {
 /**
  * Retorna uma lista de IDs de traços válidos com base no perfil e cargo da entidade.
  * Garante fidelidade biográfica imutável para figuras públicas reais e previne recálculos randômicos.
+ * Unificado para Presidentes, Governadores, Prefeitos, Ministros, Parlamentares e Magistrados.
  */
 export function getPoliticianDefaultTraits(personagem: any): string[] {
   if (!personagem) return ['pragmatic', 'charismatic'];
@@ -416,10 +512,10 @@ export function getPoliticianDefaultTraits(personagem: any): string[] {
   // 1. Garante trava e fidelidade biográfica imutável para figuras públicas reais e conhecidas
   const locked = lockAndEnsurePoliticianTraits(personagem);
   if (locked && locked.length > 0) {
-    return locked;
+    return locked.map(t => normalizeTraitId(t));
   }
 
-  // 2. Se já possui traits configuradas, mantenha-as de forma imutável (sem recálculo estocástico)
+  // 2. Se já possui traits configuradas, normalize e mantenha-as de forma imutável (sem recálculo estocástico)
   if (personagem.traits && Array.isArray(personagem.traits) && personagem.traits.length > 0) {
     let list: string[] = [];
     if (typeof personagem.traits[0] === 'string') {
@@ -428,89 +524,90 @@ export function getPoliticianDefaultTraits(personagem: any): string[] {
       list = personagem.traits.map((t: any) => t?.id || t).filter(Boolean);
     }
     if (list.length > 0) {
-      personagem.traits = list;
-      return list;
+      const normalized = list.map(t => normalizeTraitId(t));
+      personagem.traits = normalized;
+      return normalized;
     }
   }
 
-  // 3. Fallback de geração determinística estável (apenas para novas entidades não salvas)
+  // 3. Sistema unificado de geração determinística e estável baseado em perfil, partido, histórico e cargo
   const traitsList: string[] = [];
   const cargoLower = (personagem.cargo || '').toLowerCase();
   const nomeLower = (personagem.nome || '').toLowerCase();
   const seed = (personagem.characterId || Math.abs(String(personagem.nome || 'politico').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0))) % 100;
+  const partido = (personagem.partido || '').toUpperCase();
 
-  // Se for governador ou prefeito, use um conjunto rico e representativo de traços incluindo Tecnico, Conservador, Nacionalista
-  if (cargoLower.includes('governador') || cargoLower.includes('prefeito')) {
-    // 1. Perfil / Postura (Técnico, Conservador, Nacionalista)
-    if (seed % 3 === 0) {
-      traitsList.push('technocrat'); // "Tecno-burocrata" / "Técnico"
-    } else if (seed % 3 === 1) {
-      traitsList.push('conservative'); // "Conservador"
-    } else {
-      traitsList.push('nationalist'); // "Nacionalista"
-    }
-
-    // 2. Traço de Gestão / Articulação
-    if (seed % 2 === 0) {
-      traitsList.push('pragmatic'); // "Pragmático"
-    } else {
-      traitsList.push('popular'); // "Popular"
-    }
-    
-    // 3. Traço Adicional por Idade ou Estilo
-    const idade = Number(personagem.idade) || 50;
-    if (idade > 60) {
-      traitsList.push('decano');
-    } else if (idade < 45) {
-      traitsList.push('outsider');
-    } else {
-      traitsList.push('negotiator');
-    }
+  // 1. Traço de Formação / Background Profissional
+  if (cargoLower.includes('stf') || cargoLower.includes('ministro stf') || cargoLower.includes('pgr') || cargoLower.includes('juiz') || cargoLower.includes('magistrado')) {
+    traitsList.push('magistrate');
+  } else if (nomeLower.includes('professor') || nomeLower.includes('prof.')) {
+    traitsList.push('professor');
+  } else if (nomeLower.includes('pastor') || nomeLower.includes('padre') || nomeLower.includes('bispo')) {
+    traitsList.push('religious_leader');
+  } else if (nomeLower.includes('general') || nomeLower.includes('coronel') || nomeLower.includes('major') || nomeLower.includes('tenente') || nomeLower.includes('delegado') || nomeLower.includes('capitao') || nomeLower.includes('capitão')) {
+    traitsList.push('military');
+  } else if (nomeLower.includes('doutor') || nomeLower.includes('dr.') || nomeLower.includes('medico') || nomeLower.includes('médico')) {
+    traitsList.push('doctor');
+  } else if (cargoLower.includes('prefeito')) {
+    // Prefeitos: perfil de gestão municipalista ou técnico/empresarial
+    const mayorProf = seed % 4;
+    if (mayorProf === 0) traitsList.push('municipalista');
+    else if (mayorProf === 1) traitsList.push('technocrat');
+    else if (mayorProf === 2) traitsList.push('businessman');
+    else traitsList.push('lawyer');
+  } else if (cargoLower.includes('governador')) {
+    // Governadores: perfil executivo estadual
+    const govProf = seed % 4;
+    if (govProf === 0) traitsList.push('technocrat');
+    else if (govProf === 1) traitsList.push('businessman');
+    else if (govProf === 2) traitsList.push('ruralist');
+    else traitsList.push('lawyer');
   } else {
-    // 1. Traço de Profissão
-    if (cargoLower.includes('stf') || cargoLower.includes('ministro stf') || cargoLower.includes('pgr') || cargoLower.includes('juiz') || cargoLower.includes('magistrado')) {
-      traitsList.push('magistrate');
-    } else if (nomeLower.includes('professor') || nomeLower.includes('prof.')) {
-      traitsList.push('professor');
-    } else if (nomeLower.includes('pastor') || nomeLower.includes('padre') || nomeLower.includes('bispo')) {
-      traitsList.push('religious_leader');
-    } else if (nomeLower.includes('general') || nomeLower.includes('coronel') || nomeLower.includes('major') || nomeLower.includes('tenente')) {
-      traitsList.push('military');
-    } else if (cargoLower.includes('prefeito') || cargoLower.includes('governador') || personagem.uf || personagem.estado) {
-      traitsList.push('businessman');
-    } else {
-      traitsList.push('lawyer');
-    }
-
-    // 2. Alinhamento Ideológico e Estilo
-    const perfil = (personagem.perfil || personagem.perfilPgr || '').toLowerCase();
-    if (perfil.includes('conservador') || perfil.includes('rigoroso') || perfil.includes('punibilista')) {
-      traitsList.push('conservative');
-    } else if (perfil.includes('progressista') || perfil.includes('ativista')) {
-      traitsList.push('progressive');
-    } else if (perfil.includes('governista') || perfil.includes('independente')) {
-      traitsList.push('charismatic');
-    } else if (perfil.includes('tecnico') || perfil.includes('garantista')) {
-      traitsList.push('honorable');
-    } else {
-      traitsList.push('pragmatic');
-    }
-
-    // 3. Traço adicional de profundidade
-    const idade = Number(personagem.idade) || 50;
-    if (idade > 62) {
-      traitsList.push('decano');
-    } else if (idade < 45) {
-      traitsList.push('outsider');
-    } else {
-      traitsList.push('negotiator');
-    }
+    // Parlamentares e demais entidades
+    const genProf = seed % 4;
+    if (genProf === 0) traitsList.push('lawyer');
+    else if (genProf === 1) traitsList.push('businessman');
+    else if (genProf === 2) traitsList.push('technocrat');
+    else traitsList.push('professor');
   }
 
-  // Trava os traços no objeto do personagem para garantir persistência e evitar re-rolagens dinâmicas
-  personagem.traits = [...traitsList];
-  personagem.traitsBiograficos = [...traitsList];
+  // 2. Alinhamento Ideológico & Postura Política (Unificado por perfil e partido)
+  const perfil = (personagem.perfil || personagem.perfilPgr || '').toLowerCase();
+  if (perfil.includes('conservador') || perfil.includes('rigoroso') || perfil.includes('punibilista') || ['PL', 'PP', 'REPUBLICANOS', 'NOVO', 'PRTB'].includes(partido)) {
+    traitsList.push('conservative');
+  } else if (perfil.includes('progressista') || perfil.includes('ativista') || ['PT', 'PSOL', 'PCdoB', 'PV', 'REDE'].includes(partido)) {
+    traitsList.push('progressive');
+  } else if (['MDB', 'PSD', 'UNIÃO', 'UNIAO', 'PODEMOS', 'SOLIDARIEDADE', 'AVANTE', 'PRD', 'PSDB'].includes(partido)) {
+    traitsList.push(seed % 2 === 0 ? 'pragmatic' : 'conciliator');
+  } else if (perfil.includes('governista') || perfil.includes('popular')) {
+    traitsList.push('charismatic');
+  } else if (perfil.includes('tecnico') || perfil.includes('garantista')) {
+    traitsList.push('technocrat');
+  } else {
+    traitsList.push(seed % 2 === 0 ? 'pragmatic' : 'visionary');
+  }
 
-  return traitsList;
+  // 3. Traço de Ação Governamental / Dinâmica Institucional (Baseado na idade e trajetória)
+  const idade = Number(personagem.idade) || 50;
+  if (idade > 62) {
+    traitsList.push('decano');
+  } else if (idade < 44) {
+    traitsList.push('outsider');
+  } else {
+    const actionMod = (seed + idade) % 4;
+    if (actionMod === 0) traitsList.push('negotiator');
+    else if (actionMod === 1) traitsList.push('austerity_focused');
+    else if (actionMod === 2) traitsList.push('master_orator');
+    else traitsList.push('infraestruturista');
+  }
+
+  // Normalização de todos os IDs de traits para a chave canônica
+  const normalizedTraits = traitsList.map(t => normalizeTraitId(t));
+
+  // Trava os traços no objeto do personagem para garantir persistência e evitar re-rolagens dinâmicas
+  personagem.traits = [...normalizedTraits];
+  personagem.traitsBiograficos = [...normalizedTraits];
+
+  return normalizedTraits;
 }
 

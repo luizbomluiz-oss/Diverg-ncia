@@ -418,23 +418,6 @@ export interface TriggerCondition {
   value: number | string | boolean;
 }
 
-export interface GameEventOption {
-  id: string;
-  texto: string;
-  custoOrcamento?: number; // Option cost in R$ Bi (optional)
-  impactoVariaveis: Record<string, number>; // e.g., { popularidade: 5, governabilidade: -10 }
-  consequenciaDescricao: string;
-}
-
-export interface GameEvent extends BaseEntity {
-  id: string;
-  title: string;
-  description: string;
-  category: 'economia' | 'politica' | 'crise' | 'social' | 'internacional' | 'stf' | 'pgr' | string;
-  triggers: TriggerCondition[];
-  options: GameEventOption[];
-}
-
 // ==========================================
 // PRE-EXISTING SECONDARY ENTITIES & LOGIC
 // ==========================================
@@ -567,6 +550,7 @@ export interface Governor extends BaseEntity {
   id: string; // Persistent ID e.g. 'gov-sp'
   characterId?: number; // Numeric unique entity ID
   titleId?: number; // Numeric Title ID (e.g. 200 for TITLE_GOVERNOR)
+  cargo?: string;
   traits?: string[];
   uf: string;
   estado: string;
@@ -575,33 +559,164 @@ export interface Governor extends BaseEntity {
   partido: string;
   aprovacaoLocal: number; // 0-100
   afinidadeGoverno: number; // 0-100
+  relacaoPresidente?: number; // 0-100 (Alinhamento federativo com o Presidente)
   caixaPessoal?: number;
   biografia?: string;
   foto?: string;
+  // Crise e governança estadual
+  emCrisePolitica?: boolean;
+  mesesRestantesCrise?: number;
 }
 
 export type Governador = Governor;
 
+export type PlayerCargo = 'PRESIDENTE' | 'GOVERNADOR' | 'PREFEITO';
+
+export interface ObraFederal {
+  id: string;
+  nome: string;
+  tipo: 'rodovia' | 'ferrovia' | 'porto' | 'hospital_regional' | 'saneamento' | 'energia';
+  descricao: string;
+  valorMi: number;
+  mesInicio: number;
+  duracaoMeses: number;
+  progressoMeses: number;
+  bonusAprovacao: number;
+  concluida: boolean;
+}
+
+export interface JogadorGovernador {
+  id: string; // Ex: 'gov-sp'
+  characterId?: number;
+  titleId?: number;
+  cargo?: string;
+  nome: string;
+  sobrenome?: string;
+  partido: string;
+  ideologia?: Ideology;
+  foto?: string;
+  dna?: PoliticianDNA;
+  traits?: string[];
+  uf: string;
+  estado: string;
+  regiao: RegionId;
+  aprovacaoLocal: number; // 0-100
+  relacaoPresidente: number; // 0-100 (Alinhamento e amizade com o Planalto)
+  caixaEstadualMi: number; // Tesouro Estadual em Milhões
+  reputacaoEstadual: number; // 0-100
+  // Mecânica do Termômetro & Crise Política
+  emCrisePolitica: boolean;
+  mesesRestantesCrise?: number; // Contagem regressiva até queda/impeachment
+  motivoCrise?: string;
+  historicoRepassesFederaisMi: number;
+  obrasFederaisAtivas: ObraFederal[];
+}
+
+export interface PrefeitoTermometroInfo {
+  id: string;
+  characterId?: number;
+  nome: string;
+  municipioNome: string;
+  uf: string;
+  partido: string;
+  foto?: string;
+  dna?: PoliticianDNA;
+  relacao: number; // 0-100
+  status: 'inimigo' | 'neutro' | 'aliado';
+  motivoRelacao?: string;
+}
+
+export interface TermometroMacrorregiaoResult {
+  macrorregiaoId: RegionId;
+  macrorregiaoNome: string;
+  totalPrefeitos: number;
+  prefeitosInimigos: number;
+  prefeitosAliados: number;
+  prefeitosNeutros: number;
+  percentualInimigos: number; // Ex: 0.60 para 60%
+  maioriaOdeia: boolean; // True se percentualInimigos > 0.50 (gatilho de crise)
+  mediaRelacao: number; // Média de relação 0-100
+  climaGeral: 'hostil' | 'tenso' | 'estavel' | 'favoravel';
+  prefeitosDetalhados: PrefeitoTermometroInfo[];
+}
+
 export interface Prefeito extends BaseEntity {
-  id: string; // Persistent ID e.g. 'pref-sc-florianopolis'
+  id: string; // Persistent ID e.g. 'pref-sp-capital'
   characterId?: number; // Numeric unique entity ID
   titleId?: number; // Numeric Title ID (e.g. 500 for TITLE_MAYOR)
+  cargo?: string;
   traits?: string[];
   nome: string;
   partido: string;
   municipioId: string;
   municipioNome: string;
   uf: string;
+  macrorregiaoId?: RegionId;
+  macrorregiaoNome?: string;
   alinhamentoGoverno: number; // 0-100
   aprovacaoLocal: number; // 0-100
   foto?: string;
+  dna?: PoliticianDNA;
   biografia?: string;
   caixaPessoal?: number;
+
+  // Mecânica Regional: Pontos de Poder & Liderança da Macrorregião
+  pontosPoder: number; // Recurso acumulável
+  relacaoComJogador?: number; // 0-100 (>=60 aliança/amizade, 40-59 neutro, <40 adversário)
+  statusRegional?: 'aliado' | 'neutro' | 'adversario';
+  apoiaJogador?: boolean; // Se apoia o jogador para representante da macrorregião
+  reputacaoRegional?: number; // 0-100
+  influenciaConsorcio?: number; // Peso do município/prestígio na macrorregião
+}
+
+export interface JogadorPrefeito {
+  id: string;
+  characterId?: number;
+  titleId?: number;
+  traits?: string[];
+  cargo?: string;
+  nome: string;
+  sobrenome?: string;
+  partido: string;
+  ideologia: Ideology;
+  foto?: string;
+  dna?: PoliticianDNA;
+  localidadeId: string; // Município ID ou Macrorregião ID
+  municipioId: string;
+  municipioNome: string;
+  uf: string;
+  macrorregiaoId: RegionId;
+  macrorregiaoNome: string;
+  pontosPoder: number; // Recurso acumulável do prefeito
+  aprovacaoLocal: number; // 0-100
+  reputacaoRegional: number; // 0-100
+  eleitoLiderRegional?: boolean;
+}
+
+export interface DisputaMacrorregiao {
+  macrorregiaoId: RegionId;
+  macrorregiaoNome: string;
+  liderEleitoId?: string;
+  liderEleitoNome?: string;
+  votosNecessarios: number;
+  rodada: number;
+  historicoAcoes: Array<{
+    id: string;
+    mes: number;
+    tipo: 'promover' | 'sabotar' | 'articular';
+    alvoId: string;
+    alvoNome: string;
+    custoPontos: number;
+    sucesso: boolean;
+    descricao: string;
+  }>;
 }
 
 export interface Presidente extends BaseEntity {
   id: string; // Persistent ID e.g. 'pres-001'
   characterId?: number; // Numeric unique entity ID (e.g. 1001)
+  titleId?: number;
+  cargo?: string;
   traits?: string[];
   nome: string;
   sobrenome?: string;
@@ -785,6 +900,7 @@ export interface PGRInvestigation {
 export interface PGRProfile extends BaseEntity {
   id: string; // Persistent unique ID e.g. 'pgr-paulo-gonet'
   characterId?: number; // Numeric unique entity ID (e.g. 1019)
+  titleId?: number;
   nome: string;
   cargo: string;
   idade: number; // >= 35 anos (Art. 128, § 1º)
@@ -799,6 +915,12 @@ export interface PGRProfile extends BaseEntity {
   alinhamentoGoverno: number; // 0-100
   autonomia: number; // 0-100
   reputacaoMPF: number; // 0-100
+  opiniaoPresidente?: number;
+  penalidadeOpiniaoRecusa?: {
+    valor: number;
+    mesesRestantes: number;
+    motivo: string;
+  };
   investigacoesAtivas: PGRInvestigation[];
   foto: string;
   biografia: string;
@@ -953,45 +1075,100 @@ export interface LawProject {
   };
 }
 
+export interface GameEventTrigger {
+  probabilidade?: number; // 0 a 100%
+  mesMin?: number;
+  mesMax?: number;
+  anoMin?: number;
+  anoMax?: number;
+  popularidadeMin?: number;
+  popularidadeMax?: number;
+  governabilidadeMin?: number;
+  governabilidadeMax?: number;
+  inflacaoMin?: number;
+  inflacaoMax?: number;
+  pibMin?: number;
+  pibMax?: number;
+  caixaMin?: number;
+  caixaMax?: number;
+  tagsExigidas?: string[];
+  tagsBloqueadas?: string[];
+  eventosPrevios?: string[];
+}
+
+export interface GameEventNextTrigger {
+  eventoId?: string;
+  delayMeses?: number;
+  chance?: number; // 0 a 100%
+  adicionarFlags?: string[];
+  removerFlags?: string[];
+}
+
+export interface GameEventOptionEffects {
+  orcamento?: number; // R$ Bi
+  caixaEstadual?: number; // R$ Bi
+  caixaMunicipal?: number; // R$ Bi
+  popularidade?: number;
+  rejeicao?: number;
+  pib?: number;
+  inflacao?: number;
+  selic?: number;
+  unemployment?: number;
+  dolar?: number;
+  confiancaEmpresarial?: number;
+  baseCongresso?: number;
+  governabilidade?: number;
+  relacaoCentrao?: number;
+  relacaoSTF?: number;
+  mercado?: number;
+  agro?: number;
+  evangelicos?: number;
+  sindicatos?: number;
+  servidores?: number;
+  militares_seguranca?: number;
+  operarios?: number;
+  advogados?: number;
+  professores?: number;
+  empresarios?: number;
+  zeladoria?: number;
+  pontosPoder?: number;
+  classes?: Partial<Record<SocialClass, number>>;
+  regioes?: Partial<Record<RegionId, number>>;
+}
+
+export interface GameEventOption {
+  id: string;
+  nome?: string;
+  texto: string;
+  efeitoDescricao: string;
+  efeitos: GameEventOptionEffects;
+  disparaGatilhos?: GameEventNextTrigger;
+}
+
+export interface GameEvent {
+  id: string;
+  cargo: PlayerCargo | 'GERAL';
+  nome: string;
+  titulo?: string;
+  subtitulo?: string;
+  categoria: 'economia' | 'politica' | 'crise' | 'social' | 'internacional' | 'seguranca' | 'educacao' | 'saude' | 'infraestrutura';
+  descricao: string;
+  origem?: string;
+  urgencia?: 'alta' | 'media' | 'baixa';
+  gatilhos?: GameEventTrigger;
+  opcoes: GameEventOption[];
+}
+
 export interface MonthlyDecision {
   id: string;
   titulo: string;
   subtitulo: string;
-  categoria: 'economia' | 'politica' | 'crise' | 'social' | 'internacional' | 'seguranca';
+  cargoAlvo?: PlayerCargo;
+  categoria: 'economia' | 'politica' | 'crise' | 'social' | 'internacional' | 'seguranca' | 'educacao' | 'saude' | 'infraestrutura';
   descricao: string;
   origem: string;
   urgencia: 'alta' | 'media' | 'baixa';
-  opcoes: Array<{
-    id: string;
-    texto: string;
-    efeitoDescricao: string;
-    efeitos: {
-      orcamento?: number; // R$ Bi
-      popularidade?: number;
-      rejeicao?: number;
-      pib?: number;
-      inflacao?: number;
-      selic?: number;
-      unemployment?: number;
-      dolar?: number;
-      confiancaEmpresarial?: number;
-      baseCongresso?: number;
-      relacaoCentrao?: number;
-      relacaoSTF?: number;
-      mercado?: number;
-      agro?: number;
-      evangelicos?: number;
-      sindicatos?: number;
-      servidores?: number;
-      militares_seguranca?: number;
-      operarios?: number;
-      advogados?: number;
-      professores?: number;
-      empresarios?: number;
-      classes?: Partial<Record<SocialClass, number>>;
-      regioes?: Partial<Record<RegionId, number>>;
-    };
-  }>;
+  opcoes: GameEventOption[];
 }
 
 export type PromiseType = 
@@ -1224,6 +1401,56 @@ export interface InqueritoMPF {
   };
 }
 
+export interface DelacaoPremiadaData {
+  id: string;
+  inqueritoId: string;
+  inqueritoTitulo: string;
+  delatorId: string;
+  delatorNome: string;
+  delatorCargo: string;
+  delatorPartido: string;
+  delatorFoto?: string;
+  delatorCharacterId?: number;
+  delatadoPrincipalNome: string;
+  delatadoPrincipalCargo: string;
+  delatadosNomes: string[];
+  ministerioNome: string;
+  partidoSigla: string;
+  fraseContexto: string;
+  status: 'pendente' | 'ignorado' | 'falou_com_pgr';
+}
+
+export interface ConversaPGRData {
+  id: string;
+  inqueritoId: string;
+  inqueritoTitulo: string;
+  delatorNome: string;
+  delatadoPrincipalNome: string;
+  ministerioNome: string;
+  partidoSigla: string;
+  pgrNome: string;
+  pgrFoto: string;
+  pgrPerfil: string;
+  alinhamentoGoverno: number;
+  autonomia: number;
+}
+
+export interface RecusaPGRData {
+  pgrNome: string;
+  pgrFoto: string;
+  motivo: string;
+  penalidadeOpiniao: number;
+  duracaoMeses: number;
+}
+
+export interface InterferenciaPGRData {
+  pgrNome: string;
+  pgrFoto: string;
+  opcaoTentada: string;
+  descricaoTentativa: string;
+  perdaPopularidade: number;
+}
+
 export interface CargoSlotsState {
   presidencia: OfficeSlot;
   presidenciaCamara: OfficeSlot;
@@ -1246,6 +1473,7 @@ export interface GameState {
     id?: string;
     characterId?: number;
     titleId?: number; // e.g. 100 for TITLE_PRESIDENT
+    cargo?: string;
     traits?: string[]; // e.g. ['orador_populista', 'lider']
     nome: string;
     sobrenome: string;
@@ -1271,11 +1499,22 @@ export interface GameState {
   congresso: CongressState;
   partidos: PoliticalParty[];
   deputados: Deputado[];
+  senadores?: Deputado[];
   deputadosLicenciados?: Deputado[];
   cargoSlots?: CargoSlotsState;
   ministros: Minister[];
   governadores: Governor[];
   prefeitos?: Record<string, Prefeito>;
+  cargoJogavel?: PlayerCargo;
+  localidadeId?: string; // ID do município ou macrorregião jogável
+  municipioId?: string;
+  municipioNome?: string;
+  macrorregiaoId?: string;
+  macrorregiaoNome?: string;
+  pontosPoder?: number; // Pontos de Poder acumuláveis
+  jogadorPrefeito?: JogadorPrefeito;
+  jogadorGovernador?: JogadorGovernador;
+  disputaMacrorregiao?: DisputaMacrorregiao;
   stf: {
     ministros: STFJustice[];
     ministrosAposentados?: STFJustice[];
@@ -1289,6 +1528,11 @@ export interface GameState {
   inqueritosMPF?: InqueritoMPF[];
   historicoInqueritosMPF?: InqueritoMPF[];
   inqueritoJulgamentoAtivo?: InqueritoMPF;
+  eventoDelacaoPremiadaAtivo?: DelacaoPremiadaData | null;
+  conversaPGRDelacaoAtiva?: boolean;
+  eventoConversaPGRAtivo?: ConversaPGRData | null;
+  eventoRecusaPGRAtivo?: RecusaPGRData | null;
+  eventoInterferenciaPGRAtivo?: InterferenciaPGRData | null;
   politicosCassados?: PoliticoCassado[];
   leis: LawProject[];
   decisoesPendentes: MonthlyDecision[];
@@ -1334,6 +1578,22 @@ export interface GameState {
   parties_registry?: Record<string, Party>;
   countries?: Record<string, Country>;
   activeEvents?: string[];
+  eventosAtivosFlags?: string[];
+  eventosAgendados?: Array<{
+    eventoId: string;
+    mesAlvo: number;
+    anoAlvo: number;
+    cargo: PlayerCargo;
+    chance?: number;
+  }>;
+  eventosConcluidos?: Array<{
+    eventoId: string;
+    opcaoId: string;
+    mes: number;
+    ano: number;
+    titulo: string;
+    opcaoTexto: string;
+  }>;
   historyLog?: string[];
 
   // Fila de Construções (Build Queue) & Slots Industriais por Microrregião

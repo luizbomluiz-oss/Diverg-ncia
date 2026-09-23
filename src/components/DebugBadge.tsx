@@ -1,28 +1,42 @@
 import React from 'react';
 import { GameState } from '../types';
 import { inspectAutonomousInvestmentForEntity } from '../utils/simulation';
+import { openDebugEntityEditor } from '../utils/entityDebugger';
 
 interface DebugBadgeProps {
   id?: string | number | null;
   label?: string; // Default: 'ID:'
   className?: string;
   title?: string;
+  onClick?: (e: React.MouseEvent) => void;
 }
 
 export const DebugBadge: React.FC<DebugBadgeProps> = ({
   id,
   label = 'ID:',
   className = '',
-  title
+  title,
+  onClick
 }) => {
   if (id === undefined || id === null || id === '') return null;
 
+  const handleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (onClick) {
+      onClick(e);
+    } else {
+      openDebugEntityEditor(id);
+    }
+  };
+
   return (
     <span
-      className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-mono font-bold tracking-tight bg-yellow-950/80 border border-yellow-500/60 text-yellow-300 select-all mx-1 shadow-sm shrink-0 ${className}`}
-      title={title || `Debug Telemetria - Identificador Técnico: ${id}`}
+      onClick={handleClick}
+      className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] font-mono font-bold tracking-tight bg-yellow-950/80 border border-yellow-500/60 text-yellow-300 select-all mx-1 shadow-sm shrink-0 cursor-pointer hover:bg-yellow-800 hover:border-yellow-400 hover:scale-105 transition-all ${className}`}
+      title={title || `Debug Telemetria - Identificador Técnico: ${id} (Clique para abrir Editor de Entidade)`}
     >
-      [{label} {String(id)}]
+      <span>[{label} {String(id)}]</span>
+      <span className="text-[9px] opacity-75 hover:opacity-100">✏️</span>
     </span>
   );
 };

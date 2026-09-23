@@ -121,7 +121,11 @@ export const MinisterialManagementModal: React.FC<MinisterialManagementModalProp
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pr-20">
               <h2 className="text-2xl font-bold text-slate-100 flex items-center gap-3">
                 <Users className="text-amber-500" />
-                Composição Ministerial
+                {state.cargoJogavel === 'GOVERNADOR' 
+                  ? 'Secretarias de Estado' 
+                  : state.cargoJogavel === 'PREFEITO' 
+                    ? 'Secretarias Municipais' 
+                    : 'Composição Ministerial'}
               </h2>
 
               <div className="flex items-center gap-2 flex-wrap">
@@ -208,7 +212,11 @@ export const MinisterialManagementModal: React.FC<MinisterialManagementModalProp
               }}
               className="mt-6 w-full bg-gradient-to-r from-emerald-850 to-emerald-750 hover:from-emerald-750 hover:to-emerald-650 text-white font-bold p-3.5 rounded border border-emerald-500/30 cursor-pointer active:scale-95 transition-all text-xs uppercase tracking-wider flex-shrink-0"
             >
-              Confirmar Composição Ministerial
+              {state.cargoJogavel === 'GOVERNADOR' 
+                ? 'Confirmar Secretarias de Estado' 
+                : state.cargoJogavel === 'PREFEITO' 
+                  ? 'Confirmar Secretarias Municipais' 
+                  : 'Confirmar Composição Ministerial'}
             </button>
           </>
         ) : (

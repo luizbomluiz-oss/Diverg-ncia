@@ -1,6 +1,6 @@
 {
   "name": "Divergência",
-  "description": "Simulador político e econômico completo da presidência da República Federativa do Brasil, com 513 deputados, 27 governadores, ministérios, orçamento e opinião pública.",
+  "description": "Simulador político e institucional completo do Brasil com mecânicas específicas e dedicadas para Presidente da República, Governadores de Estado e Prefeitos Municipais.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

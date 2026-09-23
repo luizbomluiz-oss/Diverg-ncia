@@ -12,6 +12,7 @@ import {
 import { GameState, PoliticianDNA } from '../types';
 import { Avatar } from './Avatar';
 import { DebugBadge } from './DebugBadge';
+import { openDebugEntityEditor } from '../utils/entityDebugger';
 import { 
   TITLE_IDS, 
   getTitleDefinition 
@@ -239,12 +240,30 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
         return true;
       }
     }
+    if (state.cargoJogavel === 'GOVERNADOR' && state.jogadorGovernador) {
+      if (state.jogadorGovernador.characterId && currentPolitician.characterId === state.jogadorGovernador.characterId) {
+        return true;
+      }
+      if (state.jogadorGovernador.nome && currentPolitician.nome && 
+          state.jogadorGovernador.nome.trim().toLowerCase() === currentPolitician.nome.trim().toLowerCase()) {
+        return true;
+      }
+    }
+    if (state.cargoJogavel === 'PREFEITO' && state.jogadorPrefeito) {
+      if (state.jogadorPrefeito.characterId && currentPolitician.characterId === state.jogadorPrefeito.characterId) {
+        return true;
+      }
+      if (state.jogadorPrefeito.nome && currentPolitician.nome && 
+          state.jogadorPrefeito.nome.trim().toLowerCase() === currentPolitician.nome.trim().toLowerCase()) {
+        return true;
+      }
+    }
     const cargo = (currentPolitician.cargo || '').toLowerCase();
     if (cargo.includes('presidente da república') || cargo === 'presidente') {
       return true;
     }
     return false;
-  }, [currentPolitician, state.presidente]);
+  }, [currentPolitician, state.presidente, state.cargoJogavel, state.jogadorGovernador, state.jogadorPrefeito]);
 
   const defaultTitleId = useMemo(() => {
     if (!currentPolitician) return TITLE_IDS.TITLE_DEPUTY;
@@ -303,6 +322,14 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
 
   const isDeputy = defaultTitleId === TITLE_IDS.TITLE_DEPUTY || 
                    (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('deputad'));
+  const isGovernor = defaultTitleId === TITLE_IDS.TITLE_GOVERNOR || 
+                     (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('governador'));
+  const isMayor = defaultTitleId === TITLE_IDS.TITLE_MAYOR || 
+                  (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('prefeito'));
+  const isMinister = defaultTitleId === TITLE_IDS.TITLE_MINISTER || 
+                     (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('ministro'));
+  const isJustice = defaultTitleId === TITLE_IDS.TITLE_STF_JUSTICE || 
+                    (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('stf'));
 
   const handleTurnoverAction = (reason: TurnoverReason) => {
     try {
@@ -650,7 +677,20 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
               Dossiê Político
             </span>
             {state.debugMode && (
-              <DebugBadge id={`char_${currentPolitician.characterId}`} />
+              <div className="flex items-center gap-1">
+                <DebugBadge id={currentPolitician.characterId} />
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openDebugEntityEditor(currentPolitician.characterId);
+                  }}
+                  className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-yellow-500 hover:bg-yellow-400 text-slate-950 transition-colors cursor-pointer shadow-sm flex items-center gap-1"
+                  title="Editar dados desta autoridade no Modo Debug"
+                >
+                  <span>✏️ Editar</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -900,7 +940,9 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
                   <div className="w-18 h-22 sm:w-22 sm:h-26 rounded border-2 border-[#c5a059] overflow-hidden bg-[#1c1613] shadow-md relative group">
                     <Avatar 
                       src={currentPolitician.foto} 
-                      alt={currentPolitician.nome} 
+                      name={currentPolitician.nome} 
+                      partyId={currentPolitician.partido}
+                      identifier={currentPolitician.characterId}
                       className="w-full h-full object-cover"
                       dna={currentPolitician.dna}
                       fallbackIcon="🏛️"
@@ -1052,7 +1094,7 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
 
                     return (
                       <div 
-                        key={trait.id || idx}
+                        key={`dossier-trait-${trait.id || 'trait'}-${idx}`}
                         className="relative shrink-0"
                         onMouseEnter={(e) => {
                           const rect = e.currentTarget.getBoundingClientRect();
@@ -1150,7 +1192,110 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
 
           </div>
 
-          {/* Painel Institucional de Observação (Separação de Poderes) */}
+          {/* Biografia e Trajetória Política */}
+          {currentPolitician.biografia && (
+            <div className="bg-[#fbf6ec] p-3 rounded-lg border border-[#c5a059] shadow-2xs space-y-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-serif font-bold text-[#1c1613] uppercase tracking-wider border-b border-[#c5a059]/40 pb-1">
+                <span>📜</span>
+                <span>Trajetória & Perfil Biográfico</span>
+              </div>
+              <p className="text-xs font-sans text-[#3d2512] leading-relaxed">
+                {currentPolitician.biografia}
+              </p>
+            </div>
+          )}
+
+          {/* Painel Institucional para Governadores */}
+          {isGovernor && (
+            <div className="bg-[#fbf6ec] p-3.5 rounded-lg border border-[#c5a059] shadow-2xs space-y-3">
+              <div className="flex items-center justify-between border-b border-[#c5a059]/40 pb-2">
+                <h4 className="text-xs font-serif font-bold text-[#1c1613] uppercase tracking-wider flex items-center gap-1.5">
+                  <span>🏛️</span>
+                  <span>Pacto Federativo & Gestão Estadual ({currentPolitician.estado || 'UF'})</span>
+                </h4>
+                <span className="text-[10px] font-sans px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">
+                  Poder Executivo Estadual
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div className="bg-white/70 p-2.5 rounded border border-[#c5a059]/40 space-y-1">
+                  <span className="font-bold text-[#705325] text-[10px] uppercase tracking-wider block">Articulação Federativa:</span>
+                  <p className="text-[#2b2118] font-medium">
+                    Diálogo constante com a bancada federal e consórcios regionais de governadores.
+                  </p>
+                </div>
+                <div className="bg-white/70 p-2.5 rounded border border-[#c5a059]/40 space-y-1">
+                  <span className="font-bold text-[#705325] text-[10px] uppercase tracking-wider block">Demandas Regionais:</span>
+                  <p className="text-[#2b2118] font-medium">
+                    Investimentos estruturantes, renegociação de dívidas e repasses constitucionais.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Painel Institucional para Prefeitos */}
+          {isMayor && (
+            <div className="bg-[#fbf6ec] p-3.5 rounded-lg border border-[#c5a059] shadow-2xs space-y-3">
+              <div className="flex items-center justify-between border-b border-[#c5a059]/40 pb-2">
+                <h4 className="text-xs font-serif font-bold text-[#1c1613] uppercase tracking-wider flex items-center gap-1.5">
+                  <span>🏙️</span>
+                  <span>Administração Municipalista & Governança Local</span>
+                </h4>
+                <span className="text-[10px] font-sans px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">
+                  Poder Executivo Municipal
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div className="bg-white/70 p-2.5 rounded border border-[#c5a059]/40 space-y-1">
+                  <span className="font-bold text-[#705325] text-[10px] uppercase tracking-wider block">Gestão Urbana & Serviços:</span>
+                  <p className="text-[#2b2118] font-medium">
+                    Execução direta de serviços públicos essenciais, postos de saúde e mobilidade municipal.
+                  </p>
+                </div>
+                <div className="bg-white/70 p-2.5 rounded border border-[#c5a059]/40 space-y-1">
+                  <span className="font-bold text-[#705325] text-[10px] uppercase tracking-wider block">Pacto & Convênios:</span>
+                  <p className="text-[#2b2118] font-medium">
+                    Integração com consórcios intermunicipais e programas de repasse voluntário do PAC.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Painel Institucional para Ministros */}
+          {isMinister && (
+            <div className="bg-[#fbf6ec] p-3.5 rounded-lg border border-[#c5a059] shadow-2xs space-y-3">
+              <div className="flex items-center justify-between border-b border-[#c5a059]/40 pb-2">
+                <h4 className="text-xs font-serif font-bold text-[#1c1613] uppercase tracking-wider flex items-center gap-1.5">
+                  <span>💼</span>
+                  <span>Pasta Ministerial & Fidelidade Executiva</span>
+                </h4>
+                <span className="text-[10px] font-sans px-2 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-300 font-bold">
+                  Gabinete Presidencial
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div className="bg-white/70 p-2.5 rounded border border-[#c5a059]/40 space-y-1">
+                  <span className="font-bold text-[#705325] text-[10px] uppercase tracking-wider block">Execução Orçamentária:</span>
+                  <p className="text-[#2b2118] font-medium">
+                    Supervisão de projetos, programas ministeriais e alinhamento com a Casa Civil.
+                  </p>
+                </div>
+                <div className="bg-white/70 p-2.5 rounded border border-[#c5a059]/40 space-y-1">
+                  <span className="font-bold text-[#705325] text-[10px] uppercase tracking-wider block">Relação com o Congresso:</span>
+                  <p className="text-[#2b2118] font-medium">
+                    Articulação com bancadas setoriais e liberação de emendas temáticas.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Painel Institucional de Observação (Separação de Poderes para Deputados/Senadores) */}
           {isDeputy && (
             <div className="bg-[#fbf6ec] p-3.5 rounded-lg border border-[#c5a059] shadow-2xs space-y-3">
               <div className="flex items-center justify-between border-b border-[#c5a059]/40 pb-2">

@@ -1,0 +1,262 @@
+[
+  {
+    "id": "gov_crise_seguranca_policia",
+    "cargo": "GOVERNADOR",
+    "nome": "Mobilização das Forças de Segurança e Reajuste Policial",
+    "subtitulo": "Associações de praças e oficiais da PM e Polícia Civil reivindicam reajuste salarial",
+    "categoria": "seguranca",
+    "urgencia": "alta",
+    "origem": "Secretaria de Segurança Pública & Comando Geral da PM",
+    "descricao": "As polícias estaduais ameaçam realizar operação padrão ou aquartelamento caso o governo não conceda 15% de aumento e plano de carreira. O índice de criminalidade subiu nos últimos meses.",
+    "gatilhos": {
+      "probabilidade": 35,
+      "mesMin": 3
+    },
+    "opcoes": [
+      {
+        "id": "conceder_reajuste_seguranca",
+        "nome": "Conceder reajuste de 12% com bônus por produtividade operacional",
+        "efeitoDescricao": "Pacificação imediata da tropa e reforço no policiamento ostensivo; impacto de R$ 1.8 Bi na folha estadual.",
+        "efeitos": {
+          "caixaEstadual": -1.8,
+          "militares_seguranca": 18,
+          "popularidade": 6,
+          "rejeicao": -4,
+          "governabilidade": 6
+        },
+        "disparaGatilhos": {
+          "eventoId": "gov_pressao_outras_categorias",
+          "delayMeses": 3,
+          "chance": 70,
+          "adicionarFlags": ["reajuste_policia_concedido"]
+        }
+      },
+      {
+        "id": "reajuste_escalonado_modernizacao",
+        "nome": "Oferecer 6% escalonado e comprar 2.000 novas viaturas e armamentos",
+        "efeitoDescricao": "Contém a despesa continuada de folha e moderniza o aparato técnico das polícias.",
+        "efeitos": {
+          "caixaEstadual": -0.9,
+          "militares_seguranca": 8,
+          "popularidade": 4,
+          "mercado": 2
+        }
+      },
+      {
+        "id": "congelar_folha_limite_lrf",
+        "nome": "Negar reajuste citando o teto de gastos da Lei de Responsabilidade Fiscal",
+        "efeitoDescricao": "Preserva a solidez do caixa; clima de tensão e risco de paralisação nas ruas.",
+        "efeitos": {
+          "militares_seguranca": -20,
+          "popularidade": -8,
+          "rejeicao": 10,
+          "mercado": 8
+        },
+        "disparaGatilhos": {
+          "eventoId": "gov_motim_seguranca_crise",
+          "delayMeses": 2,
+          "chance": 80,
+          "adicionarFlags": ["crise_aquartelamento_iminente"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "gov_motim_seguranca_crise",
+    "cargo": "GOVERNADOR",
+    "nome": "Crise de Aquartelamento e Onda de Insegurança",
+    "subtitulo": "Batalhões da PM em protesto e aumento nos roubos e furtos",
+    "categoria": "crise",
+    "urgencia": "alta",
+    "origem": "Gabinete Militar do Palácio dos Despachos",
+    "descricao": "Após o congelamento salarial, policiais de folga e familiares cercam os portões de batalhões. O comércio fechou as portas nas principais cidades do estado.",
+    "gatilhos": {
+      "tagsExigidas": ["crise_aquartelamento_iminente"],
+      "probabilidade": 90
+    },
+    "opcoes": [
+      {
+        "id": "solicitar_glo_forca_nacional",
+        "nome": "Solicitar GLO ao Presidente e envio de tropas do Exército",
+        "efeitoDescricao": "Restabelece a ordem pública em 48h; desgaste político com a tropa estadual.",
+        "efeitos": {
+          "popularidade": -5,
+          "militares_seguranca": -15,
+          "rejeicao": 6,
+          "pontosPoder": -10
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["crise_aquartelamento_iminente"]
+        }
+      },
+      {
+        "id": "acordo_emergencial_abono",
+        "nome": "Pagar abono emergencial de fim de ano e abrir mesa de diálogo permanente",
+        "efeitoDescricao": "Reabre os quartéis de imediato com custo de R$ 600 milhões.",
+        "efeitos": {
+          "caixaEstadual": -0.6,
+          "militares_seguranca": 10,
+          "popularidade": 3
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["crise_aquartelamento_iminente"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "gov_pressao_outras_categorias",
+    "cargo": "GOVERNADOR",
+    "nome": "Efeito Cascata: Sindicato dos Professores e Servidores",
+    "subtitulo": "Magistério estadual exige paridade de reajuste com a Segurança Pública",
+    "categoria": "educacao",
+    "urgencia": "media",
+    "origem": "Secretaria de Estado da Educação & Sindicatos",
+    "descricao": "Após o reajuste da polícia, os professores da rede estadual votaram indicativo de greve exigindo a aplicação integral do Piso Nacional do Magistério.",
+    "gatilhos": {
+      "tagsExigidas": ["reajuste_policia_concedido"],
+      "probabilidade": 75
+    },
+    "opcoes": [
+      {
+        "id": "aplicar_piso_magisterio",
+        "nome": "Pagar o Piso Nacional da Educação com recursos suplementares do FUNDEB",
+        "efeitoDescricao": "Evita greve nas escolas e melhora os índices educacionais do estado.",
+        "efeitos": {
+          "caixaEstadual": -1.2,
+          "professores": 22,
+          "popularidade": 8,
+          "governabilidade": 4
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["reajuste_policia_concedido"]
+        }
+      },
+      {
+        "id": "oferecer_vale_alimentacao_bonificacao",
+        "nome": "Oferecer abono por metas pedagógicas do IDEB e auxílio alimentação",
+        "efeitoDescricao": "Custo fiscal moderado; sindicato aceita após mediação da Assembleia Legislativa.",
+        "efeitos": {
+          "caixaEstadual": -0.5,
+          "professores": 10,
+          "popularidade": 3
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["reajuste_policia_concedido"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "gov_guerra_fiscal_montadora",
+    "cargo": "GOVERNADOR",
+    "nome": "Megainvestimento Industrial: Nova Montadora de Veículos",
+    "subtitulo": "Multinacional negocia instalação de fábrica de baterias e veículos elétricos",
+    "categoria": "economia",
+    "urgencia": "media",
+    "origem": "Secretaria de Desenvolvimento Econômico e Indústria",
+    "descricao": "Uma grande montadora global quer construir um polo tecnológico no estado gerando 15 mil empregos diretos. Em contrapartida, exige isenção de ICMS por 10 anos e obras de acesso rodoviário.",
+    "gatilhos": {
+      "probabilidade": 30,
+      "mesMin": 4
+    },
+    "opcoes": [
+      {
+        "id": "conceder_incentivo_completo",
+        "nome": "Aprovar pacote de incentivos de ICMS e financiar obras viárias",
+        "efeitoDescricao": "Cria 15 mil empregos, atrai cadeia de fornecedores e acelera o PIB regional.",
+        "efeitos": {
+          "caixaEstadual": -0.8,
+          "empresarios": 18,
+          "operarios": 16,
+          "popularidade": 9,
+          "mercado": 12
+        },
+        "disparaGatilhos": {
+          "eventoId": "gov_polo_industrial_inaugurado",
+          "delayMeses": 6,
+          "chance": 85,
+          "adicionarFlags": ["montadora_instalada_estado"]
+        }
+      },
+      {
+        "id": "contraproposta_fundo_desenvolvimento",
+        "nome": "Propor crédito tributário vinculado a contratação de fornecedores estaduais",
+        "efeitoDescricao": "Equilibra renúncia de receita com fortalecimento das empresas locais.",
+        "efeitos": {
+          "empresarios": 10,
+          "operarios": 8,
+          "popularidade": 5
+        }
+      }
+    ]
+  },
+  {
+    "id": "gov_polo_industrial_inaugurado",
+    "cargo": "GOVERNADOR",
+    "nome": "Inauguração do Complexo Industrial Automotivo",
+    "subtitulo": "Arrecadação indireta e geração recorde de vagas de trabalho",
+    "categoria": "economia",
+    "urgencia": "baixa",
+    "origem": "Secretaria de Fazenda e Federação das Indústrias",
+    "descricao": "A nova fábrica entrou em operação plena. A arrecadação de impostos sobre serviços e renda local superou todas as expectativas iniciais.",
+    "gatilhos": {
+      "tagsExigidas": ["montadora_instalada_estado"],
+      "probabilidade": 90
+    },
+    "opcoes": [
+      {
+        "id": "comemorar_com_feirao_empregos",
+        "nome": "Promover grande feirão estadual de qualificação e emprego técnico",
+        "efeitoDescricao": "Aprovação popular atinge níveis históricos e dinamiza a economia dos municípios vizinhos.",
+        "efeitos": {
+          "caixaEstadual": 1.5,
+          "popularidade": 10,
+          "operarios": 15,
+          "empresarios": 10
+        }
+      }
+    ]
+  },
+  {
+    "id": "gov_renegociacao_divida_uniao",
+    "cargo": "GOVERNADOR",
+    "nome": "Renegociação da Dívida Estadual com a União",
+    "subtitulo": "Ministério da Fazenda propõe abatimento de juros em troca de investimentos em ensino técnico",
+    "categoria": "economia",
+    "urgencia": "alta",
+    "origem": "Secretaria de Fazenda & Ministério da Fazenda (Brasília)",
+    "descricao": "O governo federal ofereceu reduzir o indexador da dívida do estado de IPCA+4% para IPCA+1%, desde que o estado aplique a economia gerada em escolas técnicas e saneamento.",
+    "gatilhos": {
+      "probabilidade": 35,
+      "mesMin": 6
+    },
+    "opcoes": [
+      {
+        "id": "aderir_plano_propensao_ensino",
+        "nome": "Aderir ao pacto federal e expandir escolas de tempo integral",
+        "efeitoDescricao": "Alivia as parcelas da dívida em R$ 2.5 Bi/ano e revoluciona o ensino médio estadual.",
+        "efeitos": {
+          "caixaEstadual": 2.5,
+          "professores": 16,
+          "popularidade": 8,
+          "mercado": 8
+        },
+        "disparaGatilhos": {
+          "adicionarFlags": ["pacto_divida_uniao_assinado"]
+        }
+      },
+      {
+        "id": "exigir_abatimento_sem_contrapartidas",
+        "nome": "Questionar as contrapartidas no STF através de Ação Cível Originária",
+        "efeitoDescricao": "Suspende o pagamento liminarmente; atrito político direto com o Presidente da República.",
+        "efeitos": {
+          "caixaEstadual": 1.0,
+          "governabilidade": -6,
+          "relacaoSTF": 4,
+          "popularidade": 3
+        }
+      }
+    ]
+  }
+]

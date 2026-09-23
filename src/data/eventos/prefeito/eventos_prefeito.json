@@ -1,0 +1,265 @@
+[
+  {
+    "id": "pref_crise_tarifa_onibus",
+    "cargo": "PREFEITO",
+    "nome": "Reajuste da Tarifa de Ônibus e Subsídio Municipal",
+    "subtitulo": "Consórcios de transporte exigem reajuste de R$ 0,80 ou aumento no subsídio público",
+    "categoria": "economia",
+    "urgencia": "alta",
+    "origem": "Secretaria Municipal de Mobilidade Urbana & SPTrans/Consórcios",
+    "descricao": "Os custos com combustível e renovação de frota subiram. As empresas ameaçam reduzir 30% das frotas nos horários de pico se a prefeitura não cobrir o déficit tarifário.",
+    "gatilhos": {
+      "probabilidade": 40,
+      "mesMin": 2
+    },
+    "opcoes": [
+      {
+        "id": "congelar_tarifa_ampliar_subsidio",
+        "nome": "Congelar a tarifa na catraca e cobrir o custo com subsídio municipal",
+        "efeitoDescricao": "Evita protestos populares de estudantes e trabalhadores; consome R$ 350 milhões do caixa municipal.",
+        "efeitos": {
+          "caixaMunicipal": -0.35,
+          "popularidade": 8,
+          "rejeicao": -5,
+          "operarios": 12,
+          "sindicatos": 10
+        },
+        "disparaGatilhos": {
+          "eventoId": "pref_auditoria_empresas_onibus",
+          "delayMeses": 3,
+          "chance": 75,
+          "adicionarFlags": ["tarifa_congelada_subsidio_alto"]
+        }
+      },
+      {
+        "id": "repassar_reajuste_inflacionario",
+        "nome": "Autorizar o reajuste na catraca e exigir 100% de ar-condicionado e ônibus elétricos",
+        "efeitoDescricao": "Poupa os cofres municipais e renova a frota, mas causa indignação nos usuários do transporte.",
+        "efeitos": {
+          "popularidade": -12,
+          "rejeicao": 14,
+          "operarios": -16,
+          "empresarios": 6
+        },
+        "disparaGatilhos": {
+          "eventoId": "pref_protesto_estudantil_passe_livre",
+          "delayMeses": 2,
+          "chance": 80,
+          "adicionarFlags": ["reajuste_tarifa_catraca"]
+        }
+      },
+      {
+        "id": "instituir_tarifa_zero_domingos",
+        "nome": "Instituir Passe Livre aos Domingos e renegociar planilha de custos",
+        "efeitoDescricao": "Medida de enorme apelo popular e incentivo ao comércio e lazer; custo equilibrado.",
+        "efeitos": {
+          "caixaMunicipal": -0.15,
+          "popularidade": 12,
+          "empresarios": 8,
+          "operarios": 14
+        },
+        "disparaGatilhos": {
+          "adicionarFlags": ["tarifa_zero_domingos_ativa"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pref_protesto_estudantil_passe_livre",
+    "cargo": "PREFEITO",
+    "nome": "Manifestações nas Ruas: 'Não São Apenas Centavos'",
+    "subtitulo": "Estudantes e movimentos sociais trancam avenidas centrais",
+    "categoria": "crise",
+    "urgencia": "alta",
+    "origem": "Guarda Civil Municipal & Defesa Social",
+    "descricao": "Milhares de manifestantes ocuparam a praça central e a frente do Paço Municipal após o aumento da passagem. O trânsito da cidade está em colapso.",
+    "gatilhos": {
+      "tagsExigidas": ["reajuste_tarifa_catraca"],
+      "probabilidade": 90
+    },
+    "opcoes": [
+      {
+        "id": "criar_passe_livre_estudantil",
+        "nome": "Instituir gratuidade plena para estudantes da rede pública e bolsistas",
+        "efeitoDescricao": "Desmobiliza os atos de rua imediatamente e transforma uma crise em vitória de imagem.",
+        "efeitos": {
+          "caixaMunicipal": -0.18,
+          "popularidade": 10,
+          "rejeicao": -8,
+          "professores": 14
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["reajuste_tarifa_catraca"]
+        }
+      },
+      {
+        "id": "manter_reajuste_gcm",
+        "nome": "Manter a postura firme e usar a Guarda Civil para desobstruir vias",
+        "efeitoDescricao": "Garante a circulação das avenidas, mas gera desgaste de imagem na imprensa.",
+        "efeitos": {
+          "popularidade": -6,
+          "rejeicao": 8,
+          "empresarios": 4
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["reajuste_tarifa_catraca"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pref_auditoria_empresas_onibus",
+    "cargo": "PREFEITO",
+    "nome": "Auditoria nas Planilhas de Custo do Transporte",
+    "subtitulo": "Controladoria Municipal detecta superfaturamento em peças e frotas fantasmas",
+    "categoria": "politica",
+    "urgencia": "media",
+    "origem": "Controladoria Geral do Município & Tribunal de Contas Municipal",
+    "descricao": "A auditoria contratada pela prefeitura revelou que as concessionárias inflavam despesas para justificar subsídios maiores. A prefeitura pode romper contratos ou exigir devolução.",
+    "gatilhos": {
+      "tagsExigidas": ["tarifa_congelada_subsidio_alto"],
+      "probabilidade": 85
+    },
+    "opcoes": [
+      {
+        "id": "exigir_devolucao_e_multa",
+        "nome": "Aplicar multa milionária e reduzir o valor do repasse de subsídio mensal",
+        "efeitoDescricao": "Recupera R$ 120 milhões para o tesouro municipal e recebe aplausos da opinião pública.",
+        "efeitos": {
+          "caixaMunicipal": 0.12,
+          "popularidade": 9,
+          "rejeicao": -6
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["tarifa_congelada_subsidio_alto"]
+        }
+      },
+      {
+        "id": "abrir_nova_licitacao_onibus",
+        "nome": "Cadastrar novas operadoras e abrir licitação internacional para o transporte",
+        "efeitoDescricao": "Moderniza o sistema estruturalmente e quebra cartéis históricos na cidade.",
+        "efeitos": {
+          "popularidade": 11,
+          "mercado": 6,
+          "operarios": 8
+        },
+        "disparaGatilhos": {
+          "removerFlags": ["tarifa_congelada_subsidio_alto"],
+          "adicionarFlags": ["licitacao_transporte_modernizada"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pref_temporal_alagamento",
+    "cargo": "PREFEITO",
+    "nome": "Temporal de Verão e Emergência de Enchentes",
+    "subtitulo": "Volume histórico de chuvas causa transbordamento de córregos e alagamentos",
+    "categoria": "crise",
+    "urgencia": "alta",
+    "origem": "Defesa Civil Municipal & Corpo de Bombeiros",
+    "descricao": "Uma chuva torrencial de 120mm em 3 horas alagou o centro comercial e áreas de encostas. Há famílias desabrigadas e o comércio contabiliza prejuízos.",
+    "gatilhos": {
+      "probabilidade": 35,
+      "mesMin": 1
+    },
+    "opcoes": [
+      {
+        "id": "plano_emergencial_piscinões",
+        "nome": "Decretar estado de emergência, acolher famílias e lançar obras de piscinões",
+        "efeitoDescricao": "Ação rápida e humanizada salva vidas; custo de R$ 250 milhões em drenagem pesada.",
+        "efeitos": {
+          "caixaMunicipal": -0.25,
+          "popularidade": 8,
+          "zeladoria": 15,
+          "operarios": 10
+        },
+        "disparaGatilhos": {
+          "eventoId": "pref_obras_drenagem_concluidas",
+          "delayMeses": 5,
+          "chance": 80,
+          "adicionarFlags": ["obras_drenagem_iniciadas"]
+        }
+      },
+      {
+        "id": "auxilio_reconstrucao_iptu",
+        "nome": "Conceder isenção temporária de IPTU aos comerciantes e famílias afetadas",
+        "efeitoDescricao": "Alívio econômico imediato às vítimas com apoio maciço da associação comercial.",
+        "efeitos": {
+          "caixaMunicipal": -0.08,
+          "empresarios": 14,
+          "popularidade": 6
+        }
+      }
+    ]
+  },
+  {
+    "id": "pref_obras_drenagem_concluidas",
+    "cargo": "PREFEITO",
+    "nome": "Entrega do Novo Reservatório de Contenção de Cheias",
+    "subtitulo": "Piscinão municipal impede novos alagamentos no período chuvoso",
+    "categoria": "infraestrutura",
+    "urgencia": "baixa",
+    "origem": "Secretaria Municipal de Obras e Serviços",
+    "descricao": "As obras de drenagem foram concluídas antes do prazo. As chuvas seguintes foram totalmente absorvidas sem registros de transbordamento.",
+    "gatilhos": {
+      "tagsExigidas": ["obras_drenagem_iniciadas"],
+      "probabilidade": 90
+    },
+    "opcoes": [
+      {
+        "id": "inaugurar_parque_linear",
+        "nome": "Construir pista de caminhada e parque linear na área superior da obra",
+        "efeitoDescricao": "Transforma a obra de engenharia em espaço nobre de convivência e lazer comunitário.",
+        "efeitos": {
+          "popularidade": 12,
+          "zeladoria": 20
+        }
+      }
+    ]
+  },
+  {
+    "id": "pref_fila_creches_judicializacao",
+    "cargo": "PREFEITO",
+    "nome": "Déficit de Vagas em Creches e Ação do Ministério Público",
+    "subtitulo": "Vara da Infância emite determinação para zerar fila de 5.000 crianças",
+    "categoria": "educacao",
+    "urgencia": "alta",
+    "origem": "Secretaria Municipal de Educação & Ministério Público Estadual",
+    "descricao": "Mães trabalhadoras protestam pela falta de creches nos bairros periféricos. A Justiça concedeu prazo de 90 dias sob pena de bloqueio diário das contas da prefeitura.",
+    "gatilhos": {
+      "probabilidade": 35,
+      "mesMin": 3
+    },
+    "opcoes": [
+      {
+        "id": "convenio_rede_parceira_voucher",
+        "nome": "Firmar convênios com entidades do terceiro setor e comprar vagas na rede privada",
+        "efeitoDescricao": "Zera a fila em 60 dias com custo eficiente e grande alívio para as famílias.",
+        "efeitos": {
+          "caixaMunicipal": -0.12,
+          "popularidade": 10,
+          "professores": 8,
+          "operarios": 15
+        },
+        "disparaGatilhos": {
+          "adicionarFlags": ["fila_creches_zerada"]
+        }
+      },
+      {
+        "id": "construir_ceis_municipais_proprias",
+        "nome": "Construir 10 novos Centros de Educação Infantil com concurso público",
+        "efeitoDescricao": "Gera patrimônio público municipal de excelência; prazo de execução mais longo.",
+        "efeitos": {
+          "caixaMunicipal": -0.28,
+          "popularidade": 12,
+          "professores": 18,
+          "sindicatos": 12
+        },
+        "disparaGatilhos": {
+          "adicionarFlags": ["novas_creches_proprias_construidas"]
+        }
+      }
+    ]
+  }
+]

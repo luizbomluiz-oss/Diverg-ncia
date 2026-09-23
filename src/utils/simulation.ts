@@ -1,5 +1,6 @@
 import { GameState, SocialPost, MonthlyDecision, PoliticalParty, LawProject, ConstrucaoEmAndamento } from '../types';
 import { POOL_DECISIONS } from '../data/events';
+import { evaluateAndTriggerMonthlyEvents } from './eventEngine';
 import { INITIAL_PARTIES } from '../data/parties';
 import { calculateLawVoteEstimate, calculateVetoOverrideEstimate, advanceLegislativeMonth } from './legislative';
 import { processMonthlySTFJudgements, checkSTFRetirements, checkAndTriggerPartyJudicialization } from './stfLogic';
@@ -35,6 +36,8 @@ import {
   evaluateCharismaCampaign,
   calculateCenterOrganicCeiling 
 } from './campaignEvaluator';
+import { processarViradaMesPrefeitos } from './macrorregiaoLogic';
+import { processarCicloGovernancaEstadual } from './governorLogic';
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -1001,6 +1004,14 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
         }
       });
     }
+
+    // Decaimento mensal da penalidade de recusa de audiência (12 meses)
+    if (next.pgr.penalidadeOpiniaoRecusa) {
+      next.pgr.penalidadeOpiniaoRecusa.mesesRestantes -= 1;
+      if (next.pgr.penalidadeOpiniaoRecusa.mesesRestantes <= 0) {
+        delete next.pgr.penalidadeOpiniaoRecusa;
+      }
+    }
   }
 
   // 7.6.5 Inteligência Autônoma da Oposição Partidária (Fase 6)
@@ -1091,8 +1102,12 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     next.popularidade.rejeicao = Math.min(95, Number((next.popularidade.rejeicao + rejeicaoIncr).toFixed(1)));
   }
 
-  // 8. Generate new decisions and crises (Temporarily disabled as requested)
-  next.decisoesPendentes = [];
+  // 8. Generate dynamic events and crises based on role, triggers, and scheduled chains
+  const stateWithEvents = evaluateAndTriggerMonthlyEvents(next);
+  next.decisoesPendentes = stateWithEvents.decisoesPendentes || [];
+  next.eventosAgendados = stateWithEvents.eventosAgendados || [];
+  next.eventosAtivosFlags = stateWithEvents.eventosAtivosFlags || [];
+  next.eventosConcluidos = stateWithEvents.eventosConcluidos || [];
 
   // 9. Social Feed & News generation with Authentic Social Sector Voices
   next.feedSocial = generateSocialFeed(next);
@@ -1326,10 +1341,209 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     }
   }
 
-  return next;
+  // Processa mecânica de Prefeitos e Pontos de Poder da Macrorregião
+  const stateWithPrefeitos = processarViradaMesPrefeitos(next);
+
+  // Processa mecânica de Governança Estadual (Governador: Termômetro Prefeitos, Crise e Planalto)
+  const stateWithGovernadores = stateWithPrefeitos.cargoJogavel === 'GOVERNADOR' 
+    ? processarCicloGovernancaEstadual(stateWithPrefeitos) 
+    : stateWithPrefeitos;
+
+  return stateWithGovernadores;
+}
+
+export function generateGovernorSocialFeed(state: GameState): SocialPost[] {
+  const posts: SocialPost[] = [];
+  const gov = state.jogadorGovernador;
+  const estado = gov?.estado || 'São Paulo';
+  const uf = gov?.uf || state.localidadeId || 'SP';
+  const govNome = gov?.nome || 'Governador';
+  const caixa = gov?.caixaEstadualMi ?? 450;
+  const aprov = gov?.aprovacaoLocal ?? 65;
+
+  // 1. Setor Produtivo & Indústria Regional
+  if (caixa >= 350) {
+    posts.push({
+      id: `post_${Date.now()}_gov_ind_pos`,
+      autor: `Federação das Indústrias (${uf})`,
+      arroba: `@industria_${uf.toLowerCase()}`,
+      avatar: '🏭',
+      conteudo: `Equilíbrio fiscal e investimentos estaduais em ${estado} geram previsibilidade e atraem novos parques fabris para o interior e capital!`,
+      curtidas: '19.4k',
+      retweets: '3.8k',
+      horario: 'Há 12 min',
+      tipo: 'apoio'
+    });
+  } else {
+    posts.push({
+      id: `post_${Date.now()}_gov_ind_neg`,
+      autor: `Associação Comercial Estadual (${uf})`,
+      arroba: `@comercio_${uf.toLowerCase()}`,
+      avatar: '📉',
+      conteudo: `Alerta fiscal no Estado de ${estado}. Setor produtivo defende desregulamentação e cortes de taxas para reaquecer o comércio.`,
+      curtidas: '22.1k',
+      retweets: '5.3k',
+      horario: 'Há 20 min',
+      tipo: 'critica'
+    });
+  }
+
+  // 2. Movimento Municipalista / Prefeitos
+  if (!gov?.emCrisePolitica) {
+    posts.push({
+      id: `post_${Date.now()}_gov_pref_pos`,
+      autor: `Associação de Municípios de ${estado}`,
+      arroba: `@municipios_${uf.toLowerCase()}`,
+      avatar: '🤝',
+      conteudo: `Repasses de ICMS em dia e convênios liberados pelo Palácio do Governo. Parceria essencial entre o Governador ${govNome} e os municípios!`,
+      curtidas: '15.8k',
+      retweets: '2.9k',
+      horario: 'Há 35 min',
+      tipo: 'apoio'
+    });
+  } else {
+    posts.push({
+      id: `post_${Date.now()}_gov_pref_neg`,
+      autor: `Frente de Prefeitos do Interior`,
+      arroba: `@prefeitos_interior`,
+      avatar: '⚠️',
+      conteudo: `Prefeitos cobram audiência imediata no Palácio dos Bandeirantes/Governo para destravar obras paradas e convênios na saúde regional.`,
+      curtidas: '31.2k',
+      retweets: '8.4k',
+      horario: 'Há 40 min',
+      tipo: 'critica'
+    });
+  }
+
+  // 3. Servidores Públicos & Forças de Segurança
+  if (aprov >= 55) {
+    posts.push({
+      id: `post_${Date.now()}_gov_serv_pos`,
+      autor: `Polícia & Servidores Públicos (${uf})`,
+      arroba: `@servidores_${uf.toLowerCase()}`,
+      avatar: '🛡️',
+      conteudo: `Salários rigorosamente em dia, investimento em viaturas e tecnologia. A gestão de ${estado} fortalece a segurança pública!`,
+      curtidas: '27.6k',
+      retweets: '6.1k',
+      horario: 'Há 50 min',
+      tipo: 'apoio'
+    });
+  } else {
+    posts.push({
+      id: `post_${Date.now()}_gov_serv_neg`,
+      autor: `Sindicato dos Servidores do Estado`,
+      arroba: `@sindicato_estadual`,
+      avatar: '🚩',
+      conteudo: `Servidores da educação e saúde estadual de ${estado} exigem valorização dos planos de carreira e modernização das unidades.`,
+      curtidas: '34.9k',
+      retweets: '9.7k',
+      horario: 'Há 1 hora',
+      tipo: 'critica'
+    });
+  }
+
+  // 4. Cidadão Regional
+  posts.push({
+    id: `post_${Date.now()}_gov_cid`,
+    autor: `Cidadão do Interior (${uf})`,
+    arroba: `@cidadao_${uf.toLowerCase()}`,
+    avatar: '🚗',
+    conteudo: `Obras nas rodovias estaduais e atendimento no hospital regional melhorando. Vale a pena acompanhar o ritmo de ${estado}!`,
+    curtidas: '12.3k',
+    retweets: '1.9k',
+    horario: 'Há 1 hora e meia',
+    tipo: 'apoio'
+  });
+
+  return posts;
+}
+
+export function generateMayorSocialFeed(state: GameState): SocialPost[] {
+  const posts: SocialPost[] = [];
+  const pref = state.jogadorPrefeito;
+  const muniNome = pref?.municipioNome || state.municipioNome || 'Seu Município';
+  const uf = pref?.uf || 'SP';
+  const prefNome = pref?.nome || 'Prefeito';
+  const aprov = pref?.aprovacaoLocal ?? 60;
+  const pp = state.pontosPoder ?? pref?.pontosPoder ?? 75;
+
+  // 1. Comércio Local & Empresários do Bairro
+  posts.push({
+    id: `post_${Date.now()}_pref_com`,
+    autor: `CDL & Comércio de ${muniNome}`,
+    arroba: `@comercio_${muniNome.toLowerCase().replace(/\s+/g, '_')}`,
+    avatar: '🛍️',
+    conteudo: `Ruas do centro e dos bairros limpas e iluminadas. O comércio de ${muniNome} sente o impacto positivo nas vendas!`,
+    curtidas: '14.2k',
+    retweets: '2.5k',
+    horario: 'Há 10 min',
+    tipo: 'apoio'
+  });
+
+  // 2. Associação de Moradores de Bairro
+  if (aprov >= 55) {
+    posts.push({
+      id: `post_${Date.now()}_pref_bairro_pos`,
+      autor: `Associação de Moradores dos Bairros`,
+      arroba: `@moradores_${muniNome.toLowerCase().replace(/\s+/g, '_')}`,
+      avatar: '🏡',
+      conteudo: `Mutirão de recapeamento e iluminação de LED chegou na nossa comunidade. A gestão do Prefeito ${prefNome} está presente nas ruas!`,
+      curtidas: '38.6k',
+      retweets: '8.2k',
+      horario: 'Há 25 min',
+      tipo: 'apoio'
+    });
+  } else {
+    posts.push({
+      id: `post_${Date.now()}_pref_bairro_neg`,
+      autor: `Voz Comunitária de ${muniNome}`,
+      arroba: `@voz_comunidade`,
+      avatar: '🚜',
+      conteudo: `Moradores cobram a Prefeitura por reformas urgentes nas calçadas e mais remédios no postinho da quebrada. Queremos ação rápida!`,
+      curtidas: '41.3k',
+      retweets: '11.8k',
+      horario: 'Há 30 min',
+      tipo: 'critica'
+    });
+  }
+
+  // 3. Saúde & Educação Municipal
+  posts.push({
+    id: `post_${Date.now()}_pref_saude`,
+    autor: `Coletivo de Professores & Saúde (${muniNome})`,
+    arroba: `@servidores_${muniNome.toLowerCase().replace(/\s+/g, '_')}`,
+    avatar: '🏥',
+    conteudo: `Equipes de saúde da família e creches municipais mobilizadas no atendimento à população de ${muniNome}.`,
+    curtidas: '18.7k',
+    retweets: '3.6k',
+    horario: 'Há 45 min',
+    tipo: 'noticia'
+  });
+
+  // 4. Articulação Regional & Morador Local
+  posts.push({
+    id: `post_${Date.now()}_pref_cons`,
+    autor: `Diário dos Bairros (${muniNome})`,
+    arroba: `@diario_${muniNome.toLowerCase().replace(/\s+/g, '_')}`,
+    avatar: '⭐',
+    conteudo: `Prefeitura avança na integração macrorregional e soma ${pp} Pontos de Poder na articulação política municipal!`,
+    curtidas: '21.5k',
+    retweets: '4.7k',
+    horario: 'Há 1 hora',
+    tipo: 'apoio'
+  });
+
+  return posts;
 }
 
 function generateSocialFeed(state: GameState): SocialPost[] {
+  if (state.cargoJogavel === 'PREFEITO') {
+    return generateMayorSocialFeed(state);
+  }
+  if (state.cargoJogavel === 'GOVERNADOR') {
+    return generateGovernorSocialFeed(state);
+  }
+
   const posts: SocialPost[] = [];
   const presName = state.presidente.nome;
 
@@ -1498,7 +1712,232 @@ function generateSocialFeed(state: GameState): SocialPost[] {
   return posts;
 }
 
+export function generateGovernorNews(state: GameState) {
+  const headlines: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }> = [];
+  const gov = state.jogadorGovernador;
+  const estado = gov?.estado || 'São Paulo';
+  const uf = gov?.uf || state.localidadeId || 'SP';
+  const govNome = gov?.nome || 'Governador';
+  const caixa = gov?.caixaEstadualMi ?? 450;
+  const aprov = gov?.aprovacaoLocal ?? 65;
+  const relacaoPres = gov?.relacaoPresidente ?? 50;
+  const emCrise = !!gov?.emCrisePolitica;
+  const obrasAtivas = (gov?.obrasFederaisAtivas || []).filter(o => !o.concluida);
+  const obrasConcluidas = (gov?.obrasFederaisAtivas || []).filter(o => o.concluida);
+  const repassesTotais = gov?.historicoRepassesFederaisMi ?? 0;
+
+  // 1. Caixa Estadual & Finanças do Estado
+  if (caixa >= 400) {
+    headlines.push({
+      manchete: `💰 COFRES ESTADUAIS NO AZUL: Tesouro de ${estado} atinge saldo de R$ ${caixa} Mi, garantindo solvência para investimentos e salários em dia.`,
+      jornal: `Diário Oficial do Estado de ${estado}`,
+      tipo: 'boa'
+    });
+  } else if (caixa <= 150) {
+    headlines.push({
+      manchete: `🚨 ALERTA FISCAL NO ESTADO: Caixa de ${estado} cai para R$ ${caixa} Mi. Secretaria da Fazenda estuda contingenciamento de investimentos.`,
+      jornal: `Gazeta Financeira de ${estado}`,
+      tipo: 'ruim'
+    });
+  } else {
+    headlines.push({
+      manchete: `📊 CONTAS DO ESTADO: Executivo de ${estado} opera com equilíbrio orçamentário e saldo de R$ ${caixa} Mi em caixa.`,
+      jornal: `Folha do Estado (${uf})`,
+      tipo: 'neutra'
+    });
+  }
+
+  // 2. Obras & Infraestrutura
+  if (obrasAtivas.length > 0) {
+    const obraDestaque = obrasAtivas[0];
+    headlines.push({
+      manchete: `🏗️ GRANDES OBRAS EM ${uf.toUpperCase()}: Governo Estadual fiscaliza avanço da obra "${obraDestaque.nome}" (Orçamento: R$ ${obraDestaque.valorMi} Mi).`,
+      jornal: `Correio do Interior (${uf})`,
+      tipo: 'boa'
+    });
+  } else if (obrasConcluidas.length > 0) {
+    headlines.push({
+      manchete: `✅ INFRAESTRUTURA CONCLUÍDA: Governo de ${estado} entrega ${obrasConcluidas.length} obra(s) estratégica(s) e amplia malha viária e saneamento.`,
+      jornal: `A Tribuna Estadual`,
+      tipo: 'boa'
+    });
+  } else {
+    headlines.push({
+      manchete: `🛣️ LOGÍSTICA & TRANSPORTE: Secretaria de Infraestrutura de ${estado} planeja novo pacote de concessões e obras rodoviárias.`,
+      jornal: `A Tribuna Estadual`,
+      tipo: 'neutra'
+    });
+  }
+
+  // 3. Termômetro dos Prefeitos & Relação Municipalista
+  if (emCrise) {
+    headlines.push({
+      manchete: `🚨 TENSÃO COM OS PREFEITOS: Associação de Municípios de ${estado} protesta contra atrasos e cobra audiência urgente no Palácio do Governo!`,
+      jornal: `Folha do Estado (${uf})`,
+      tipo: 'ruim'
+    });
+  } else {
+    headlines.push({
+      manchete: `🤝 PACTO MUNICIPALISTA: Prefeitos da capital e do interior elogiam repasses constitucionais e diálogo com o Governador ${govNome}.`,
+      jornal: `Gazeta dos Municípios (${uf})`,
+      tipo: 'boa'
+    });
+  }
+
+  // 4. Relação com o Palácio do Planalto & Brasília
+  if (relacaoPres >= 55) {
+    headlines.push({
+      manchete: `🏛️ ARTICULAÇÃO COM BRASÍLIA: Alinhamento entre o Governador ${govNome} e o Planalto assegura repasses federais recordes para ${estado}.`,
+      jornal: 'Agência Brasil / Voz dos Estados',
+      tipo: 'boa'
+    });
+  } else if (relacaoPres <= 40) {
+    headlines.push({
+      manchete: `⚠️ ATRITO FEDERATIVO: Bancada de ${estado} no Congresso cobra celeridade do Planalto na liberação de recursos de convênios para o Estado.`,
+      jornal: 'Poder360 - Federação',
+      tipo: 'ruim'
+    });
+  } else {
+    headlines.push({
+      manchete: `🏛️ DIÁLOGO INSTITUCIONAL: Governo de ${estado} mantém relação técnica com a União, somando R$ ${repassesTotais} Mi em convênios federais.`,
+      jornal: 'Valor Econômico - Estados',
+      tipo: 'neutra'
+    });
+  }
+
+  // 5. Assembleia Legislativa do Estado
+  headlines.push({
+    manchete: `📜 ASSEMBLEIA LEGISLATIVA (${uf}): Deputados estaduais debatem projetos de incentivo fiscal e votam o orçamento do Estado de ${estado}.`,
+    jornal: `Diário da Assembleia Legislativa (${uf})`,
+    tipo: 'neutra'
+  });
+
+  // 6. Popularidade e Opinião Pública Estadual
+  if (aprov >= 55) {
+    headlines.push({
+      manchete: `🗳️ AVALIAÇÃO DO GOVERNO: Pesquisa aponta ${aprov.toFixed(0)}% de aprovação da gestão do Governador ${govNome} em todo o Estado de ${estado}.`,
+      jornal: `Instituto Regional de Opinião (${uf})`,
+      tipo: 'boa'
+    });
+  } else {
+    headlines.push({
+      manchete: `📉 PRESSÃO POPULAR: Aprovação estadual recua para ${aprov.toFixed(0)}%; eleitores cobram reforço na saúde regional e segurança pública.`,
+      jornal: `Folha do Estado (${uf})`,
+      tipo: 'ruim'
+    });
+  }
+
+  // 7. Segurança Pública & Serviços
+  headlines.push({
+    manchete: `🛡️ SEGURANÇA INTEGRADA: Forças policiais de ${estado} intensificam operações regionais e reforçam o policiamento no interior e litoral.`,
+    jornal: `Jornal da Cidade (${uf})`,
+    tipo: 'boa'
+  });
+
+  return headlines;
+}
+
+export function generateMayorNews(state: GameState) {
+  const headlines: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }> = [];
+  const pref = state.jogadorPrefeito;
+  const muniNome = pref?.municipioNome || state.municipioNome || 'Seu Município';
+  const uf = pref?.uf || 'SP';
+  const macroNome = pref?.macrorregiaoNome || state.macrorregiaoNome || 'Sudeste';
+  const prefNome = pref?.nome || 'Prefeito';
+  const aprov = pref?.aprovacaoLocal ?? 60;
+  const pp = state.pontosPoder ?? pref?.pontosPoder ?? 75;
+  const reputacaoRegional = pref?.reputacaoRegional ?? 65;
+
+  // 1. Zeladoria Urbana e Serviços Municipais
+  headlines.push({
+    manchete: `🚜 ZELADORIA E OBRAS: Prefeitura de ${muniNome} intensifica mutirões de recapeamento asfáltico, iluminação em LED e limpeza nos bairros.`,
+    jornal: `Gazeta Municipal de ${muniNome}`,
+    tipo: 'boa'
+  });
+
+  // 2. Saúde e Educação Municipal
+  headlines.push({
+    manchete: `🏥 REDE DE ATENDIMENTO: Unidades Básicas de Saúde (UBS) e creches de ${muniNome} recebem novos investimentos e reformas estruturais.`,
+    jornal: `Diário da Cidade (${uf})`,
+    tipo: 'boa'
+  });
+
+  // 3. Pontos de Poder e Articulação Política
+  if (pp >= 70) {
+    headlines.push({
+      manchete: `⭐ FORÇA POLÍTICA NO PAÇO: Prefeito ${prefNome} consolida ${pp} Pontos de Poder (PP) e garante governabilidade sólida com a base de vereadores.`,
+      jornal: `A Voz do Município`,
+      tipo: 'boa'
+    });
+  } else if (pp <= 30) {
+    headlines.push({
+      manchete: `⚠️ ARTICULAÇÃO EM BAIXA: Gabinete do Prefeito enfrenta escassez de capital político (${pp} PP) para aprovar matérias controversas.`,
+      jornal: `Tribuna de ${muniNome}`,
+      tipo: 'ruim'
+    });
+  } else {
+    headlines.push({
+      manchete: `🏛️ ARTICULAÇÃO MUNICIPAL: Prefeito mantém diálogo permanente com lideranças comunitárias e acumula ${pp} Pontos de Poder.`,
+      jornal: `A Voz do Município`,
+      tipo: 'neutra'
+    });
+  }
+
+  // 4. Macrorregião e Consórcios Intermunicipais
+  if (reputacaoRegional >= 65) {
+    headlines.push({
+      manchete: `🏆 LIDERANÇA REGIONAL: Prefeito de ${muniNome} desponta como líder no Consórcio de Municípios da Macrorregião ${macroNome}.`,
+      jornal: `Tribuna Regional de ${macroNome}`,
+      tipo: 'boa'
+    });
+  } else {
+    headlines.push({
+      manchete: `🤝 CONSÓRCIO INTERMUNICIPAL: Prefeitos da Macrorregião ${macroNome} debatem projetos conjuntos de transporte e atração de empresas.`,
+      jornal: `Boletim Regional dos Municípios`,
+      tipo: 'neutra'
+    });
+  }
+
+  // 5. Câmara Municipal de Vereadores
+  headlines.push({
+    manchete: `🏛️ CÂMARA MUNICIPAL: Vereadores de ${muniNome} realizam audiência pública sobre o Plano Diretor e incentivos ao comércio local.`,
+    jornal: `Jornal da Câmara de ${muniNome}`,
+    tipo: 'neutra'
+  });
+
+  // 6. Relação com Estado e Verbas
+  headlines.push({
+    manchete: `🛣️ PARCERIAS ESTADUAIS: Município de ${muniNome} firma novos convênios com o Governo do Estado (${uf}) para obras de drenagem e pavimentação.`,
+    jornal: `Folha do Interior (${uf})`,
+    tipo: 'boa'
+  });
+
+  // 7. Opinião Pública nos Bairros e Comunidades
+  if (aprov >= 55) {
+    headlines.push({
+      manchete: `🗳️ AVALIAÇÃO POPULAR: Pesquisa aponta ${aprov.toFixed(0)}% de aprovação da gestão do Prefeito ${prefNome} entre os moradores de ${muniNome}.`,
+      jornal: `Rádio Comunitária de ${muniNome}`,
+      tipo: 'boa'
+    });
+  } else {
+    headlines.push({
+      manchete: `📉 COBRANÇAS DA POPULAÇÃO: Moradores de bairros periféricos pedem maior agilidade em serviços de zeladoria (Aprovação em ${aprov.toFixed(0)}%).`,
+      jornal: `Jornal do Bairro (${muniNome})`,
+      tipo: 'ruim'
+    });
+  }
+
+  return headlines;
+}
+
 function generateNews(state: GameState) {
+  if (state.cargoJogavel === 'PREFEITO') {
+    return generateMayorNews(state);
+  }
+  if (state.cargoJogavel === 'GOVERNADOR') {
+    return generateGovernorNews(state);
+  }
+
   const headlines = [];
   const inf = state.economia.inflation;
   const pib = state.economia.pibGrowth;
@@ -1612,6 +2051,8 @@ export function curateAndDeduplicateNews(
   if (!newsList || newsList.length === 0) return [];
 
   const categorized: {
+    regional_municipal: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
+    regional_estadual: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
     plenario: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
     comissao: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
     escandalo: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
@@ -1621,6 +2062,8 @@ export function curateAndDeduplicateNews(
     politica: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
     outros: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>;
   } = {
+    regional_municipal: [],
+    regional_estadual: [],
     plenario: [],
     comissao: [],
     escandalo: [],
@@ -1648,6 +2091,36 @@ export function curateAndDeduplicateNews(
     const m = item.manchete;
 
     if (
+      m.includes('ZELADORIA') || 
+      m.includes('PAÇO') || 
+      m.includes('CÂMARA MUNICIPAL') || 
+      m.includes('CONSÓRCIO') || 
+      m.includes('PREFEITURA') || 
+      m.includes('PREFEITO') || 
+      m.includes('MACRORREGIÃO') || 
+      m.includes('UBS') || 
+      m.includes('BAIRROS') || 
+      m.includes('MUNICÍPIO') ||
+      m.includes('PARCERIAS ESTADUAIS') ||
+      m.includes('FORÇA POLÍTICA NO PAÇO')
+    ) {
+      categorized.regional_municipal.push(item);
+    } else if (
+      m.includes('COFRES ESTADUAIS') || 
+      m.includes('ASSEMBLEIA LEGISLATIVA') || 
+      m.includes('PACTO MUNICIPALISTA') || 
+      m.includes('GOVERNADOR') || 
+      m.includes('PALÁCIO DO GOVERNO') || 
+      m.includes('CAIXA ESTADUAL') || 
+      m.includes('TENSÃO COM OS PREFEITOS') || 
+      m.includes('OBRAS EM') || 
+      m.includes('SECRETARIA DA FAZENDA') || 
+      m.includes('SEGURANÇA INTEGRADA') ||
+      m.includes('CONTAS DO ESTADO') ||
+      m.includes('AVALIAÇÃO DO GOVERNO')
+    ) {
+      categorized.regional_estadual.push(item);
+    } else if (
       m.includes('PLENÁRIO') || 
       m.includes('ORDEM DO DIA') || 
       m.includes('APROVADA') || 
@@ -1712,6 +2185,14 @@ export function curateAndDeduplicateNews(
 
   const finalNews: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }> = [];
 
+  // Regional High-priority slots
+  if (categorized.regional_municipal.length > 0) {
+    finalNews.push(...categorized.regional_municipal.slice(0, 5));
+  }
+  if (categorized.regional_estadual.length > 0) {
+    finalNews.push(...categorized.regional_estadual.slice(0, 5));
+  }
+
   // Priority 1: High-impact Plenary / National decisions (up to 2 items)
   if (categorized.plenario.length > 0) {
     finalNews.push(...categorized.plenario.slice(0, 2));
@@ -1749,6 +2230,8 @@ export function curateAndDeduplicateNews(
 
   // Fill remaining slots up to 8 if needed from non-committee leftovers
   const leftovers = [
+    ...categorized.regional_municipal.slice(5),
+    ...categorized.regional_estadual.slice(5),
     ...categorized.plenario.slice(2),
     ...categorized.inflacao.slice(1),
     ...categorized.pib_emprego.slice(1),

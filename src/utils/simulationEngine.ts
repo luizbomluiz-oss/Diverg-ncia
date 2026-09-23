@@ -1,6 +1,6 @@
 import { GameState, Deputy, Party, PoliticalParty, LawProject, Trait } from '../types';
 import { simularDesviosMensais, processarInqueritosMensais } from './desvioCorrupcaoLogic';
-import { checkEventTriggers } from './eventEngine';
+import { evaluateAndTriggerMonthlyEvents } from './eventEngine';
 import { getPoliticianEffectiveStats, getAttributeModifier, getPragmatismImpact } from './politicianEvaluator';
 import { evaluateLeadershipPartyFidelity, evaluatePragmatismBargain } from './congressEvaluator';
 
@@ -458,7 +458,7 @@ export function processMonthlyTick(state: GameState): GameState {
   // ==========================================
   // 4. VERIFY STATIC EVENT TRIGGERS
   // ==========================================
-  next = checkEventTriggers(next);
+  next = evaluateAndTriggerMonthlyEvents(next);
 
   return next;
 }
