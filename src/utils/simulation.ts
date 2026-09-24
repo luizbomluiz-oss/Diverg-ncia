@@ -39,7 +39,7 @@ import {
 import { processarViradaMesPrefeitos } from './macrorregiaoLogic';
 import { processarCicloGovernancaEstadual } from './governorLogic';
 
-const MONTH_NAMES = [
+export const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
 ];
@@ -1108,6 +1108,13 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   next.eventosAgendados = stateWithEvents.eventosAgendados || [];
   next.eventosAtivosFlags = stateWithEvents.eventosAtivosFlags || [];
   next.eventosConcluidos = stateWithEvents.eventosConcluidos || [];
+
+  // Se houver evento disparado, abre imediatamente no popup de deliberação
+  if (next.decisoesPendentes && next.decisoesPendentes.length > 0) {
+    next.eventoAtivoPopup = next.decisoesPendentes[0];
+  } else {
+    next.eventoAtivoPopup = null;
+  }
 
   // 9. Social Feed & News generation with Authentic Social Sector Voices
   next.feedSocial = generateSocialFeed(next);

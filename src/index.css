@@ -3,7 +3,7 @@
 :root {
   --bg-presidential-deep: #060911;
   --bg-presidential-panel: #0c101d;
-  --color-gold-imperial: #d4af37;
+  --color-gold-imperial: #7a6b52;
   --color-green-sober: #15803d;
   --color-red-executive: #b91c1c;
   --color-blue-state: #1d4ed8;
@@ -13,7 +13,7 @@
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     background-color: var(--bg-presidential-deep);
-    color: #f1f5f9;
+    color: #ded9cd;
   }
   
   .font-cinzel, .font-serif, .font-editorial {
@@ -50,18 +50,18 @@ body, html {
   background-color: rgba(12, 16, 29, 0.85) !important;
 }
 
-/* 2. Sober Executive Colors & Accents */
+/* 2. Sober Executive Colors & Accents (Matte, desaturated parchment for comfortable reading) */
 .text-gold-imperial, .text-amber-400, .text-yellow-500 {
-  color: #d4af37 !important;
+  color: #c7bcab !important;
 }
 
-.border-gold-imperial, .border-amber-500\/40, .border-amber-500\/50 {
-  border-color: rgba(212, 175, 55, 0.5) !important;
+.border-gold-imperial, .border-amber-500\/40, .border-amber-500\/50, .border-amber-600\/30 {
+  border-color: rgba(122, 107, 82, 0.28) !important;
 }
 
 .bg-gold-imperial, .bg-amber-600 {
-  background-color: #d4af37 !important;
-  color: #060911 !important;
+  background-color: #61533e !important;
+  color: #e6e2d8 !important;
 }
 
 .text-sober-green, .text-emerald-400, .text-lime-400 {

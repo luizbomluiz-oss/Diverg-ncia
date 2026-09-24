@@ -29,7 +29,7 @@ export function ReelectionModal({ state, onComplete }: ReelectionModalProps) {
   const oponente = state.reeleicaoAdversario;
   
   const congressoRate = Math.round(state.congresso.governabilidade);
-  const popRate = Math.round(state.popularidade.geral);
+  const popRate = Math.round(state.popularidade?.geral ?? 50);
   
   // Avaliação das Promessas de Campanha do 1º Mandato
   const promessas = state.promessas || [];

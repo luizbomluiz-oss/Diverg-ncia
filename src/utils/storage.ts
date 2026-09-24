@@ -392,6 +392,60 @@ function sanitizeGameState(state: GameState): GameState {
   // Garante a sanitização e sincronização do Caixas, PIB Local e Eficiência Fiscal Federativa
   updateFederativeFiscalHealth(state);
 
+  // Ensure popularidade structure
+  if (!state.popularidade || typeof state.popularidade !== 'object') {
+    state.popularidade = {
+      geral: 50,
+      rejeicao: 35,
+      regioes: {
+        norte: 50,
+        nordeste: 55,
+        centro_oeste: 48,
+        sudeste: 52,
+        sul: 47
+      },
+      classes: {
+        classe_ab: 45,
+        classe_c: 50,
+        classe_de: 55
+      },
+      grupos: {
+        mercado: 50,
+        evangelicos: 48,
+        agro: 45,
+        sindicatos: 55,
+        servidores: 52,
+        militares_seguranca: 48,
+        operarios: 52,
+        advogados: 50,
+        empresarios: 50,
+        professores: 52
+      },
+      historico: [
+        { mes: state.mes || 1, ano: state.ano || 1, aprovacao: 50, rejeicao: 35, pib: state.economia?.pibGrowth || 2.3, inflacao: state.economia?.inflation || 4.2 }
+      ]
+    };
+  } else {
+    if (typeof state.popularidade.geral !== 'number' || isNaN(state.popularidade.geral)) {
+      state.popularidade.geral = 50;
+    }
+    if (typeof state.popularidade.rejeicao !== 'number' || isNaN(state.popularidade.rejeicao)) {
+      state.popularidade.rejeicao = Math.max(5, Math.min(95, 100 - state.popularidade.geral - 8));
+    }
+    if (!state.popularidade.regioes || typeof state.popularidade.regioes !== 'object') {
+      state.popularidade.regioes = { norte: 50, nordeste: 55, centro_oeste: 48, sudeste: 52, sul: 47 };
+    }
+    if (!state.popularidade.classes || typeof state.popularidade.classes !== 'object') {
+      state.popularidade.classes = { classe_ab: 45, classe_c: 50, classe_de: 55 };
+    }
+    if (!state.popularidade.grupos || typeof state.popularidade.grupos !== 'object') {
+      state.popularidade.grupos = { mercado: 50, evangelicos: 48, agro: 45, sindicatos: 55, servidores: 52, militares_seguranca: 48, operarios: 52, advogados: 50, empresarios: 50, professores: 52 };
+    }
+    if (!Array.isArray(state.popularidade.historico)) {
+      state.popularidade.historico = [];
+    }
+  }
+
   // Ensure economia structure
   if (!state.economia) {
     state.economia = {
@@ -442,6 +496,9 @@ function sanitizeGameState(state: GameState): GameState {
   }
   if (state.eventoInterferenciaPGRAtivo === undefined) {
     state.eventoInterferenciaPGRAtivo = null;
+  }
+  if (state.eventoAtivoPopup === undefined) {
+    state.eventoAtivoPopup = null;
   }
 
   return state;

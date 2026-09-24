@@ -39,7 +39,8 @@ import {
   HardHat,
   MapPin,
   Clock,
-  X
+  X,
+  Coins
 } from 'lucide-react';
 
 interface EconomiaTabProps {
@@ -53,6 +54,7 @@ interface EconomiaTabProps {
   ) => void;
   initialTargetSegmentId?: string;
   onUpdateGameState?: (newState: GameState) => void;
+  onOpenLoa?: () => void;
 }
 
 type FilterCategory = 'todos' | SectorCategory | 'exportadores' | 'deficitarios' | 'insumo_critico' | 'publicos' | 'privados' | 'insumo_critico_faltante' | 'gargalo_capacidade' | 'maior_deficit_import';
@@ -63,7 +65,8 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
   onUpdateInfraInvestment,
   onGovernmentActionOnSegment,
   initialTargetSegmentId,
-  onUpdateGameState
+  onUpdateGameState,
+  onOpenLoa
 }) => {
   const [activeFilter, setActiveFilter] = useState<FilterCategory>('todos');
   const [searchQuery, setSearchQuery] = useState('');
@@ -77,6 +80,9 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
   const [showPacHelp, setShowPacHelp] = useState(false);
   const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
   const [tooltipPosition, setTooltipPosition] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isTelemetryFanOpen, setIsTelemetryFanOpen] = useState(false);
+  const [isObrasOpen, setIsObrasOpen] = useState(true);
+  const [showAllObrasModal, setShowAllObrasModal] = useState(false);
 
   const segments = ensureEconomySegments(state);
 
@@ -233,7 +239,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
           <div className="flex items-center gap-2">
             <Boxes className="text-amber-400" size={24} />
             <h1 className="text-xl font-bold font-cinzel text-slate-100 flex items-center gap-2">
-              <span>Cadeia Produtiva Econômica & Indústria Nacional</span>
+              <span>Economia & Indústria Nacional</span>
               <button
                 onClick={() => {
                   sound.playClick();
@@ -267,10 +273,20 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
           >
             <Globe size={15} className="text-indigo-400 group-hover:rotate-12 transition-transform" />
             <span>Ver Balança de Exportações / Comércio Exterior</span>
-            <span className="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded bg-indigo-900/90 text-indigo-300 border border-indigo-600/40">
-              {balancaComercialBi >= 0 ? `+R$ ${balancaComercialBi.toFixed(0)} Bi` : `-R$ ${Math.abs(balancaComercialBi).toFixed(0)} Bi`}
-            </span>
           </button>
+
+          {onOpenLoa && (
+            <button
+              onClick={() => {
+                sound.playClick();
+                onOpenLoa();
+              }}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-950/80 hover:bg-amber-900 border border-amber-600/60 text-amber-200 text-xs font-semibold shadow transition-all group cursor-pointer"
+            >
+              <Coins size={15} className="text-amber-400 group-hover:scale-110 transition-transform" />
+              <span>Lei Orçamentária Anual (LOA)</span>
+            </button>
+          )}
 
           <div className="bg-slate-950 px-4 py-2 rounded-xl border border-slate-800 flex items-center gap-4">
             <div>
@@ -291,10 +307,28 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
         </div>
       </div>
 
-      {/* Main 6 Macroeconomic Telemetry Panels (Situation Room) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-        {/* GDP Panel */}
-        <div className="bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 border-t-emerald-500/80 p-3.5 shadow-2xl backdrop-blur-md space-y-2">
+      {/* Telemetry Horizontal Fan Toggle Button */}
+      <div className="flex items-center justify-between mb-3">
+        <button
+          onClick={() => {
+            sound.playClick();
+            setIsTelemetryFanOpen(!isTelemetryFanOpen);
+          }}
+          className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0c101d] to-[#121929] hover:from-slate-900 hover:to-slate-800 border border-amber-500/40 text-amber-300 font-bold text-xs flex items-center gap-2.5 shadow-xl transition-all cursor-pointer group"
+        >
+          <TrendingUp size={16} className="text-amber-400 group-hover:scale-110 transition-transform" />
+          <span>{isTelemetryFanOpen ? 'Ocultar Leque de Telemetria Econômica' : '📈 Telemetria Econômica (Abrir Leque Horizontal)'}</span>
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-950 text-emerald-400 border border-slate-800">
+            {isTelemetryFanOpen ? '▲ Fechar' : '▼ 7 Indicadores'}
+          </span>
+        </button>
+      </div>
+
+      {/* Main Macroeconomic Telemetry Panels (Horizontal Fan Drawer) */}
+      {isTelemetryFanOpen && (
+        <div className="flex overflow-x-auto gap-3 pb-3 pt-1 scrollbar-thin scrollbar-thumb-slate-700 animate-in fade-in slide-in-from-top-2 duration-200">
+          {/* GDP Panel */}
+          <div className="bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 border-t-emerald-500/80 p-3.5 shadow-2xl backdrop-blur-md space-y-2 shrink-0 w-64">
           <div className="flex items-center justify-between">
             <span className="text-[10px] text-slate-400 tracking-widest font-mono uppercase font-semibold">
               Crescimento do PIB
@@ -324,7 +358,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
         </div>
 
         {/* Inflation Panel (IPCA) */}
-        <div className="bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 border-t-[#d4af37] p-3.5 shadow-2xl backdrop-blur-md space-y-2">
+        <div className="bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 border-t-[#d4af37] p-3.5 shadow-2xl backdrop-blur-md space-y-2 shrink-0 w-64">
           <div className="flex items-center justify-between">
             <span className="text-[10px] text-slate-400 tracking-widest font-mono uppercase font-semibold">
               Inflação (IPCA)
@@ -362,7 +396,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
         </div>
 
         {/* Public Debt Panel */}
-        <div className={`bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 p-3.5 shadow-2xl backdrop-blur-md space-y-2 ${
+        <div className={`bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 p-3.5 shadow-2xl backdrop-blur-md space-y-2 shrink-0 w-64 ${
           state.economia.dividaPib > 80 ? 'border-t-rose-500' : 'border-t-amber-500/80'
         }`}>
           <div className="flex items-center justify-between">
@@ -398,7 +432,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
         </div>
 
         {/* Primary Surplus Panel */}
-        <div className="bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 border-t-blue-500/80 p-3.5 shadow-2xl backdrop-blur-md space-y-2">
+        <div className="bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 border-t-blue-500/80 p-3.5 shadow-2xl backdrop-blur-md space-y-2 shrink-0 w-64">
           <div className="flex items-center justify-between">
             <span className="text-[10px] text-slate-400 tracking-widest font-mono uppercase font-semibold">
               Resultado Primário
@@ -436,7 +470,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
             sound.playClick();
             setIsComercioExteriorModalOpen(true);
           }}
-          className="bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 border-t-emerald-500/80 p-3.5 shadow-2xl backdrop-blur-md space-y-2 hover:border-indigo-500/60 transition-all cursor-pointer group"
+          className="bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 border-t-emerald-500/80 p-3.5 shadow-2xl backdrop-blur-md space-y-2 hover:border-indigo-500/60 transition-all cursor-pointer group shrink-0 w-64"
           title="Clique para abrir os detalhes de Comércio Exterior"
         >
           <div className="flex items-center justify-between">
@@ -466,7 +500,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
         </div>
 
         {/* Exchange Rate Panel (Dólar) */}
-        <div className="bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 border-t-[#d4af37] p-3.5 shadow-2xl backdrop-blur-md space-y-2">
+        <div className="bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 border-t-[#d4af37] p-3.5 shadow-2xl backdrop-blur-md space-y-2 shrink-0 w-64">
           <div className="flex items-center justify-between">
             <span className="text-[10px] text-slate-400 tracking-widest font-mono uppercase font-semibold">
               Câmbio (Dólar PTAX)
@@ -492,114 +526,36 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Macro Policy Controls */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Tax Pressure Adjustment */}
-        <div className="bg-slate-900 rounded-xl p-5 border border-slate-800 space-y-4">
+        {/* Tax Burden Panel (Carga Tributária) */}
+        <div className="bg-[#0c101d]/90 rounded-sm border border-slate-800/80 border-t-2 border-t-amber-500/80 p-3.5 shadow-2xl backdrop-blur-md space-y-2 shrink-0 w-64">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Layers className="text-amber-400" size={18} />
-              <div>
-                <h3 className="font-bold text-slate-100 text-sm flex items-center gap-2">
-                  Carga Tributária (% do PIB)
-                  <span className="text-[9px] bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded border border-slate-700 whitespace-nowrap">
-                    🔒 Definido na LOA Anual
-                  </span>
-                </h3>
-                <span className={`text-[9px] font-bold uppercase tracking-wider ${
-                  state.impostoUnicoAtivo ? 'text-emerald-400' : 'text-sky-400'
-                }`}>
-                  {state.impostoUnicoAtivo ? 'Unificado via IVA Dual' : 'Regime Tradicional'}
-                </span>
-              </div>
-            </div>
-            <span className="font-mono font-bold text-amber-300 text-base bg-slate-950 px-2.5 py-0.5 rounded border border-slate-800">
-              {state.aliquotaImposto.toFixed(1)}%
+            <span className="text-[10px] text-slate-400 tracking-widest font-mono uppercase font-semibold">
+              Carga Tributária
+            </span>
+            <span className="text-[10px] font-mono font-bold text-amber-400">
+              {state.impostoUnicoAtivo ? 'IVA Dual' : 'Tradicional'}
             </span>
           </div>
-
-          <p className="text-xs text-slate-300 leading-relaxed">
-            {state.impostoUnicoAtivo 
-              ? 'A PEC unificou os impostos sobre consumo e indústria. A Cesta Básica Nacional está com alíquota zero, aliviando as Classes D/E!'
-              : 'O sistema atual é fragmentado. Altos impostos sobre consumo inflam a cesta básica; impostos sobre indústria criam fricção produtiva.'}
-          </p>
-
-          {/* Separate Taxes Breakdown */}
-          <div className="grid grid-cols-3 gap-2 py-1 border-y border-slate-800/80 my-2">
-            <div className="text-center p-1.5 bg-slate-950/45 rounded border border-slate-800/40">
-              <span className="block text-[9px] uppercase tracking-wider text-indigo-400 font-bold">Consumo</span>
-              <span className="text-xs font-mono font-extrabold text-slate-200">{(state.impostoConsumo ?? 15).toFixed(1)}%</span>
-            </div>
-            <div className="text-center p-1.5 bg-slate-950/45 rounded border border-slate-800/40">
-              <span className="block text-[9px] uppercase tracking-wider text-teal-400 font-bold">Indústria</span>
-              <span className="text-xs font-mono font-extrabold text-slate-200">{(state.impostoIndustria ?? 10).toFixed(1)}%</span>
-            </div>
-            <div className="text-center p-1.5 bg-slate-950/45 rounded border border-slate-800/40">
-              <span className="block text-[9px] uppercase tracking-wider text-amber-400 font-bold">Renda</span>
-              <span className="text-xs font-mono font-extrabold text-slate-200">{(state.impostoRenda ?? 8).toFixed(1)}%</span>
-            </div>
+          <div className="text-xl font-bold font-mono tabular-nums text-slate-100">
+            {state.aliquotaImposto.toFixed(1)}%
           </div>
-
-          <div className="space-y-2">
-            <input 
-              type="range"
-              min={28}
-              max={38}
-              step={0.5}
-              value={state.aliquotaImposto}
-              disabled
-              onChange={() => {}}
-              className="w-full accent-amber-400 cursor-not-allowed opacity-75 pointer-events-none"
-            />
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span>28% (Austeridade)</span>
-              <span>33% (Média Atual)</span>
-              <span>38% (Alta Carga)</span>
+          {/* Micro Progress Bar */}
+          <div className="space-y-1 pt-0.5">
+            <div className="relative w-full h-1.5 bg-[#060911] rounded-none overflow-hidden border border-slate-800">
+              <div 
+                className="h-full bg-amber-500 transition-all"
+                style={{ width: `${Math.min(100, Math.max(20, ((state.aliquotaImposto - 25) / 15) * 100))}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[9px] font-mono text-slate-400">
+              <span>Consumo: {(state.impostoConsumo ?? 15).toFixed(0)}%</span>
+              <span className="text-amber-400">LOA Anual</span>
             </div>
           </div>
         </div>
-
-        {/* Infrastructure & PAC Investment */}
-        <div className="bg-slate-900 rounded-xl p-5 border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Building2 className="text-emerald-400" size={18} />
-              <h3 className="font-bold text-slate-100 text-sm flex items-center gap-2">
-                Investimento em Logística & Infraestrutura PAC (R$ Bi/Ano)
-                <span className="text-[9px] bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded border border-slate-700 whitespace-nowrap">
-                  🔒 Definido na LOA Anual
-                </span>
-              </h3>
-            </div>
-            <span className="font-mono font-bold text-emerald-400 text-base bg-slate-950 px-2.5 py-0.5 rounded border border-slate-800">
-              R$ {state.investimentoInfra} Bi
-            </span>
-          </div>
-
-          <p className="text-xs text-slate-300">
-            Ferrovias, portos e rodovias reduzem os custos de transporte e aumentam a eficiência de abastecimento dos insumos industriais.
-          </p>
-
-          <div className="space-y-2">
-            <input 
-              type="range"
-              min={10}
-              max={50}
-              value={state.investimentoInfra}
-              disabled
-              onChange={() => {}}
-              className="w-full accent-emerald-400 cursor-not-allowed opacity-75 pointer-events-none"
-            />
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span>R$ 10 Bi (Baixo)</span>
-              <span>R$ 25 Bi (Moderado)</span>
-              <span>R$ 50 Bi (Super PAC Logístico)</span>
-            </div>
-          </div>
         </div>
-      </div>
+      )}
 
       {/* ======================================================== */}
       {/* PAINEL DE OBRAS EM ANDAMENTO (PAC FEDERAL) */}
@@ -613,50 +569,35 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
           return acc + val;
         }, 0);
 
+        const displayedConstructions = construcoesAtivas.slice(0, 20);
+
         return (
-          <div className="bg-slate-900 rounded-xl p-5 border border-slate-800 space-y-4 shadow-lg">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div className="bg-slate-900 rounded-lg p-3.5 border border-slate-800 space-y-3 shadow-lg">
+            {/* Thin Obras Header Box */}
+            <div 
+              onClick={() => {
+                sound.playClick();
+                setIsObrasOpen(!isObrasOpen);
+              }}
+              className="bg-slate-950/80 rounded-md px-3.5 py-2.5 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 cursor-pointer hover:border-amber-500/40 transition-all"
+            >
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-amber-950/80 border border-amber-500/40 text-amber-400">
-                  <HardHat size={22} />
+                <div className="p-1.5 rounded bg-amber-950/80 border border-amber-500/40 text-amber-400">
+                  <HardHat size={18} />
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-bold text-slate-100 font-cinzel flex items-center gap-1.5">
-                      <span>Obras em Andamento (PAC)</span>
-                      <button
-                        onClick={() => {
-                          sound.playClick();
-                          setShowPacHelp(!showPacHelp);
-                        }}
-                        className="text-slate-400 hover:text-slate-200 transition-colors p-1 rounded-full hover:bg-slate-800 cursor-pointer"
-                        title="Ajuda do PAC"
-                      >
-                        <HelpCircle size={14} />
-                      </button>
-                    </h3>
-                    <span className="px-2 py-0.5 rounded-full bg-amber-950 border border-amber-700/60 text-amber-300 font-mono text-xs font-bold">
-                      {construcoesAtivas.length} {construcoesAtivas.length === 1 ? 'obra ativa' : 'obras ativas'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Infraestrutura industrial e serviços estratégicos em construção nos municípios brasileiros.
-                  </p>
-                  {showPacHelp && (
-                    <div className="mt-2 p-2.5 rounded-lg bg-slate-950/90 border border-slate-800 text-[11px] text-slate-300 leading-relaxed max-w-2xl animate-in fade-in duration-150">
-                      <span className="font-bold text-emerald-400 block mb-0.5">Gestão de Obras do PAC:</span>
-                      As obras federais aceleram o PIB territorial regional e agregam +15% de aprovação. Em caso de alto endividamento do município, estado ou microrregião, a eficiência fiscal decai e as construções operam com velocidade reduzida.
-                    </div>
-                  )}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-bold text-slate-100 font-cinzel">
+                    🏗️ Obras
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-950 border border-amber-700/60 text-amber-300 font-mono text-[11px] font-bold">
+                    {construcoesAtivas.length} ativas (Máx. 10 simultâneas no país - Execução Sequencial)
+                  </span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 flex-wrap self-start sm:self-auto">
-                <div className="bg-slate-950 px-3.5 py-1.5 rounded-xl border border-slate-800 flex items-center gap-2">
-                  <span className="text-[11px] text-slate-400">Custo Manutenção:</span>
-                  <strong className="text-amber-400 font-mono text-xs font-bold">
-                    R$ {totalCustoMensalObrasMi.toFixed(0)} Mi/mês
-                  </strong>
+              <div className="flex items-center gap-2.5 flex-wrap" onClick={e => e.stopPropagation()}>
+                <div className="bg-slate-900 px-3 py-1 rounded border border-slate-800 text-[11px] text-slate-300">
+                  Manutenção: <strong className="text-amber-400 font-mono">R$ {totalCustoMensalObrasMi.toFixed(0)} Mi/mês</strong>
                 </div>
 
                 <button
@@ -665,131 +606,192 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                     setFunilTargetProductId(undefined);
                     setIsFunilConstrucaoOpen(true);
                   }}
-                  className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs shadow-md shadow-amber-500/20 transition-all cursor-pointer active:scale-[0.98]"
-                  title="Abrir o Orientador de Investimentos Industriais em 4 Etapas"
+                  className="flex items-center gap-1.5 px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition-all cursor-pointer shadow"
                 >
-                  <HardHat size={15} className="stroke-[2.5]" />
-                  <span>🏗️ Construir Indústria (PAC)</span>
+                  <HardHat size={14} />
+                  <span>Construir</span>
+                </button>
+
+                <button
+                  onClick={() => setIsObrasOpen(!isObrasOpen)}
+                  className="text-slate-400 hover:text-slate-200 text-xs font-mono px-2 py-1 rounded bg-slate-800/80 cursor-pointer"
+                >
+                  {isObrasOpen ? '▲ Fechar Fila' : '▼ Abrir Fila'}
                 </button>
               </div>
             </div>
 
-            {construcoesAtivas.length === 0 ? (
-              <div className="bg-[#060911]/80 rounded-sm border border-dashed border-slate-750 p-6 text-center space-y-3">
-                <div className="w-10 h-10 rounded bg-[#060911] border border-slate-800 flex items-center justify-center mx-auto text-amber-400">
-                  <HardHat size={20} />
-                </div>
-                <h4 className="text-sm font-semibold text-slate-200 font-mono uppercase tracking-wider">Nenhuma Licitação Ativa na Fila do PAC</h4>
-                <p className="text-xs text-slate-400 max-w-lg mx-auto">
-                  Consigne indústrias, polos extrativos e serviços públicos nos municípios para acelerar a produção de insumos, gerar empregos e zerar déficits da balança comercial.
-                </p>
-                <div>
-                  <button
-                    onClick={() => {
-                      sound.playClick();
-                      setFunilTargetProductId(undefined);
-                      setIsFunilConstrucaoOpen(true);
-                    }}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-sm bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 font-bold text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer border border-amber-400/40"
-                  >
-                    <HardHat size={15} className="stroke-[2.5]" />
-                    <span>Autorizar Licitação de Obra do PAC</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {construcoesAtivas.map(item => {
-                  const ind = INDUSTRY_CATALOG_MAP[item.tipoIndustriaId];
-                  const tempoTotal = ind?.tempoConstrucao || 4;
-                  const mesesConcluidos = Math.max(0, tempoTotal - item.mesesRestantes);
-                  const progresso = Math.max(0, Math.min(100, Math.round((mesesConcluidos / tempoTotal) * 100)));
-                  const custoMi = (item.custoManutencaoMensal > 1_000_000
-                    ? item.custoManutencaoMensal / 1_000_000
-                    : item.custoManutencaoMensal * 1000).toFixed(0);
+            {/* Collapsible Queue */}
+            {isObrasOpen && (
+              <div className="space-y-3 pt-1">
+                {construcoesAtivas.length === 0 ? (
+                  <div className="bg-[#060911]/80 rounded-sm border border-dashed border-slate-750 p-6 text-center space-y-3">
+                    <div className="w-10 h-10 rounded bg-[#060911] border border-slate-800 flex items-center justify-center mx-auto text-amber-400">
+                      <HardHat size={20} />
+                    </div>
+                    <h4 className="text-sm font-semibold text-slate-200 font-mono uppercase tracking-wider">Nenhuma Licitação Ativa na Fila do PAC</h4>
+                    <p className="text-xs text-slate-400 max-w-lg mx-auto">
+                      Consigne indústrias, polos extrativos e serviços públicos nos municípios para acelerar a produção de insumos, gerar empregos e zerar déficits da balança comercial.
+                    </p>
+                    <div>
+                      <button
+                        onClick={() => {
+                          sound.playClick();
+                          setFunilTargetProductId(undefined);
+                          setIsFunilConstrucaoOpen(true);
+                        }}
+                        className="inline-flex items-center gap-2 px-5 py-2 rounded-sm bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 font-bold text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer border border-amber-400/40"
+                      >
+                        <HardHat size={15} className="stroke-[2.5]" />
+                        <span>Autorizar Licitação de Obra do PAC</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {displayedConstructions.map((item, index) => {
+                        const ind = INDUSTRY_CATALOG_MAP[item.tipoIndustriaId];
+                        const tempoTotal = ind?.tempoConstrucao || 4;
+                        const mesesConcluidos = Math.max(0, tempoTotal - item.mesesRestantes);
+                        const progresso = Math.max(0, Math.min(100, Math.round((mesesConcluidos / tempoTotal) * 100)));
+                        const custoMi = (item.custoManutencaoMensal > 1_000_000
+                          ? item.custoManutencaoMensal / 1_000_000
+                          : item.custoManutencaoMensal * 1000).toFixed(0);
 
-                  return (
-                    <div
-                      key={item.id}
-                      className="bg-[#0c101d]/90 border border-dashed border-slate-750 hover:border-amber-500/50 rounded-sm p-3.5 space-y-3 transition-colors shadow-sm"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <span className="text-2xl p-2 rounded bg-[#060911] border border-slate-800 shrink-0">
-                            {ind?.icone || '🏗️'}
-                          </span>
-                          <div>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <h4 className="text-xs font-bold text-slate-100 line-clamp-1">
-                                {item.nomeIndustria || ind?.nome || 'Indústria'}
-                              </h4>
-                              {state.debugMode && (
-                                <>
-                                  <DebugBadge id={item.id} label="Obra:" />
-                                  <DebugBadge id={item.tipoIndustriaId} label="Ind:" />
-                                </>
-                              )}
-                              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-950/60 border border-amber-700/50 text-amber-300 font-semibold uppercase">
-                                {item.uf}
-                              </span>
-                              {state.debugMode && <DebugBadge id={item.uf} />}
+                        return (
+                          <div
+                            key={item.id}
+                            className="bg-[#0c101d]/90 border border-dashed border-slate-750 hover:border-amber-500/50 rounded-sm p-3 space-y-2.5 transition-colors shadow-sm relative"
+                          >
+                            <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono text-amber-400 font-bold">
+                              #{index + 1}
                             </div>
-                            <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5 flex-wrap">
-                              <MapPin size={12} className="text-slate-500 shrink-0" />
-                              <span className="truncate">
-                                {item.nomeMunicipio || 'Município'}{item.microrregiaoNome ? ` (${item.microrregiaoNome})` : ''}
-                              </span>
-                              {state.debugMode && (
-                                <>
-                                  <DebugBadge id={item.municipioId} label="Mun:" />
-                                  {item.microrregiaoId && <DebugBadge id={item.microrregiaoId} label="Micro:" />}
-                                </>
-                              )}
+                            <div className="flex items-start justify-between gap-2 pr-6">
+                              <div className="flex items-center gap-2.5">
+                                <span className="text-2xl p-1.5 rounded bg-[#060911] border border-slate-800 shrink-0">
+                                  {ind?.icone || '🏗️'}
+                                </span>
+                                <div>
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <h4 className="text-xs font-bold text-slate-100 line-clamp-1">
+                                      {item.nomeIndustria || ind?.nome || 'Indústria'}
+                                    </h4>
+                                    <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-amber-950/60 border border-amber-700/50 text-amber-300 font-semibold uppercase">
+                                      {item.uf}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5 flex-wrap">
+                                    <MapPin size={12} className="text-slate-500 shrink-0" />
+                                    <span className="truncate">
+                                      {item.nomeMunicipio || 'Município'}{item.microrregiaoNome ? ` (${item.microrregiaoNome})` : ''}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="text-right shrink-0">
+                                <span className="text-[10px] font-mono font-bold text-amber-300 bg-amber-950/70 px-1.5 py-0.5 rounded border border-amber-700/50 block whitespace-nowrap uppercase">
+                                  {item.mesesRestantes} {item.mesesRestantes === 1 ? 'mês' : 'meses'}
+                                </span>
+                                <span className="block text-[10px] font-mono text-slate-400 mt-0.5">
+                                  R$ {custoMi} Mi/mês
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Progress bar */}
+                            <div className="space-y-1">
+                              <div className="flex justify-between text-[10px] font-mono text-slate-400">
+                                <span className="uppercase tracking-wider text-[9px]">
+                                  {index < 10 ? '⚡ Em Execução Simultânea' : '⏳ Na Fila de Espera'}
+                                </span>
+                                <strong className="text-amber-400">{progresso}%</strong>
+                              </div>
+                              <div className="w-full bg-[#060911] rounded-none h-1.5 overflow-hidden border border-slate-800">
+                                <div
+                                  className="bg-gradient-to-r from-amber-600 via-amber-400 to-emerald-400 h-full rounded-none transition-all duration-300"
+                                  style={{ width: `${progresso}%` }}
+                                />
+                              </div>
                             </div>
                           </div>
-                        </div>
-
-                        <div className="text-right shrink-0">
-                          <span className="text-[10px] font-mono font-bold text-amber-300 bg-amber-950/70 px-2 py-0.5 rounded border border-amber-700/50 block whitespace-nowrap uppercase">
-                            {item.mesesRestantes} {item.mesesRestantes === 1 ? 'mês' : 'meses'}
-                          </span>
-                          <span className="block text-[10px] font-mono text-slate-400 mt-1">
-                            R$ {custoMi} Mi/mês
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Progress bar */}
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                          <span className="uppercase tracking-wider text-[9px]">Execução de Obra do PAC</span>
-                          <strong className="text-amber-400">{progresso}%</strong>
-                        </div>
-                        <div className="w-full bg-[#060911] rounded-none h-1.5 overflow-hidden border border-slate-800">
-                          <div
-                            className="bg-gradient-to-r from-amber-600 via-amber-400 to-emerald-400 h-full rounded-none transition-all duration-300"
-                            style={{ width: `${progresso}%` }}
-                          />
-                        </div>
-                        <div className="flex justify-between text-[9px] text-slate-400 font-mono pt-0.5">
-                          <span>{mesesConcluidos} de {tempoTotal} meses decorridos</span>
-                          <span>Insumo: <strong className="text-slate-300">{item.produtoFinal || ind?.produtoFinal || 'Bens Industriais'}</strong></span>
-                        </div>
-                      </div>
-
-                      {/* Fiscal inspection badge in Debug Mode */}
-                      {state.debugMode && item.municipioId && (
-                        <DebugFiscalInspection
-                          state={state}
-                          entityType="municipio"
-                          id={item.municipioId}
-                          uf={item.uf}
-                          microId={item.microrregiaoId}
-                        />
-                      )}
+                        );
+                      })}
                     </div>
-                  );
-                })}
+
+                    {construcoesAtivas.length > 20 && (
+                      <div className="text-center pt-2">
+                        <button
+                          onClick={() => {
+                            sound.playClick();
+                            setShowAllObrasModal(true);
+                          }}
+                          className="px-5 py-2 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-xs font-mono uppercase tracking-wider transition-all shadow cursor-pointer"
+                        >
+                          📂 Ver todas as construções ({construcoesAtivas.length} total)
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Modal for viewing all constructions if > 20 */}
+            {showAllObrasModal && (
+              <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="bg-[#0c101d] border border-slate-700 rounded-xl w-full max-w-4xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in duration-200">
+                  <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950">
+                    <h3 className="text-sm font-bold text-slate-100 font-cinzel flex items-center gap-2">
+                      <span>🏗️ Todas as Construções do PAC ({construcoesAtivas.length} Obras)</span>
+                    </h3>
+                    <button
+                      onClick={() => setShowAllObrasModal(false)}
+                      className="text-slate-400 hover:text-white px-2.5 py-1 rounded bg-slate-900 border border-slate-800 font-mono text-xs cursor-pointer"
+                    >
+                      ✕ Fechar
+                    </button>
+                  </div>
+
+                  <div className="p-5 overflow-y-auto space-y-3 flex-1">
+                    <p className="text-xs text-slate-400 mb-2">
+                      Ordem sequencial da fila nacional de obras do PAC. O limite máximo de execução simultânea no país é de 10 obras.
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {construcoesAtivas.map((item, index) => {
+                        const ind = INDUSTRY_CATALOG_MAP[item.tipoIndustriaId];
+                        const tempoTotal = ind?.tempoConstrucao || 4;
+                        const mesesConcluidos = Math.max(0, tempoTotal - item.mesesRestantes);
+                        const progresso = Math.max(0, Math.min(100, Math.round((mesesConcluidos / tempoTotal) * 100)));
+
+                        return (
+                          <div
+                            key={item.id}
+                            className="bg-[#060911] border border-slate-800 rounded p-3 space-y-2 relative"
+                          >
+                            <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-[10px] font-mono text-amber-400 font-bold">
+                              #{index + 1}
+                            </div>
+                            <div className="flex items-center gap-2 pr-6">
+                              <span className="text-xl p-1 rounded bg-slate-900 border border-slate-800">
+                                {ind?.icone || '🏗️'}
+                              </span>
+                              <div>
+                                <h4 className="text-xs font-bold text-slate-100">{item.nomeIndustria || ind?.nome || 'Indústria'}</h4>
+                                <span className="text-[10px] font-mono text-amber-400">{item.nomeMunicipio} ({item.uf})</span>
+                              </div>
+                            </div>
+                            <div className="flex justify-between text-[10px] font-mono text-slate-400">
+                              <span>Restante: {item.mesesRestantes} meses</span>
+                              <strong className="text-amber-400">{progresso}%</strong>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </div>

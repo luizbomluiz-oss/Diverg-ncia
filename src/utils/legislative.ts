@@ -673,7 +673,7 @@ export function advanceLegislativeMonth(state: GameState): {
       const party = state.partidos.find(p => p.sigla === comissao.partidoPresidente);
       if (party) {
         // Bloqueio ocorre se a lealdade for muito baixa ou (popularidade baixa E não é base fiel)
-        if (party.lealdade < 25 || (state.popularidade.geral < 35 && party.posicaoAtual !== 'base')) {
+        if (party.lealdade < 25 || ((state.popularidade?.geral ?? 50) < 35 && party.posicaoAtual !== 'base')) {
           isObstructed = true;
           blockingParty = party;
         }

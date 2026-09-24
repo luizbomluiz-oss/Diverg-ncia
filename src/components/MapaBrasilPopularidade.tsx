@@ -1031,7 +1031,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
         afinidadeGoverno: 50
       };
 
-      const regPop = state.popularidade.regioes[svgState.regiao] ?? state.popularidade.geral;
+      const regPop = state.popularidade?.regioes?.[svgState.regiao] ?? state.popularidade?.geral ?? 50;
       // Modificador de afinidade do governador (+/- 8% na aprovação local)
       const affinityMod = (gov.afinidadeGoverno - 50) * 0.16;
       const pop = Math.max(8, Math.min(96, Math.round(regPop + affinityMod)));
@@ -1557,7 +1557,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
                               <strong className={`text-xs font-mono ${
                                 country.affinity >= 75 ? 'text-emerald-400' : country.affinity >= 55 ? 'text-amber-400' : 'text-rose-400'
                               }`}>
-                                {isBrazil ? `${state.popularidade.geral}%` : `${country.affinity}%`}
+                                {isBrazil ? `${state.popularidade?.geral ?? 50}%` : `${country.affinity}%`}
                               </strong>
                             </div>
                           </div>

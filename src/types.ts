@@ -1533,6 +1533,7 @@ export interface GameState {
   eventoConversaPGRAtivo?: ConversaPGRData | null;
   eventoRecusaPGRAtivo?: RecusaPGRData | null;
   eventoInterferenciaPGRAtivo?: InterferenciaPGRData | null;
+  eventoAtivoPopup?: MonthlyDecision | null;
   politicosCassados?: PoliticoCassado[];
   leis: LawProject[];
   decisoesPendentes: MonthlyDecision[];

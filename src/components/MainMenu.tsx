@@ -153,23 +153,21 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
   };
 
   return (
-    <div 
-      style={{
-        background: 'radial-gradient(circle at 50% 30%, #112818 0%, #030805 100%)',
-      }}
-      className="min-h-screen relative flex flex-col items-center py-12 px-4 selection:bg-amber-500/30 selection:text-amber-200 overflow-y-auto"
-    >
-      {/* Immersive Green Concrete Spotlights */}
-      <div className="absolute top-0 left-[-10%] w-[50%] h-[80%] bg-emerald-500/10 blur-[130px] rounded-full pointer-events-none" />
-      <div className="absolute top-0 right-[-10%] w-[50%] h-[80%] bg-emerald-500/10 blur-[130px] rounded-full pointer-events-none" />
-      
-      {/* Decorative Watermarked Wax Seals to sell the state cabinet vibe */}
-      <div className="absolute left-10 top-1/3 -translate-y-1/2 opacity-[0.08] w-24 h-24 pointer-events-none transform -rotate-12 border border-slate-400/30 rounded-full flex items-center justify-center bg-gradient-to-br from-slate-200 to-slate-600 shadow-2xl">
-        <span className="text-[8px] font-mono tracking-widest font-bold text-white uppercase text-center px-2">República Federativa</span>
-      </div>
-      <div className="absolute right-12 bottom-20 opacity-[0.06] w-32 h-32 pointer-events-none transform rotate-15 border border-amber-600/20 rounded-full flex items-center justify-center bg-gradient-to-br from-amber-500 to-amber-950 shadow-2xl">
-        <span className="text-[10px] font-mono tracking-widest font-bold text-amber-200 uppercase text-center px-4">Gabinete de Estado</span>
-      </div>
+    <div className="min-h-screen relative flex flex-col items-center py-12 px-4 selection:bg-amber-500/30 selection:text-amber-200 overflow-y-auto bg-black">
+      {/* Black and White Background Image Layer */}
+      <div 
+        style={{
+          backgroundImage: `url('/menu_bg_bw.jpg')`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
+          filter: 'grayscale(100%) contrast(115%) brightness(40%)',
+        }}
+        className="fixed inset-0 z-0 pointer-events-none"
+      />
+
+      {/* Dark Vignette / Gradient Overlay for Optimal Readability */}
+      <div className="fixed inset-0 z-0 bg-gradient-to-b from-black/70 via-black/40 to-black/90 pointer-events-none" />
 
       {/* Content wrapper */}
       <div className="relative z-10 flex flex-col items-center w-full max-w-3xl">
@@ -239,12 +237,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
           <div className="flex items-center justify-center gap-4 flex-wrap">
             <h1 
               style={{
-                textShadow: '0 4px 12px rgba(0,0,0,0.9), 0 1px 1px rgba(255,255,255,0.2)',
-                background: 'linear-gradient(180deg, #fceebd 0%, #d4af37 50%, #906f1a 100%)',
+                textShadow: '0 4px 16px rgba(0,0,0,0.95), 0 2px 4px rgba(0,0,0,0.8)',
+                background: 'linear-gradient(180deg, #ffffff 0%, #ffe899 20%, #d4af37 60%, #906f1a 100%)',
                 WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent'
+                WebkitTextFillColor: 'transparent',
+                lineHeight: '1.25',
+                paddingTop: '0.15em',
+                paddingBottom: '0.15em',
               }}
-              className="text-4xl sm:text-5xl md:text-6xl font-black font-cinzel tracking-widest select-none font-extrabold uppercase"
+              className="text-4xl sm:text-5xl md:text-6xl font-black font-cinzel tracking-widest select-none font-extrabold uppercase drop-shadow-2xl"
             >
               BR DIVERGÊNCIA
             </h1>
@@ -274,7 +275,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
           <div 
             style={{
               background: 'linear-gradient(180deg, #32373e 0%, #1e2126 50%, #0e1013 100%)',
-              border: '1.5px solid rgba(212, 175, 55, 0.25)',
+              borderLeft: '1.5px solid rgba(212, 175, 55, 0.25)',
+              borderRight: '1.5px solid rgba(212, 175, 55, 0.25)',
+              borderBottom: '1.5px solid rgba(212, 175, 55, 0.25)',
               borderTop: '2px solid rgba(255, 255, 255, 0.15)',
               boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0,0,0,0.65)',
             }}
@@ -313,7 +316,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
             <div 
               style={{
                 background: 'linear-gradient(180deg, #32373e 0%, #1e2126 50%, #0e1013 100%)',
-                border: '1.5px solid rgba(212, 175, 55, 0.25)',
+                borderLeft: '1.5px solid rgba(212, 175, 55, 0.25)',
+                borderRight: '1.5px solid rgba(212, 175, 55, 0.25)',
+                borderBottom: '1.5px solid rgba(212, 175, 55, 0.25)',
                 borderTop: '2px solid rgba(255, 255, 255, 0.15)',
                 boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 8px 24px rgba(0,0,0,0.65)',
               }}

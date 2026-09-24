@@ -284,7 +284,7 @@ export const MandateStatisticsModal: React.FC<MandateStatisticsModalProps> = ({
     // Plot History Data
     const dataPoints = history.length > 0 ? history : [
       { mes: 1, ano: 2023, pib: 1.5, aprovacao: 50, inflacao: 4.5 },
-      { mes: state.mes, ano: state.ano, pib: state.economia.pibGrowth, aprovacao: state.popularidade.geral, inflacao: state.economia.inflation }
+      { mes: state.mes, ano: state.ano, pib: state.economia?.pibGrowth ?? 2.3, aprovacao: state.popularidade?.geral ?? 50, inflacao: state.economia?.inflation ?? 4.2 }
     ];
 
     // Plot PIB (Blue Line)
@@ -373,9 +373,10 @@ export const MandateStatisticsModal: React.FC<MandateStatisticsModalProps> = ({
     ctx.fillStyle = '#94a3b8';
     ctx.font = '11px sans-serif';
     ctx.fillText('APROVAÇÃO', 948, statBoxY + 22);
-    ctx.fillStyle = state.popularidade.geral >= 50 ? '#34d399' : '#fbbf24';
+    const currentPop = state.popularidade?.geral ?? 50;
+    ctx.fillStyle = currentPop >= 50 ? '#34d399' : '#fbbf24';
     ctx.font = 'bold 22px monospace';
-    ctx.fillText(`${state.popularidade.geral}%`, 948, statBoxY + 54);
+    ctx.fillText(`${currentPop}%`, 948, statBoxY + 54);
 
     // Bottom Watermark Footer Line inside Canvas Right Column
     ctx.fillStyle = '#64748b';
@@ -531,7 +532,7 @@ export const MandateStatisticsModal: React.FC<MandateStatisticsModalProps> = ({
   // Process data for interactive SVG chart
   const dataPoints = history.length > 0 ? history : [
     { mes: 1, ano: 2023, pib: 1.5, aprovacao: 50, inflacao: 4.5, rejeicao: 30 },
-    { mes: state.mes, ano: state.ano, pib: state.economia.pibGrowth, aprovacao: state.popularidade.geral, inflacao: state.economia.inflation, rejeicao: state.popularidade.rejeicao }
+    { mes: state.mes, ano: state.ano, pib: state.economia?.pibGrowth ?? 2.3, aprovacao: state.popularidade?.geral ?? 50, inflacao: state.economia?.inflation ?? 4.2, rejeicao: state.popularidade?.rejeicao ?? 35 }
   ];
 
   return (
@@ -854,21 +855,21 @@ export const MandateStatisticsModal: React.FC<MandateStatisticsModalProps> = ({
                 <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
                   <span className="text-[10px] text-slate-400 block">PIB Inicial x Final:</span>
                   <strong className="text-slate-100 font-mono">
-                    {dataPoints[0]?.pib || 1.5}% &rarr; {state.economia.pibGrowth}%
+                    {dataPoints[0]?.pib || 1.5}% &rarr; {state.economia?.pibGrowth ?? 2.3}%
                   </strong>
                 </div>
 
                 <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
                   <span className="text-[10px] text-slate-400 block">Aprovação Inicial x Final:</span>
                   <strong className="text-amber-300 font-mono">
-                    {dataPoints[0]?.aprovacao || 50}% &rarr; {state.popularidade.geral}%
+                    {dataPoints[0]?.aprovacao || 50}% &rarr; {state.popularidade?.geral ?? 50}%
                   </strong>
                 </div>
 
                 <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
                   <span className="text-[10px] text-slate-400 block">Inflação IPCA Atual:</span>
                   <strong className="text-rose-300 font-mono">
-                    {state.economia.inflation}% ao ano
+                    {state.economia?.inflation ?? 4.2}% ao ano
                   </strong>
                 </div>
 

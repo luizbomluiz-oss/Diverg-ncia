@@ -496,36 +496,11 @@ export function processarDelacaoPremiadaMensal(
 
   next.eventoDelacaoPremiadaAtivo = delacaoData;
 
-  // 10. Registra também na mesa de despachos/decisões do presidente
-  if (!next.decisoesPendentes) next.decisoesPendentes = [];
-  const decisaoId = `decisao_${delacaoData.id}`;
-  if (!next.decisoesPendentes.some(d => d.id === decisaoId || d.id === 'pres_delacao_premiada')) {
-    const novaDecisao: MonthlyDecision = {
-      id: decisaoId,
-      titulo: `Bomba na PGR: Delação Premiada de ${delatorDep.nome}`,
-      subtitulo: `Co-investigado entregou o Ministro ${principalNome} e o esquema no ${inq.ministerioNome}`,
-      descricao: fraseContexto,
-      urgencia: 'alta',
-      categoria: 'crise',
-      origem: 'Procuradoria-Geral da República (PGR)',
-      opcoes: [
-        {
-          id: 'falar_com_pgr',
-          nome: 'Falar com a PGR',
-          texto: 'Falar com a PGR',
-          efeitoDescricao: 'Convocar audiência reservada de emergência com o Procurador-Geral da República para deliberar sobre a delação.',
-          efeitos: { popularidade: -1 }
-        },
-        {
-          id: 'ignorar',
-          nome: 'Ignorar',
-          texto: 'Ignorar',
-          efeitoDescricao: 'Não intervir. O processo segue o curso normal na Justiça com o aprofundamento das provas contra os delatados.',
-          efeitos: { popularidade: -3, mercado: -2 }
-        }
-      ]
-    };
-    next.decisoesPendentes.unshift(novaDecisao);
+  // 10. Limpa quaisquer pendências residuais para não poluir a mesa
+  if (next.decisoesPendentes) {
+    next.decisoesPendentes = next.decisoesPendentes.filter(d => 
+      !d.id.startsWith('decisao_delacao_') && d.id !== 'pres_delacao_premiada'
+    );
   }
 
   // 11. Notícia nos jornais

@@ -8,6 +8,7 @@ import {
   executeSenadoPlenaryVote
 } from '../utils/stfLogic';
 import { Avatar } from './Avatar';
+import { sound } from '../utils/audio';
 import {
   Scale,
   Award,
@@ -101,110 +102,240 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
     return true;
   });
 
-  const handleIniciarIndicacao = (juristaParaIndicar: Jurist) => {
-    setFeedbackMsg(null);
-    const res = startSTFNomination(state, juristaParaIndicar);
-    if (res.success) {
+  const handleIniciarIndicacao = (jurista: Jurist) => {
+    sound.playClick();
+    if (jurista.idade < 35 || jurista.idade >= 70) {
+      setFeedbackMsg({
+        tipo: 'erro',
+        texto: `Inelegível! O Art. 101 da Constituição exige idade entre 35 e 69 anos (O jurista possui ${jurista.idade} anos).`
+      });
+      return;
+    }
+
+    if (vagas <= 0) {
+      setFeedbackMsg({
+        tipo: 'erro',
+        texto: 'Não há vagas abertas no STF no momento.'
+      });
+      return;
+    }
+
+    const res = startSTFNomination(state, jurista);
+    if (res.success && res.state) {
       onUpdateState(res.state);
       setActiveStep('sabatina');
-      setSelectedJurist(juristaParaIndicar);
+      setSelectedJurist(jurista);
+      setFeedbackMsg({ tipo: 'sucesso', texto: res.message });
     } else {
       setFeedbackMsg({ tipo: 'erro', texto: res.message });
     }
   };
 
   const handleResponderSabatina = (perguntaId: string, opcaoId: string) => {
+    sound.playClick();
     const res = answerSabatinaQuestion(state, perguntaId, opcaoId);
-    onUpdateState(res.state);
+    if (res.state) {
+      onUpdateState(res.state);
+      setFeedbackMsg({ tipo: 'sucesso', texto: res.relato });
+    }
   };
 
   const handleConcluirSabatinaCCJ = () => {
+    sound.playClick();
     const res = concludeSabatinaCCJ(state);
-    onUpdateState(res.state);
-    setActiveStep('articulacao');
+    if (res.state) {
+      onUpdateState(res.state);
+      setActiveStep('articulacao');
+      setFeedbackMsg({ tipo: res.aprovado ? 'sucesso' : 'erro', texto: res.relato });
+    }
   };
 
   const handleExecutarVotacaoPlenario = () => {
+    sound.playClick();
     setIsVotingAnimation(true);
     setTimeout(() => {
       const res = executeSenadoPlenaryVote(state, {
-        emendasBi: emendasBi,
-        reuniaoLideres: reuniaoLideres,
-        pronunciamentoPublico: pronunciamentoPublico
+        emendasBi,
+        reuniaoLideres,
+        pronunciamentoPublico
       });
-      onUpdateState(res.state);
       setIsVotingAnimation(false);
-      setActiveStep('plenario');
-    }, 1800);
+      if (res.state) {
+        onUpdateState(res.state);
+        setActiveStep('plenario');
+        setFeedbackMsg({ tipo: res.aprovado ? 'sucesso' : 'erro', texto: res.relato });
+      }
+    }, 1200);
   };
 
   const handleReiniciarProcesso = () => {
-    const next = JSON.parse(JSON.stringify(state)) as GameState;
-    next.stf.processoIndicacao = undefined;
-    onUpdateState(next);
-    setSelectedJurist(null);
+    sound.playClick();
+    onUpdateState({
+      ...state,
+      stf: {
+        ...state.stf,
+        processoIndicacao: undefined
+      }
+    });
     setActiveStep('selecao');
+    setSelectedJurist(null);
     setFeedbackMsg(null);
   };
 
+  const cardStyle: React.CSSProperties = {
+    background: 'linear-gradient(180deg, #2a160b 0%, #170c06 100%)',
+    border: '1.5px solid rgba(212, 175, 55, 0.35)',
+    boxShadow: '0 4px 14px rgba(0, 0, 0, 0.75)'
+  };
+
+  const subCardStyle: React.CSSProperties = {
+    background: 'linear-gradient(180deg, #201007 0%, #120703 100%)',
+    border: '1px solid rgba(212, 175, 55, 0.3)'
+  };
+
+  const btnWoodGoldStyle: React.CSSProperties = {
+    background: 'linear-gradient(180deg, #5c351b 0%, #3a1d0d 50%, #1f0d04 100%)',
+    border: '1.5px solid #d4af37',
+    borderTop: '2px solid rgba(255, 235, 160, 0.55)',
+    borderBottom: '2.5px solid rgba(0, 0, 0, 0.95)',
+    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 3px 8px rgba(0, 0, 0, 0.7)',
+    textShadow: '0 1px 2px rgba(0, 0, 0, 0.95)'
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 md:p-6 overflow-y-auto">
-      <div className="bg-slate-900 border border-amber-500/40 w-full max-w-5xl rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 md:p-6 overflow-y-auto select-none">
+      <div 
+        style={{
+          background: 'linear-gradient(180deg, #2b170c 0%, #160a04 100%)',
+          border: '2px solid #d4af37',
+          boxShadow: '0 12px 36px rgba(0, 0, 0, 0.95)'
+        }}
+        className="w-full max-w-5xl rounded-2xl flex flex-col max-h-[92vh] overflow-hidden text-amber-100 animate-in fade-in zoom-in-95 duration-200"
+      >
         
         {/* Header Constitucional */}
-        <div className="bg-gradient-to-r from-amber-950/80 via-slate-900 to-amber-950/80 border-b border-amber-500/30 px-6 py-4 flex items-center justify-between">
+        <div 
+          style={{
+            background: 'linear-gradient(180deg, #381e0f 0%, #1e0d05 100%)',
+            borderBottom: '1.5px solid #d4af37'
+          }}
+          className="px-6 py-4 flex items-center justify-between"
+        >
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-[#060911] border border-[#d4af37]/50 rounded-md text-[#d4af37]">
+            <div 
+              style={{
+                background: 'linear-gradient(180deg, #522c15 0%, #291307 100%)',
+                border: '1px solid #d4af37'
+              }}
+              className="p-2.5 rounded-xl text-amber-300 shadow"
+            >
               <Scale className="w-6 h-6" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="stamp-official">🏛️ SABATINA CONSTITUCIONAL DE MINISTRO DO STF</span>
+                <span 
+                  style={{
+                    background: '#1a0d06',
+                    border: '1px solid rgba(212, 175, 55, 0.45)'
+                  }}
+                  className="text-[10px] text-amber-300 font-serif font-black uppercase px-2 py-0.5 rounded"
+                >
+                  🏛️ SABATINA CONSTITUCIONAL DE MINISTRO DO STF
+                </span>
               </div>
               <div className="flex items-center gap-2 mt-1">
-                <h2 className="text-xl font-bold font-serif tracking-wider uppercase text-[#d4af37]">
+                <h2 className="text-base sm:text-lg font-bold font-serif tracking-wider uppercase text-amber-100">
                   Indicação do Supremo Tribunal Federal
                 </h2>
-                <span className="badge-executive">
+                <span className="text-xs text-amber-300/80 font-mono">
                   Art. 101 da CRFB/88
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Competência privativa do Presidente da República com aprovação por maioria absoluta do Senado Federal
+              <p className="text-xs text-amber-300/70 font-serif mt-0.5">
+                Competência privativa do Presidente da República com aprovação por maioria absoluta do Senado Federal (41 votos).
               </p>
             </div>
           </div>
           <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-white p-2 hover:bg-slate-800 rounded-lg transition-colors"
+            onClick={() => {
+              sound.playClick();
+              onClose();
+            }}
+            style={{
+              background: '#1c0d06',
+              border: '1px solid rgba(212, 175, 55, 0.4)'
+            }}
+            className="px-3 py-1.5 rounded-lg text-amber-300 hover:text-amber-100 text-xs font-mono font-bold transition-colors cursor-pointer"
           >
-            ✕
+            ✕ Fechar
           </button>
         </div>
 
         {/* Barra de Progresso do Rito Constitucional */}
-        <div className="bg-slate-950/80 border-b border-slate-800 px-6 py-3">
-          <div className="flex items-center justify-between max-w-3xl mx-auto text-xs font-medium">
-            <div className={`flex items-center gap-2 ${activeStep === 'selecao' ? 'text-amber-400 font-bold' : 'text-slate-400'}`}>
-              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${activeStep === 'selecao' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800'}`}>1</div>
+        <div 
+          style={{
+            background: '#1a0d06',
+            borderBottom: '1px solid rgba(212, 175, 55, 0.3)'
+          }}
+          className="px-6 py-3"
+        >
+          <div className="flex items-center justify-between max-w-3xl mx-auto text-xs font-serif font-bold">
+            <div className={`flex items-center gap-2 ${activeStep === 'selecao' ? 'text-amber-300' : 'text-amber-300/60'}`}>
+              <div 
+                style={{
+                  background: activeStep === 'selecao' ? '#d4af37' : '#2b160b',
+                  color: activeStep === 'selecao' ? '#100602' : '#fef3c7',
+                  border: '1px solid rgba(212, 175, 55, 0.5)'
+                }}
+                className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono"
+              >
+                1
+              </div>
               <span>Indicação Presidencial</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-600" />
+            <ChevronRight className="w-4 h-4 text-amber-700/60" />
 
-            <div className={`flex items-center gap-2 ${activeStep === 'sabatina' ? 'text-amber-400 font-bold' : (processo?.resultadoCCJ ? 'text-emerald-400' : 'text-slate-500')}`}>
-              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${activeStep === 'sabatina' ? 'bg-amber-500 text-slate-950 font-bold' : (processo?.resultadoCCJ ? 'bg-emerald-600 text-white' : 'bg-slate-800')}`}>2</div>
+            <div className={`flex items-center gap-2 ${activeStep === 'sabatina' ? 'text-amber-300' : (processo?.resultadoCCJ ? 'text-amber-200' : 'text-amber-300/50')}`}>
+              <div 
+                style={{
+                  background: activeStep === 'sabatina' ? '#d4af37' : (processo?.resultadoCCJ ? '#2e592b' : '#2b160b'),
+                  color: activeStep === 'sabatina' ? '#100602' : '#fef3c7',
+                  border: '1px solid rgba(212, 175, 55, 0.5)'
+                }}
+                className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono"
+              >
+                2
+              </div>
               <span>Sabatina na CCJ</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-600" />
+            <ChevronRight className="w-4 h-4 text-amber-700/60" />
 
-            <div className={`flex items-center gap-2 ${activeStep === 'articulacao' ? 'text-amber-400 font-bold' : (processo?.resultadoPlenario ? 'text-emerald-400' : 'text-slate-500')}`}>
-              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${activeStep === 'articulacao' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800'}`}>3</div>
+            <div className={`flex items-center gap-2 ${activeStep === 'articulacao' ? 'text-amber-300' : (processo?.resultadoPlenario ? 'text-amber-200' : 'text-amber-300/50')}`}>
+              <div 
+                style={{
+                  background: activeStep === 'articulacao' ? '#d4af37' : (processo?.resultadoPlenario ? '#2e592b' : '#2b160b'),
+                  color: activeStep === 'articulacao' ? '#100602' : '#fef3c7',
+                  border: '1px solid rgba(212, 175, 55, 0.5)'
+                }}
+                className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono"
+              >
+                3
+              </div>
               <span>Articulação Política</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-600" />
+            <ChevronRight className="w-4 h-4 text-amber-700/60" />
 
-            <div className={`flex items-center gap-2 ${activeStep === 'plenario' ? 'text-amber-400 font-bold' : 'text-slate-500'}`}>
-              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${activeStep === 'plenario' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800'}`}>4</div>
+            <div className={`flex items-center gap-2 ${activeStep === 'plenario' ? 'text-amber-300' : 'text-amber-300/50'}`}>
+              <div 
+                style={{
+                  background: activeStep === 'plenario' ? '#d4af37' : '#2b160b',
+                  color: activeStep === 'plenario' ? '#100602' : '#fef3c7',
+                  border: '1px solid rgba(212, 175, 55, 0.5)'
+                }}
+                className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono"
+              >
+                4
+              </div>
               <span>Plenário do Senado</span>
             </div>
           </div>
@@ -212,35 +343,54 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
 
         {/* Mensagens de Feedback */}
         {feedbackMsg && (
-          <div className={`mx-6 mt-4 p-3 rounded-xl border flex items-center gap-3 text-sm ${feedbackMsg.tipo === 'erro' ? 'bg-rose-950/60 border-rose-500/40 text-rose-200' : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'}`}>
-            <AlertTriangle className="w-5 h-5 shrink-0" />
+          <div 
+            style={{
+              background: feedbackMsg.tipo === 'erro' ? '#2e1014' : '#1e1107',
+              border: feedbackMsg.tipo === 'erro' ? '1px solid #78262a' : '1px solid #d4af37',
+              color: feedbackMsg.tipo === 'erro' ? '#fca5a5' : '#fef3c7'
+            }}
+            className="mx-6 mt-4 p-3 rounded-xl flex items-center gap-3 text-xs font-serif font-bold"
+          >
+            <AlertTriangle className="w-5 h-5 shrink-0 text-amber-400" />
             <span>{feedbackMsg.texto}</span>
           </div>
         )}
 
         {/* Conteúdo Principal */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-6">
+        <div className="p-6 overflow-y-auto flex-1 space-y-6 scrollbar-thin">
 
           {/* PASSO 1: SELEÇÃO DO JURISTA */}
           {activeStep === 'selecao' && (
             <div className="space-y-6">
               {/* Status de Vagas */}
-              <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div 
+                style={cardStyle}
+                className="rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+              >
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-amber-500/10 rounded-lg text-amber-400 border border-amber-500/20">
+                  <div 
+                    style={{
+                      background: '#1d0e06',
+                      border: '1px solid #d4af37'
+                    }}
+                    className="p-2.5 rounded-lg text-amber-300"
+                  >
                     <Building className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-slate-200">
-                      Vagas Constitucionais Abertas no STF: <span className="text-amber-400 font-bold text-lg">{vagas}</span>
+                    <h3 className="font-serif font-bold text-amber-100">
+                      Vagas Constitucionais Abertas no STF: <span className="text-amber-300 font-bold text-lg">{vagas}</span>
                     </h3>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-amber-200/70 font-serif">
                       Composição do Pleno: {state.stf.ministros.length}/11 Ministros ativos
                     </p>
                   </div>
                 </div>
 
-                <div className="text-xs bg-slate-900 border border-slate-700 px-3 py-2 rounded-lg text-slate-300">
+                <div 
+                  style={subCardStyle}
+                  className="text-xs px-3 py-2 rounded-lg text-amber-200 font-serif"
+                >
                   ⚖️ Requisitos (Art. 101 CF/88): <strong>35 a 69 anos</strong>, Notável Saber Jurídico e Reputação Ilibada
                 </div>
               </div>
@@ -252,15 +402,28 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
                   placeholder="Buscar jurista por nome, cargo ou especialidade..."
                   value={buscaTexto}
                   onChange={e => setBuscaTexto(e.target.value)}
-                  className="bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 flex-1"
+                  style={{
+                    background: '#251208',
+                    border: '1px solid rgba(212, 175, 55, 0.35)',
+                    color: '#fef3c7'
+                  }}
+                  className="rounded-xl px-4 py-2.5 text-xs placeholder-amber-400/50 focus:outline-none focus:border-amber-400 flex-1 font-serif"
                 />
 
                 <div className="flex items-center gap-2 overflow-x-auto pb-1">
                   {['todos', 'garantista', 'punibilista', 'corporativista', 'conservador', 'progressista', 'tecnico', 'governista'].map(p => (
                     <button
                       key={p}
-                      onClick={() => setFiltroPerfil(p)}
-                      className={`text-xs px-3 py-1.5 rounded-lg border capitalize whitespace-nowrap transition-colors ${filtroPerfil === p ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-bold' : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'}`}
+                      onClick={() => {
+                        sound.playClick();
+                        setFiltroPerfil(p);
+                      }}
+                      style={{
+                        background: filtroPerfil === p ? 'linear-gradient(180deg, #5c351b 0%, #2f1709 100%)' : '#1d0e06',
+                        border: filtroPerfil === p ? '1.5px solid #d4af37' : '1px solid rgba(212, 175, 55, 0.3)',
+                        color: filtroPerfil === p ? '#fef3c7' : '#d4af37'
+                      }}
+                      className="text-xs px-3 py-1.5 rounded-lg capitalize whitespace-nowrap transition-colors font-serif font-bold cursor-pointer"
                     >
                       {p}
                     </button>
@@ -277,53 +440,89 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
                   return (
                     <div
                       key={jurista.id}
-                      onClick={() => setSelectedJurist(jurista)}
-                      className={`cursor-pointer bg-slate-950/70 border rounded-xl p-4 transition-all hover:border-amber-500/50 flex flex-col justify-between ${isSelected ? 'border-amber-500 bg-amber-950/20 shadow-lg shadow-amber-950/30 ring-1 ring-amber-500/50' : 'border-slate-800'}`}
+                      onClick={() => {
+                        sound.playClick();
+                        setSelectedJurist(jurista);
+                      }}
+                      style={{
+                        background: isSelected ? 'linear-gradient(180deg, #3d2010 0%, #200f06 100%)' : '#200f07',
+                        border: isSelected ? '1.5px solid #d4af37' : '1px solid rgba(212, 175, 55, 0.25)'
+                      }}
+                      className="cursor-pointer rounded-xl p-4 transition-all hover:border-amber-400 flex flex-col justify-between"
                     >
                       <div>
                         <div className="flex items-start gap-3">
                           <Avatar
                             src={jurista.foto}
-                            alt={jurista.nome}
                             name={jurista.nome}
-                            size="lg"
-                            className="border-2 border-amber-500/40 shrink-0"
+                            className="w-14 h-14 rounded-full border border-amber-700/60 shrink-0"
                           />
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-2">
-                              <h4 className="font-bold text-slate-100 truncate">{jurista.nome}</h4>
-                              <span className={`text-xs px-2 py-0.5 rounded font-mono ${isElegivelIdade ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-500/30' : 'bg-rose-950/80 text-rose-400 border border-rose-500/30'}`}>
+                              <h4 className="font-serif font-bold text-amber-100 text-xs sm:text-sm truncate">{jurista.nome}</h4>
+                              <span 
+                                style={{
+                                  background: isElegivelIdade ? '#182b18' : '#331014',
+                                  border: isElegivelIdade ? '1px solid #365e34' : '1px solid #78262a',
+                                  color: isElegivelIdade ? '#86efac' : '#fca5a5'
+                                }}
+                                className="text-[10px] px-2 py-0.5 rounded font-mono font-bold"
+                              >
                                 {jurista.idade} anos
                               </span>
                             </div>
-                            <p className="text-xs text-amber-300/80 truncate font-medium">{jurista.cargoAtual}</p>
+                            <p className="text-xs text-amber-300/80 truncate font-serif mt-0.5">{jurista.cargoAtual}</p>
                             <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                              <span className="text-[11px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded capitalize">
+                              <span 
+                                style={{
+                                  background: '#160b05',
+                                  border: '1px solid rgba(212, 175, 55, 0.3)'
+                                }}
+                                className="text-[10px] text-amber-200 px-2 py-0.5 rounded capitalize font-mono"
+                              >
                                 {jurista.perfil}
                               </span>
-                              <span className="text-[11px] bg-indigo-950/60 text-indigo-300 border border-indigo-500/20 px-2 py-0.5 rounded">
+                              <span 
+                                style={{
+                                  background: '#160b05',
+                                  border: '1px solid rgba(212, 175, 55, 0.3)'
+                                }}
+                                className="text-[10px] text-amber-300 px-2 py-0.5 rounded font-mono"
+                              >
                                 Reputação: {jurista.reputacao}%
                               </span>
-                              <span className="text-[11px] bg-emerald-950/60 text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded">
-                                Notório Saber: {jurista.competencia}%
+                              <span 
+                                style={{
+                                  background: '#160b05',
+                                  border: '1px solid rgba(212, 175, 55, 0.3)'
+                                }}
+                                className="text-[10px] text-amber-300 px-2 py-0.5 rounded font-mono"
+                              >
+                                Saber: {jurista.competencia}%
                               </span>
                             </div>
                           </div>
                         </div>
 
-                        <p className="text-xs text-slate-400 mt-3 line-clamp-2 italic">
+                        <p 
+                          style={{
+                            background: '#160b05',
+                            border: '1px solid rgba(212, 175, 55, 0.2)'
+                          }}
+                          className="text-xs text-amber-200/80 p-2.5 rounded mt-3 line-clamp-2 italic font-serif"
+                        >
                           "{jurista.biografia}"
                         </p>
                       </div>
 
-                      <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between">
-                        <div className="text-xs text-slate-500">
+                      <div className="mt-4 pt-3 border-t border-amber-900/40 flex items-center justify-between">
+                        <div className="text-xs font-serif">
                           {isElegivelIdade ? (
-                            <span className="text-emerald-400 flex items-center gap-1">
-                              <CheckCircle className="w-3.5 h-3.5" /> Requisitos CF/88 Atendidos
+                            <span className="text-amber-200 font-bold flex items-center gap-1">
+                              <CheckCircle className="w-3.5 h-3.5 text-amber-400" /> Requisitos CF/88 Atendidos
                             </span>
                           ) : (
-                            <span className="text-rose-400 flex items-center gap-1">
+                            <span className="text-rose-300 font-bold flex items-center gap-1">
                               <XCircle className="w-3.5 h-3.5" /> Inelegível ({jurista.idade < 35 ? '< 35 anos' : '≥ 70 anos'})
                             </span>
                           )}
@@ -335,10 +534,11 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
                             e.stopPropagation();
                             handleIniciarIndicacao(jurista);
                           }}
-                          className={`text-xs px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${isElegivelIdade && vagas > 0 ? 'bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-slate-950 shadow-md shadow-amber-950/40' : 'bg-slate-800 text-slate-600 cursor-not-allowed'}`}
+                          style={isElegivelIdade && vagas > 0 ? btnWoodGoldStyle : { background: '#251208', color: '#78350f' }}
+                          className="text-xs px-3.5 py-1.5 rounded-lg font-serif font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer hover:brightness-115 active:scale-95 text-amber-100"
                         >
-                          <Send className="w-3.5 h-3.5" />
-                          Indicar ao STF
+                          <Send className="w-3.5 h-3.5 text-amber-300" />
+                          <span>Indicar ao STF</span>
                         </button>
                       </div>
                     </div>
@@ -352,49 +552,59 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
           {activeStep === 'sabatina' && processo && (
             <div className="space-y-6">
               {/* Cabeçalho do Jurista em Sabatina */}
-              <div className="bg-slate-950/80 border border-amber-500/30 rounded-2xl p-5 flex flex-col md:flex-row items-center justify-between gap-5">
+              <div 
+                style={cardStyle}
+                className="rounded-2xl p-5 flex flex-col md:flex-row items-center justify-between gap-5"
+              >
                 <div className="flex items-center gap-4">
                   <Avatar
                     src={processo.jurista.foto}
-                    alt={processo.jurista.nome}
                     name={processo.jurista.nome}
-                    size="xl"
-                    className="border-2 border-amber-400"
+                    className="w-20 h-20 rounded-2xl border-2 border-amber-500/60 shadow"
                   />
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5 rounded border border-amber-500/30">
+                      <span 
+                        style={{
+                          background: '#1d0e06',
+                          border: '1px solid #d4af37'
+                        }}
+                        className="text-xs text-amber-300 font-serif font-bold px-2 py-0.5 rounded"
+                      >
                         Indicado(a) Presidencial
                       </span>
-                      <span className="text-xs text-slate-400 font-mono">{processo.jurista.idade} anos</span>
+                      <span className="text-xs text-amber-300/80 font-mono">{processo.jurista.idade} anos</span>
                     </div>
-                    <h3 className="text-xl font-bold text-slate-100">{processo.jurista.nome}</h3>
-                    <p className="text-xs text-amber-300/90">{processo.jurista.cargoAtual}</p>
-                    <p className="text-xs text-slate-400 mt-1">Perfil: <strong className="capitalize text-slate-200">{processo.jurista.perfil}</strong> | Reputação: {processo.jurista.reputacao}% | Saber Jurídico: {processo.jurista.competencia}%</p>
+                    <h3 className="text-lg font-serif font-black text-amber-100 mt-1">{processo.jurista.nome}</h3>
+                    <p className="text-xs text-amber-300 font-serif">{processo.jurista.cargoAtual}</p>
+                    <p className="text-xs text-amber-200/70 font-serif mt-1">Perfil: <strong className="capitalize text-amber-100">{processo.jurista.perfil}</strong> | Reputação: {processo.jurista.reputacao}% | Saber: {processo.jurista.competencia}%</p>
                   </div>
                 </div>
 
                 {/* Score da CCJ */}
-                <div className="bg-slate-900 border border-slate-700/80 rounded-xl p-3.5 text-center min-w-[200px]">
-                  <span className="text-xs text-slate-400 block mb-1">Apoio na CCJ (27 Senadores)</span>
-                  <div className="text-2xl font-bold text-amber-400">
+                <div 
+                  style={subCardStyle}
+                  className="rounded-xl p-3.5 text-center min-w-[200px]"
+                >
+                  <span className="text-xs text-amber-300/80 block mb-1 font-serif">Apoio na CCJ (27 Senadores)</span>
+                  <div className="text-2xl font-mono font-black text-amber-300">
                     {processo.scoreCCJ}/100
                   </div>
-                  <div className="w-full bg-slate-800 h-2 rounded-full mt-2 overflow-hidden">
+                  <div className="w-full bg-[#100602] h-2 rounded-full mt-2 overflow-hidden border border-amber-900/40">
                     <div
                       className="bg-amber-500 h-full rounded-full transition-all duration-500"
                       style={{ width: `${processo.scoreCCJ}%` }}
                     />
                   </div>
-                  <span className="text-[11px] text-slate-500 mt-1 block">
-                    Perguntas Respondidas: {processo.perguntasRespondidasCount}/{processo.perguntasSabatina.length}
+                  <span className="text-[11px] text-amber-300/60 mt-1 block font-mono">
+                    Perguntas: {processo.perguntasRespondidasCount}/{processo.perguntasSabatina.length}
                   </span>
                 </div>
               </div>
 
               {/* Lista de Perguntas Constitucionais da CCJ */}
               <div className="space-y-4">
-                <h4 className="text-sm font-bold text-amber-300 uppercase tracking-wider flex items-center gap-2">
+                <h4 className="text-xs font-serif font-bold text-amber-300 uppercase tracking-wider flex items-center gap-2">
                   <BookOpen className="w-4 h-4" />
                   Inquirição dos Senadores da Comissão de Constituição e Justiça
                 </h4>
@@ -405,28 +615,44 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
                   return (
                     <div
                       key={pergunta.id}
-                      className={`bg-slate-950/70 border rounded-xl p-5 space-y-3 transition-all ${respondida ? 'border-slate-700/70 bg-slate-900/30' : 'border-amber-500/40 bg-slate-900/70 shadow-md'}`}
+                      style={{
+                        background: respondida ? '#1a0d06' : '#221107',
+                        border: respondida ? '1px solid rgba(212, 175, 55, 0.25)' : '1.5px solid #d4af37'
+                      }}
+                      className="rounded-xl p-5 space-y-3 transition-all"
                     >
-                      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                      <div className="flex items-center justify-between border-b border-amber-900/40 pb-2">
                         <div className="flex items-center gap-2">
-                          <span className="w-6 h-6 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold flex items-center justify-center border border-amber-500/30">
+                          <span 
+                            style={{
+                              background: '#160b05',
+                              border: '1px solid #d4af37'
+                            }}
+                            className="w-6 h-6 rounded-full text-amber-300 text-xs font-mono font-bold flex items-center justify-center"
+                          >
                             {idx + 1}
                           </span>
-                          <span className="text-xs font-bold text-slate-200">{pergunta.senadorNome}</span>
-                          <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded font-mono">
+                          <span className="text-xs font-serif font-bold text-amber-100">{pergunta.senadorNome}</span>
+                          <span 
+                            style={{
+                              background: '#160b05',
+                              border: '1px solid rgba(212, 175, 55, 0.3)'
+                            }}
+                            className="text-[10px] text-amber-300/80 px-1.5 py-0.5 rounded font-mono"
+                          >
                             {pergunta.senadorPartido}
                           </span>
                         </div>
-                        <span className="text-xs font-semibold text-amber-400/90">{pergunta.tema}</span>
+                        <span className="text-xs font-serif font-bold text-amber-300">{pergunta.tema}</span>
                       </div>
 
-                      <p className="text-sm text-slate-300 italic font-serif leading-relaxed">
+                      <p className="text-xs text-amber-200/90 italic font-serif leading-relaxed">
                         "{pergunta.pergunta}"
                       </p>
 
                       {/* Opções de Resposta */}
                       <div className="space-y-2 pt-2">
-                        <span className="text-xs text-slate-400 font-semibold block">Selecione a fundamentação do Indicado:</span>
+                        <span className="text-xs text-amber-300/80 font-serif font-bold block">Selecione a fundamentação do Indicado:</span>
                         {pergunta.opcoesResposta.map(opcao => {
                           const isSelected = pergunta.respostaEscolhidaId === opcao.id;
 
@@ -434,17 +660,27 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
                             <button
                               key={opcao.id}
                               onClick={() => handleResponderSabatina(pergunta.id, opcao.id)}
-                              className={`w-full text-left p-3 rounded-lg border text-xs transition-all flex flex-col gap-1 ${isSelected ? 'bg-amber-500/20 border-amber-500 text-amber-100 font-medium' : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600 hover:bg-slate-800/80'}`}
+                              style={{
+                                background: isSelected ? 'linear-gradient(180deg, #4d2812 0%, #291408 100%)' : '#180c05',
+                                border: isSelected ? '1.5px solid #ffd700' : '1px solid rgba(212, 175, 55, 0.25)'
+                              }}
+                              className="w-full text-left p-3 rounded-lg text-xs transition-all flex flex-col gap-1 cursor-pointer hover:border-amber-400"
                             >
                               <div className="flex items-center justify-between">
-                                <span className="font-semibold text-slate-200">
+                                <span className="font-serif font-bold text-amber-100">
                                   {isSelected && '✓ '} {opcao.texto}
                                 </span>
-                                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400">
+                                <span 
+                                  style={{
+                                    background: '#120703',
+                                    border: '1px solid rgba(212, 175, 55, 0.3)'
+                                  }}
+                                  className="text-[10px] uppercase font-mono px-2 py-0.5 rounded text-amber-300"
+                                >
                                   {opcao.postura}
                                 </span>
                               </div>
-                              <span className="text-[11px] text-slate-400">{opcao.descricao}</span>
+                              <span className="text-[11px] text-amber-200/75 font-serif">{opcao.descricao}</span>
                             </button>
                           );
                         })}
@@ -459,10 +695,11 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
                 <button
                   disabled={processo.perguntasRespondidasCount < processo.perguntasSabatina.length}
                   onClick={handleConcluirSabatinaCCJ}
-                  className={`px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg transition-all ${processo.perguntasRespondidasCount >= processo.perguntasSabatina.length ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-amber-950/50' : 'bg-slate-800 text-slate-600 cursor-not-allowed'}`}
+                  style={processo.perguntasRespondidasCount >= processo.perguntasSabatina.length ? btnWoodGoldStyle : { background: '#251208', color: '#78350f' }}
+                  className="px-6 py-3 rounded-xl font-serif font-bold text-xs uppercase tracking-wider flex items-center gap-2 shadow-lg transition-all cursor-pointer hover:brightness-115 active:scale-95 text-amber-100"
                 >
-                  <Vote className="w-4 h-4" />
-                  Proceder à Votação do Parecer da CCJ (27 Senadores)
+                  <Vote className="w-4 h-4 text-amber-300" />
+                  <span>Proceder à Votação do Parecer da CCJ (27 Senadores)</span>
                 </button>
               </div>
             </div>
@@ -472,49 +709,65 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
           {activeStep === 'articulacao' && processo && (
             <div className="space-y-6">
               {/* Resultado da CCJ */}
-              <div className={`p-4 rounded-xl border flex items-center gap-4 ${processo.resultadoCCJ?.aprovado ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-200' : 'bg-rose-950/60 border-rose-500/50 text-rose-200'}`}>
+              <div 
+                style={{
+                  background: processo.resultadoCCJ?.aprovado ? '#182b18' : '#331014',
+                  border: processo.resultadoCCJ?.aprovado ? '1.5px solid #365e34' : '1.5px solid #78262a',
+                  color: processo.resultadoCCJ?.aprovado ? '#d1fae5' : '#fee2e2'
+                }}
+                className="p-4 rounded-xl flex items-center gap-4"
+              >
                 {processo.resultadoCCJ?.aprovado ? (
                   <CheckCircle className="w-8 h-8 text-emerald-400 shrink-0" />
                 ) : (
                   <XCircle className="w-8 h-8 text-rose-400 shrink-0" />
                 )}
                 <div>
-                  <h4 className="font-bold text-base">
+                  <h4 className="font-serif font-bold text-sm sm:text-base">
                     Resultado da CCJ: {processo.resultadoCCJ?.votosSim} votos SIM vs {processo.resultadoCCJ?.votosNao} NÃO
                   </h4>
-                  <p className="text-xs opacity-90">{processo.resultadoCCJ?.relato}</p>
+                  <p className="text-xs opacity-90 font-serif mt-0.5">{processo.resultadoCCJ?.relato}</p>
                 </div>
               </div>
 
               {/* Alerta Constitucional do Plenário */}
-              <div className="bg-amber-950/30 border border-amber-500/40 rounded-xl p-4 flex items-start gap-3">
+              <div 
+                style={cardStyle}
+                className="rounded-xl p-4 flex items-start gap-3"
+              >
                 <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                <div className="text-xs text-amber-200 space-y-1">
-                  <p className="font-bold">Quórum Constitucional no Plenário do Senado Federal (Art. 101, parágrafo único):</p>
-                  <p className="text-slate-300">
+                <div className="text-xs text-amber-200 space-y-1 font-serif">
+                  <p className="font-bold text-amber-100">Quórum Constitucional no Plenário do Senado Federal (Art. 101, parágrafo único):</p>
+                  <p>
                     A indicação exige <strong>MAIORIA ABSOLUTA</strong> do Senado Federal — ou seja, no mínimo <strong>41 votos favoráveis</strong> entre os 81 senadores da República.
                   </p>
-                  <p className="text-slate-400">
+                  <p className="text-amber-300/80 font-mono">
                     Sua base no Senado atualmente conta com <strong>{state.congresso.senadoresBase} senadores</strong>. Articule para garantir o quórum!
                   </p>
                 </div>
               </div>
 
               {/* Opções de Articulação */}
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-5">
-                <h4 className="text-sm font-bold text-slate-200 flex items-center gap-2">
-                  <Users className="w-4 h-4 text-amber-400" />
+              <div 
+                style={cardStyle}
+                className="rounded-xl p-5 space-y-5"
+              >
+                <h4 className="text-xs font-serif font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
+                  <Users className="w-4 h-4" />
                   Estratégias de Articulação do Palácio do Planalto
                 </h4>
 
                 {/* 1. Emendas Orçamentárias */}
-                <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-4 space-y-2">
+                <div 
+                  style={subCardStyle}
+                  className="rounded-lg p-4 space-y-2"
+                >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Coins className="w-4 h-4 text-amber-400" />
-                      <span className="text-xs font-bold text-slate-200">Liberação de Emendas Parlamentares Extras ao Senado</span>
+                      <span className="text-xs font-serif font-bold text-amber-100">Liberação de Emendas Parlamentares Extras ao Senado</span>
                     </div>
-                    <span className="text-xs font-mono font-bold text-amber-400">
+                    <span className="text-xs font-mono font-bold text-amber-300">
                       R$ {emendasBi.toFixed(1)} Bi
                     </span>
                   </div>
@@ -527,24 +780,27 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
                     onChange={e => setEmendasBi(parseFloat(e.target.value))}
                     className="w-full accent-amber-500 cursor-pointer"
                   />
-                  <div className="flex justify-between text-[11px] text-slate-400">
+                  <div className="flex justify-between text-[11px] text-amber-300/70 font-serif">
                     <span>Sem emendas adicionais</span>
                     <span>R$ 2.5 Bi (Atrai votos indecisos do Centrão)</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-amber-400/80 font-mono">
                     Saldo Livre do Tesouro: R$ {state.economia.orcamentoLivre.toFixed(1)} Bi
                   </p>
                 </div>
 
                 {/* 2. Reunião de Líderes */}
-                <label className="flex items-center justify-between p-3.5 bg-slate-900/80 border border-slate-800 rounded-lg cursor-pointer hover:border-slate-700">
+                <label 
+                  style={subCardStyle}
+                  className="flex items-center justify-between p-3.5 rounded-lg cursor-pointer hover:border-amber-400"
+                >
                   <div className="flex items-center gap-3">
-                    <Briefcase className="w-4 h-4 text-indigo-400" />
+                    <Briefcase className="w-4 h-4 text-amber-400" />
                     <div>
-                      <span className="text-xs font-bold text-slate-200 block">
+                      <span className="text-xs font-serif font-bold text-amber-100 block">
                         Reunião Presidencial de Emergência com Líderes Partidários do Senado
                       </span>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-[11px] text-amber-200/70 font-serif">
                         O Presidente recebe as bancadas para firmar compromissos institucionais (+6 votos potenciais).
                       </span>
                     </div>
@@ -558,14 +814,17 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
                 </label>
 
                 {/* 3. Pronunciamento Público */}
-                <label className="flex items-center justify-between p-3.5 bg-slate-900/80 border border-slate-800 rounded-lg cursor-pointer hover:border-slate-700">
+                <label 
+                  style={subCardStyle}
+                  className="flex items-center justify-between p-3.5 rounded-lg cursor-pointer hover:border-amber-400"
+                >
                   <div className="flex items-center gap-3">
-                    <Radio className="w-4 h-4 text-emerald-400" />
+                    <Radio className="w-4 h-4 text-amber-400" />
                     <div>
-                      <span className="text-xs font-bold text-slate-200 block">
+                      <span className="text-xs font-serif font-bold text-amber-100 block">
                         Cadeia Nacional de Rádio e TV defendendo o Indicado
                       </span>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-[11px] text-amber-200/70 font-serif">
                         Usa o capital político do Presidente para pressionar senadores da oposição (+5 votos se popularidade alta).
                       </span>
                     </div>
@@ -584,10 +843,11 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
                 <button
                   disabled={isVotingAnimation}
                   onClick={handleExecutarVotacaoPlenario}
-                  className="px-8 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-xl shadow-amber-950/50 flex items-center gap-2 transition-all"
+                  style={btnWoodGoldStyle}
+                  className="px-8 py-3.5 rounded-xl font-serif font-bold text-xs uppercase tracking-wider text-amber-100 flex items-center gap-2 shadow-xl transition-all cursor-pointer hover:brightness-115 active:scale-95"
                 >
-                  <Vote className="w-5 h-5" />
-                  {isVotingAnimation ? 'Apurando Votação Secreta no Plenário...' : 'Iniciar Votação Secreta no Plenário do Senado (81 Senadores)'}
+                  <Vote className="w-5 h-5 text-amber-300" />
+                  <span>{isVotingAnimation ? 'Apurando Votação Secreta no Plenário...' : 'Iniciar Votação Secreta no Plenário do Senado (81 Senadores)'}</span>
                 </button>
               </div>
             </div>
@@ -597,56 +857,72 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
           {activeStep === 'plenario' && processo?.resultadoPlenario && (
             <div className="space-y-6">
               {/* Placar Eletrônico do Senado */}
-              <div className="bg-slate-950 border border-slate-800 rounded-2xl p-6 text-center space-y-4">
-                <div className="flex items-center justify-center gap-2 text-xs uppercase tracking-widest text-slate-400 font-mono">
+              <div 
+                style={cardStyle}
+                className="rounded-2xl p-6 text-center space-y-4"
+              >
+                <div className="flex items-center justify-center gap-2 text-xs uppercase tracking-widest text-amber-300 font-serif font-bold">
                   <Building className="w-4 h-4 text-amber-400" />
                   Painel Eletrônico de Votação do Senado Federal
                 </div>
 
                 <div className="flex items-center justify-center gap-8 py-4">
                   <div className="text-center">
-                    <span className="text-xs font-bold text-emerald-400 block uppercase">Sim (Favoráveis)</span>
-                    <span className="text-5xl font-black text-emerald-400 font-mono">
+                    <span className="text-xs font-serif font-bold text-amber-200 block uppercase">Sim (Favoráveis)</span>
+                    <span className="text-5xl font-black text-amber-300 font-mono">
                       {processo.resultadoPlenario.votosSim}
                     </span>
                   </div>
 
-                  <div className="text-slate-600 text-3xl font-light">/</div>
+                  <div className="text-amber-700 text-3xl font-light">/</div>
 
                   <div className="text-center">
-                    <span className="text-xs font-bold text-rose-400 block uppercase">Não (Contrários)</span>
+                    <span className="text-xs font-serif font-bold text-rose-300 block uppercase">Não (Contrários)</span>
                     <span className="text-5xl font-black text-rose-400 font-mono">
                       {processo.resultadoPlenario.votosNao}
                     </span>
                   </div>
 
-                  <div className="text-slate-600 text-3xl font-light">/</div>
+                  <div className="text-amber-700 text-3xl font-light">/</div>
 
                   <div className="text-center">
-                    <span className="text-xs font-bold text-slate-400 block uppercase">Abstenções</span>
-                    <span className="text-3xl font-bold text-slate-400 font-mono">
+                    <span className="text-xs font-serif font-bold text-amber-200/70 block uppercase">Abstenções</span>
+                    <span className="text-3xl font-bold text-amber-200/80 font-mono">
                       {processo.resultadoPlenario.votosAbsten}
                     </span>
                   </div>
                 </div>
 
-                <div className="text-xs font-mono text-slate-400 border-t border-slate-800/80 pt-3">
+                <div className="text-xs font-mono text-amber-300/80 border-t border-amber-900/40 pt-3">
                   Quórum Mínimo Constitucional: <strong>41 Votos SIM</strong> (Maioria Absoluta de 81 senadores)
                 </div>
               </div>
 
               {/* Solenidade de Posse ou Notícia de Rejeição */}
               {processo.resultadoPlenario.aprovado ? (
-                <div className="bg-gradient-to-b from-amber-950/40 to-slate-950 border border-amber-500/50 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
-                  <div className="w-16 h-16 bg-amber-500/20 text-amber-400 border border-amber-500/40 rounded-full flex items-center justify-center mx-auto">
+                <div 
+                  style={{
+                    background: 'linear-gradient(180deg, #331c0f 0%, #170c06 100%)',
+                    border: '2px solid #ffd700',
+                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.9)'
+                  }}
+                  className="rounded-2xl p-6 text-center space-y-4 shadow-2xl"
+                >
+                  <div 
+                    style={{
+                      background: '#1f0e06',
+                      border: '1.5px solid #d4af37'
+                    }}
+                    className="w-16 h-16 text-amber-300 rounded-full flex items-center justify-center mx-auto shadow"
+                  >
                     <Sparkles className="w-8 h-8" />
                   </div>
 
                   <div>
-                    <span className="text-xs uppercase tracking-widest text-amber-400 font-bold font-mono">
+                    <span className="text-xs uppercase tracking-widest text-amber-300 font-bold font-serif">
                       Decreto Presidencial de Nomeação Homologado
                     </span>
-                    <h3 className="text-2xl font-black text-amber-200 mt-1">
+                    <h3 className="text-xl sm:text-2xl font-black font-serif text-amber-100 mt-1">
                       Solenidade de Posse do Novo Ministro do STF!
                     </h3>
                   </div>
@@ -654,19 +930,23 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
                   <div className="flex items-center justify-center gap-4 py-2">
                     <Avatar
                       src={processo.jurista.foto}
-                      alt={processo.jurista.nome}
                       name={processo.jurista.nome}
-                      size="xl"
-                      className="border-4 border-amber-400 shadow-xl"
+                      className="w-20 h-20 rounded-2xl border-2 border-amber-400 shadow-xl"
                     />
                     <div className="text-left">
-                      <h4 className="font-bold text-lg text-slate-100">{processo.jurista.nome}</h4>
-                      <p className="text-xs text-amber-300 font-medium">Ministro do Supremo Tribunal Federal</p>
-                      <p className="text-xs text-slate-400">Indicado por: {state.presidente.nome} {state.presidente.sobrenome}</p>
+                      <h4 className="font-serif font-bold text-base sm:text-lg text-amber-100">{processo.jurista.nome}</h4>
+                      <p className="text-xs text-amber-300 font-serif">Ministro do Supremo Tribunal Federal</p>
+                      <p className="text-xs text-amber-200/70 font-serif">Indicado por: {state.presidente.nome} {state.presidente.sobrenome}</p>
                     </div>
                   </div>
 
-                  <p className="text-sm text-slate-300 max-w-xl mx-auto italic font-serif bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+                  <p 
+                    style={{
+                      background: '#160b05',
+                      border: '1px solid rgba(212, 175, 55, 0.25)'
+                    }}
+                    className="text-xs text-amber-200/85 max-w-xl mx-auto italic font-serif p-4 rounded-xl"
+                  >
                     "Prometo bem e fielmente cumprir os deveres do cargo de Ministro do Supremo Tribunal Federal, em conformidade com a Constituição e as leis da República."
                   </p>
 
@@ -676,30 +956,38 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
                         handleReiniciarProcesso();
                         onClose();
                       }}
-                      className="px-6 py-3 rounded-xl font-bold text-sm bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg transition-all"
+                      style={btnWoodGoldStyle}
+                      className="px-6 py-3 rounded-xl font-serif font-bold text-xs uppercase tracking-wider text-amber-100 shadow-lg transition-all cursor-pointer hover:brightness-115 active:scale-95"
                     >
                       Concluir e Visualizar o Novo Pleno do STF
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="bg-rose-950/30 border border-rose-500/40 rounded-2xl p-6 text-center space-y-4">
-                  <div className="w-16 h-16 bg-rose-500/20 text-rose-400 border border-rose-500/40 rounded-full flex items-center justify-center mx-auto">
+                <div 
+                  style={{
+                    background: '#2b1014',
+                    border: '1.5px solid #78262a'
+                  }}
+                  className="rounded-2xl p-6 text-center space-y-4"
+                >
+                  <div className="w-16 h-16 bg-rose-950/80 text-rose-300 border border-rose-800 rounded-full flex items-center justify-center mx-auto">
                     <XCircle className="w-8 h-8" />
                   </div>
 
-                  <h3 className="text-2xl font-bold text-rose-200">
+                  <h3 className="text-lg sm:text-xl font-serif font-bold text-rose-200">
                     Indicação Rejeitada pelo Plenário do Senado Federal
                   </h3>
 
-                  <p className="text-sm text-slate-300 max-w-lg mx-auto">
+                  <p className="text-xs text-rose-100/80 max-w-lg mx-auto font-serif">
                     A indicação de {processo.jurista.nome} obteve {processo.resultadoPlenario.votosSim} votos favoráveis, insuficiente para os 41 votos de maioria absoluta exigidos pelo Art. 101 da CRFB/88.
                   </p>
 
                   <div className="pt-2 flex justify-center gap-3">
                     <button
                       onClick={handleReiniciarProcesso}
-                      className="px-6 py-3 rounded-xl font-bold text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all"
+                      style={btnWoodGoldStyle}
+                      className="px-6 py-3 rounded-xl font-serif font-bold text-xs uppercase tracking-wider text-amber-100 transition-all cursor-pointer hover:brightness-115 active:scale-95"
                     >
                       Escolher Novo Jurista para Indicação
                     </button>
@@ -712,11 +1000,21 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-950 border-t border-slate-800 px-6 py-3 flex items-center justify-between text-xs text-slate-500">
+        <div 
+          style={{
+            background: 'linear-gradient(180deg, #1e0d05 0%, #120703 100%)',
+            borderTop: '1px solid rgba(212, 175, 55, 0.35)'
+          }}
+          className="px-6 py-3 flex items-center justify-between text-xs text-amber-300/80 font-serif"
+        >
           <span>Supremo Tribunal Federal & Senado Federal - República Federativa do Brasil</span>
           <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-white transition-colors"
+            onClick={() => {
+              sound.playClick();
+              onClose();
+            }}
+            style={btnWoodGoldStyle}
+            className="px-4 py-1.5 rounded-lg text-amber-100 font-serif font-bold text-xs uppercase tracking-wider cursor-pointer hover:brightness-115 active:scale-95"
           >
             Fechar Janela
           </button>

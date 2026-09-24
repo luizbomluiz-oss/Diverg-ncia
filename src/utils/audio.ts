@@ -3,6 +3,31 @@
 class SoundManager {
   private ctx: AudioContext | null = null;
   public enabled: boolean = true;
+  public volume: number = 0.8;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      try {
+        const savedVol = localStorage.getItem('planalto_sound_volume');
+        if (savedVol !== null) {
+          this.volume = parseFloat(savedVol);
+        }
+        const savedMusicVol = localStorage.getItem('planalto_music_volume');
+        if (savedMusicVol !== null) {
+          this.musicVolume = parseFloat(savedMusicVol);
+        }
+      } catch (e) {}
+    }
+  }
+
+  public setVolume(val: number) {
+    this.volume = Math.max(0, Math.min(1, val));
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('planalto_sound_volume', String(this.volume));
+      } catch (e) {}
+    }
+  }
 
   private initCtx() {
     if (!this.ctx && typeof window !== 'undefined') {
@@ -18,7 +43,7 @@ class SoundManager {
 
   // Click / Button navigation sound
   playClick() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0) return;
     try {
       this.initCtx();
       if (!this.ctx) return;
@@ -27,7 +52,7 @@ class SoundManager {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(480, this.ctx.currentTime);
       osc.frequency.exponentialRampToValueAtTime(240, this.ctx.currentTime + 0.05);
-      gain.gain.setValueAtTime(0.12, this.ctx.currentTime);
+      gain.gain.setValueAtTime(0.12 * this.volume, this.ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.05);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
@@ -40,7 +65,7 @@ class SoundManager {
 
   // Stamp / Executive Decree Signed (deep resonant thud + metallic ring)
   playStamp() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0) return;
     try {
       this.initCtx();
       if (!this.ctx) return;
@@ -52,7 +77,7 @@ class SoundManager {
       osc1.type = 'triangle';
       osc1.frequency.setValueAtTime(140, now);
       osc1.frequency.exponentialRampToValueAtTime(40, now + 0.18);
-      gain1.gain.setValueAtTime(0.4, now);
+      gain1.gain.setValueAtTime(0.4 * this.volume, now);
       gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
       osc1.connect(gain1);
       gain1.connect(this.ctx.destination);
@@ -65,7 +90,7 @@ class SoundManager {
       osc2.type = 'sine';
       osc2.frequency.setValueAtTime(523.25, now + 0.04);
       osc2.frequency.exponentialRampToValueAtTime(659.25, now + 0.25);
-      gain2.gain.setValueAtTime(0.15, now + 0.04);
+      gain2.gain.setValueAtTime(0.15 * this.volume, now + 0.04);
       gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
       osc2.connect(gain2);
       gain2.connect(this.ctx.destination);
@@ -78,7 +103,7 @@ class SoundManager {
 
   // Congress Gavel / Hammer sound
   playGavel() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0) return;
     try {
       this.initCtx();
       if (!this.ctx) return;
@@ -88,7 +113,7 @@ class SoundManager {
       osc.type = 'square';
       osc.frequency.setValueAtTime(200, now);
       osc.frequency.exponentialRampToValueAtTime(60, now + 0.12);
-      gain.gain.setValueAtTime(0.3, now);
+      gain.gain.setValueAtTime(0.3 * this.volume, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
@@ -101,7 +126,7 @@ class SoundManager {
 
   // Crisis Alert / Breaking News fanfare
   playCrisis() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0) return;
     try {
       this.initCtx();
       if (!this.ctx) return;
@@ -111,7 +136,7 @@ class SoundManager {
         const gain = this.ctx!.createGain();
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(freq, now + i * 0.08);
-        gain.gain.setValueAtTime(0.15, now + i * 0.08);
+        gain.gain.setValueAtTime(0.15 * this.volume, now + i * 0.08);
         gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.14);
         osc.connect(gain);
         gain.connect(this.ctx!.destination);
@@ -125,7 +150,7 @@ class SoundManager {
 
   // Victory fanfare / Reelection / Law Passed
   playVictory() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0) return;
     try {
       this.initCtx();
       if (!this.ctx) return;
@@ -136,7 +161,7 @@ class SoundManager {
         const gain = this.ctx!.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(freq, now + i * 0.1);
-        gain.gain.setValueAtTime(0.2, now + i * 0.1);
+        gain.gain.setValueAtTime(0.2 * this.volume, now + i * 0.1);
         gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.4);
         osc.connect(gain);
         gain.connect(this.ctx!.destination);
@@ -150,7 +175,7 @@ class SoundManager {
 
   // Impeachment / Defeat sound
   playDefeat() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0) return;
     try {
       this.initCtx();
       if (!this.ctx) return;
@@ -161,7 +186,7 @@ class SoundManager {
         const gain = this.ctx!.createGain();
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(freq, now + i * 0.15);
-        gain.gain.setValueAtTime(0.2, now + i * 0.15);
+        gain.gain.setValueAtTime(0.2 * this.volume, now + i * 0.15);
         gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.15 + 0.35);
         osc.connect(gain);
         gain.connect(this.ctx!.destination);
@@ -175,7 +200,7 @@ class SoundManager {
 
   // Social / Zap notification pop
   playNotification() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0) return;
     try {
       this.initCtx();
       if (!this.ctx) return;
@@ -185,7 +210,7 @@ class SoundManager {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(700, now);
       osc.frequency.exponentialRampToValueAtTime(1050, now + 0.08);
-      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.setValueAtTime(0.1 * this.volume, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
@@ -198,7 +223,7 @@ class SoundManager {
 
   // Coin / Emendas / Budget sound
   playCoin() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.volume <= 0) return;
     try {
       this.initCtx();
       if (!this.ctx) return;
@@ -208,7 +233,7 @@ class SoundManager {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(987.77, now); // B5
       osc.frequency.setValueAtTime(1318.51, now + 0.08); // E6
-      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.setValueAtTime(0.15 * this.volume, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
@@ -219,7 +244,6 @@ class SoundManager {
     }
   }
 
-  // Alias methods for ergonomic usage in UI components
   playSuccess() {
     this.playVictory();
   }
@@ -231,6 +255,135 @@ class SoundManager {
   playBargain() {
     this.playCoin();
   }
+
+  // --- Background Music Player ---
+  private audioElement: HTMLAudioElement | null = null;
+  public musicVolume: number = 0.5;
+  public currentTrackIndex: number = 0;
+  public isMusicPlaying: boolean = false;
+
+  public setMusicVolume(val: number) {
+    this.musicVolume = Math.max(0, Math.min(1, val));
+    if (this.audioElement) {
+      this.audioElement.volume = this.musicVolume;
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('planalto_music_volume', String(this.musicVolume));
+      } catch (e) {}
+    }
+  }
+
+  public playMusic(trackIdx?: number) {
+    if (trackIdx !== undefined) {
+      this.currentTrackIndex = Math.max(0, Math.min(MUSIC_TRACKS.length - 1, trackIdx));
+    }
+    const track = MUSIC_TRACKS[this.currentTrackIndex];
+    if (!track) return;
+
+    try {
+      if (!this.audioElement) {
+        this.audioElement = new Audio(track.file);
+        this.audioElement.loop = true;
+        this.audioElement.volume = this.musicVolume;
+        this.audioElement.addEventListener('ended', () => {
+          this.nextTrack();
+        });
+      } else {
+        const currentSrc = this.audioElement.src;
+        if (!currentSrc.includes(track.file)) {
+          this.audioElement.src = track.file;
+        }
+      }
+      this.audioElement.volume = this.musicVolume;
+      this.audioElement.play().then(() => {
+        this.isMusicPlaying = true;
+      }).catch(() => {
+        // Autoplay policy or missing file
+        this.isMusicPlaying = false;
+      });
+    } catch (e) {
+      this.isMusicPlaying = false;
+    }
+  }
+
+  public pauseMusic() {
+    if (this.audioElement) {
+      this.audioElement.pause();
+    }
+    this.isMusicPlaying = false;
+  }
+
+  public toggleMusic() {
+    if (this.isMusicPlaying) {
+      this.pauseMusic();
+    } else {
+      this.playMusic();
+    }
+    return this.isMusicPlaying;
+  }
+
+  public playAnthemNote() {
+    if (!this.enabled || this.volume <= 0) return;
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+      const freq = this.anthemNotes[this.anthemNoteIndex];
+      this.anthemNoteIndex = (this.anthemNoteIndex + 1) % this.anthemNotes.length;
+
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      
+      gain.gain.setValueAtTime(0.18 * this.volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+      
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      
+      osc.start(now);
+      osc.stop(now + 0.4);
+    } catch {
+      // ignore
+    }
+  }
+
+  private anthemNoteIndex = 0;
+  private anthemNotes = [
+    261.63, 349.23, 440.00, 523.25, 440.00, 349.23, 392.00, 440.00, 466.16, 440.00, 392.00, 349.23, 329.63, 349.23, // Medida 1
+    523.25, 698.46, 880.00, 783.99, 698.46, 659.25, 587.33, 523.25, 466.16, 440.00, 392.00, 349.23,         // Medida 2
+    392.00, 523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 698.46, 523.25, 440.00, 349.23                  // Medidas 3-4
+  ];
+
+  public nextTrack() {
+    this.currentTrackIndex = (this.currentTrackIndex + 1) % MUSIC_TRACKS.length;
+    if (this.isMusicPlaying || this.audioElement) {
+      this.playMusic(this.currentTrackIndex);
+    }
+  }
+
+  public prevTrack() {
+    this.currentTrackIndex = (this.currentTrackIndex - 1 + MUSIC_TRACKS.length) % MUSIC_TRACKS.length;
+    if (this.isMusicPlaying || this.audioElement) {
+      this.playMusic(this.currentTrackIndex);
+    }
+  }
 }
+
+export interface MusicTrack {
+  id: string;
+  name: string;
+  file: string;
+}
+
+export const MUSIC_TRACKS: MusicTrack[] = [
+  { id: 'tema_gabinete', name: 'Tema do Planalto (Sóbrio & Solene)', file: '/audio/music/tema_gabinete.mp3' },
+  { id: 'brasil_profundo', name: 'Brasil Profundo (Acústico / Regional)', file: '/audio/music/brasil_profundo.mp3' },
+  { id: 'tensao_congresso', name: 'Crise & Tensão Institucional', file: '/audio/music/tensao_congresso.mp3' },
+  { id: 'desenvolvimento', name: 'Desenvolvimento & Prosperidade', file: '/audio/music/desenvolvimento.mp3' }
+];
 
 export const sound = new SoundManager();

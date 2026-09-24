@@ -58,7 +58,7 @@ export function evaluatePromise(p: CampaignPromise | any, st: GameState): Promis
       break;
 
     case 'popularidade':
-      currentVal = st.popularidade.geral;
+      currentVal = st.popularidade?.geral ?? 50;
       progress = currentVal / targetVal;
       displayValue = `${currentVal}% / ${targetVal}%`;
       ongoingEffect = '+0.8 Aprovação Popular mensal, -1.2 Lealdade Congresso';

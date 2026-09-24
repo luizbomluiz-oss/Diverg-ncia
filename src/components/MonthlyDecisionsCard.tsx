@@ -33,18 +33,6 @@ export const MonthlyDecisionsCard: React.FC<MonthlyDecisionsCardProps> = ({
     return null;
   }
 
-  const getBorderColor = (urgencia?: string) => {
-    if (urgencia === 'alta') return 'border-rose-500/60 bg-rose-950/20';
-    if (urgencia === 'baixa') return 'border-emerald-500/50 bg-emerald-950/20';
-    return 'border-amber-500/50 bg-amber-950/20';
-  };
-
-  const getBadgeColor = (urgencia?: string) => {
-    if (urgencia === 'alta') return 'bg-rose-950 text-rose-300 border-rose-800';
-    if (urgencia === 'baixa') return 'bg-emerald-950 text-emerald-300 border-emerald-800';
-    return 'bg-amber-950 text-amber-300 border-amber-800';
-  };
-
   const cargoLabel = cargo === 'PREFEITO' ? 'Mesa de Despachos do Prefeito' :
                      cargo === 'GOVERNADOR' ? 'Mesa de Despachos do Governador' :
                      'Mesa de Despachos Presidenciais';
@@ -52,13 +40,13 @@ export const MonthlyDecisionsCard: React.FC<MonthlyDecisionsCardProps> = ({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-amber-400">
+        <div className="flex items-center gap-2 text-amber-300">
           <FileText size={18} />
-          <h2 className="font-bold text-sm uppercase tracking-wider text-slate-100 font-serif">
+          <h2 className="font-bold text-sm uppercase tracking-wider text-amber-100 font-serif">
             {cargoLabel} ({decisoes.length})
           </h2>
         </div>
-        <span className="text-[11px] font-mono text-slate-400">
+        <span className="text-[11px] font-mono text-amber-300/70">
           Requer assinatura executiva (Consome 1 Ação)
         </span>
       </div>
@@ -70,27 +58,44 @@ export const MonthlyDecisionsCard: React.FC<MonthlyDecisionsCardProps> = ({
           return (
             <div 
               key={dec.id}
-              className={`rounded-xl border p-4.5 shadow-xl transition-all space-y-3.5 bg-[#0a0d16] ${getBorderColor(dec.urgencia)}`}
+              style={{
+                background: 'linear-gradient(180deg, #2a160c 0%, #170c06 100%)',
+                border: '1.5px solid #d4af37',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.85)'
+              }}
+              className="rounded-xl p-4.5 space-y-3.5"
             >
               {/* Header do Evento / Despacho */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-900/40 pb-3">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded font-mono border ${getBadgeColor(dec.urgencia)}`}>
+                    <span 
+                      style={{
+                        background: '#3d1d0e',
+                        border: '1px solid rgba(212, 175, 55, 0.4)'
+                      }}
+                      className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded font-mono text-amber-200"
+                    >
                       Urgência {dec.urgencia || 'Média'}
                     </span>
-                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                    <span 
+                      style={{
+                        background: '#241208',
+                        border: '1px solid rgba(212, 175, 55, 0.25)'
+                      }}
+                      className="text-[10px] uppercase font-mono px-2 py-0.5 rounded text-amber-300/80"
+                    >
                       {dec.categoria || 'POLÍTICA'}
                     </span>
-                    <span className="text-[11px] text-slate-400 italic">
+                    <span className="text-[11px] text-amber-200/60 font-serif italic">
                       Origem: {dec.origem || 'Gabinete Executivo'}
                     </span>
                   </div>
-                  <h3 className="text-base font-bold text-slate-100 mt-1 font-serif tracking-wide">
+                  <h3 className="text-base font-bold text-amber-100 mt-1 font-serif tracking-wide">
                     {dec.titulo}
                   </h3>
                   {dec.subtitulo && (
-                    <p className="text-xs text-amber-300/80 mt-0.5 font-medium">
+                    <p className="text-xs text-amber-300 mt-0.5 font-medium font-serif">
                       {dec.subtitulo}
                     </p>
                   )}
@@ -98,69 +103,71 @@ export const MonthlyDecisionsCard: React.FC<MonthlyDecisionsCardProps> = ({
               </div>
 
               {/* Descrição Narrativa do Evento */}
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-amber-100/90 leading-relaxed font-serif">
                 {dec.descricao}
               </p>
 
               {/* Opções de Escolha / Resolução */}
               <div className="space-y-2 pt-1">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block font-mono">
+                <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wider block font-serif">
                   Deliberação Executiva:
                 </span>
 
-                <div className="grid grid-cols-1 gap-2.5">
-                  {dec.opcoes.map((opcao: GameEventOption) => {
-                    const isSelected = selectedOptionId === opcao.id;
+                <div className="grid grid-cols-1 gap-2">
+                  {dec.opcoes.map((opt) => {
+                    const isSelected = selectedOptionId === opt.id;
 
                     return (
-                      <div
-                        key={opcao.id}
+                      <button
+                        key={opt.id}
+                        type="button"
                         onClick={() => {
                           sound.playClick();
-                          setSelectedOptionByDecision(prev => ({ ...prev, [dec.id]: opcao.id }));
+                          setSelectedOptionByDecision(prev => ({
+                            ...prev,
+                            [dec.id]: opt.id
+                          }));
                         }}
-                        className={`p-3 rounded-lg border text-left cursor-pointer transition-all flex flex-col justify-between gap-2 ${
-                          isSelected 
-                            ? 'bg-amber-950/40 border-amber-400 shadow-md ring-1 ring-amber-400/50' 
-                            : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 hover:bg-slate-900/60'
+                        style={{
+                          background: isSelected 
+                            ? 'linear-gradient(180deg, #5c351b 0%, #3a1d0d 50%, #200e05 100%)' 
+                            : 'linear-gradient(180deg, #381f10 0%, #201007 100%)',
+                          borderLeft: isSelected ? '2px solid #ffd700' : '1.5px solid rgba(212, 175, 55, 0.35)',
+                          borderRight: isSelected ? '2px solid #ffd700' : '1.5px solid rgba(212, 175, 55, 0.35)',
+                          borderTop: isSelected ? '2.5px solid rgba(255, 235, 160, 0.7)' : '2px solid rgba(255, 235, 160, 0.25)',
+                          borderBottom: '2.5px solid rgba(0, 0, 0, 0.9)',
+                          boxShadow: isSelected ? 'inset 0 1px 2px rgba(255,255,255,0.25), 0 4px 10px rgba(0,0,0,0.7)' : undefined
+                        }}
+                        className={`text-left p-3 rounded-lg transition-all cursor-pointer flex flex-col gap-1.5 ${
+                          isSelected ? 'text-white' : 'text-amber-200 hover:brightness-115'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-start gap-2">
-                            <input 
-                              type="radio"
-                              name={`decision_${dec.id}`}
-                              checked={isSelected}
-                              onChange={() => setSelectedOptionByDecision(prev => ({ ...prev, [dec.id]: opcao.id }))}
-                              className="mt-0.5 accent-amber-500 cursor-pointer"
-                            />
-                            <div>
-                              <strong className="text-xs text-slate-100 block font-medium">
-                                {opcao.texto || opcao.nome}
-                              </strong>
-                              <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-                                {opcao.efeitoDescricao}
-                              </p>
-                            </div>
-                          </div>
+                        <div className="flex items-center justify-between">
+                          <strong className="text-xs font-serif font-bold text-amber-100">
+                            {opt.texto}
+                          </strong>
+                          {isSelected && (
+                            <span className="text-[10px] font-mono font-bold text-amber-300">
+                              ✓ Selecionado
+                            </span>
+                          )}
                         </div>
 
-                        {/* Gatilho Encadeado ou Consequência Futura (se houver) */}
-                        {opcao.disparaGatilhos?.eventoId && (
-                          <div className="text-[10px] text-amber-400/90 font-mono flex items-center gap-1.5 pt-1 border-t border-slate-800/40">
-                            <Sparkles size={11} className="text-amber-400" />
-                            <span>Desencadeia desdobramentos futuros em {opcao.disparaGatilhos.delayMeses || 2} meses</span>
-                          </div>
+                        {opt.impactoNarrativo && (
+                          <p className="text-[11px] text-amber-200/80 font-serif">
+                            {opt.impactoNarrativo}
+                          </p>
                         )}
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Botão de Assinatura e Despacho */}
+              {/* Botão de Assinar e Executar Despacho */}
               <div className="pt-2 flex justify-end">
                 <button
+                  type="button"
                   disabled={!selectedOptionId}
                   onClick={() => {
                     if (selectedOptionId) {
@@ -168,13 +175,24 @@ export const MonthlyDecisionsCard: React.FC<MonthlyDecisionsCardProps> = ({
                       onApplyDecision(dec.id, selectedOptionId);
                     }
                   }}
-                  className={`px-4 py-2 rounded-lg font-bold text-xs flex items-center gap-1.5 shadow transition-all uppercase tracking-wider font-mono ${
+                  style={{
+                    background: selectedOptionId 
+                      ? 'linear-gradient(180deg, #5c351b 0%, #3a1d0d 50%, #1f0d04 100%)' 
+                      : 'linear-gradient(180deg, #2a180f 0%, #150a05 100%)',
+                    borderLeft: selectedOptionId ? '2px solid #ffd700' : '1.5px solid rgba(212, 175, 55, 0.2)',
+                    borderRight: selectedOptionId ? '2px solid #ffd700' : '1.5px solid rgba(212, 175, 55, 0.2)',
+                    borderTop: selectedOptionId ? '2.5px solid rgba(255, 235, 160, 0.7)' : '1.5px solid rgba(212, 175, 55, 0.2)',
+                    borderBottom: '3px solid rgba(0, 0, 0, 0.9)',
+                    boxShadow: selectedOptionId ? 'inset 0 1px 2px rgba(255,255,255,0.3), 0 4px 12px rgba(0,0,0,0.8)' : undefined,
+                    textShadow: selectedOptionId ? '0 1px 2px rgba(0,0,0,0.95)' : undefined
+                  }}
+                  className={`px-4 py-2 rounded-lg font-serif font-bold text-xs flex items-center gap-2 transition-all ${
                     selectedOptionId 
-                      ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 cursor-pointer active:scale-95 shadow-amber-900/20' 
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
+                      ? 'text-amber-100 cursor-pointer hover:brightness-115 active:scale-95' 
+                      : 'text-amber-200/40 opacity-50 cursor-not-allowed'
                   }`}
                 >
-                  <CheckCircle2 size={14} />
+                  <CheckCircle2 size={14} className={selectedOptionId ? 'text-amber-300' : 'text-amber-200/40'} />
                   <span>Publicar e Assinar Despacho</span>
                 </button>
               </div>

@@ -11,7 +11,7 @@ export const ImpeachmentBanner: React.FC<ImpeachmentBannerProps> = ({ state }) =
   if (!proc || !proc.aberto) return null;
 
   const congressoAprov = state.congresso.governabilidade;
-  const popularAprov = state.popularidade.geral;
+  const popularAprov = state.popularidade?.geral ?? 50;
 
   const congressoOK = congressoAprov >= 60;
   const popularOK = popularAprov >= 60;

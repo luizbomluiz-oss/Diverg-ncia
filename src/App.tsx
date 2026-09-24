@@ -81,14 +81,17 @@ import { ReelectionModal } from './components/ReelectionModal';
 import { MainMenu } from './components/MainMenu';
 import { MinisterialManagementModal } from './components/MinisterialManagementModal';
 import { MonthlyNewspaperModal } from './components/MonthlyNewspaperModal';
+import { SettingsModal } from './components/SettingsModal';
 import { TutorialModal } from './components/TutorialModal';
 import { DelacaoPremiadaModal } from './components/DelacaoPremiadaModal';
 import { ConversaPGRDelacaoModal } from './components/ConversaPGRDelacaoModal';
 import { RecusaPGRModal } from './components/RecusaPGRModal';
 import { InterferenciaPGRModal } from './components/InterferenciaPGRModal';
+import { ExecutiveEventModal } from './components/ExecutiveEventModal';
 import { iniciarConversaComPGR, executarOpcaoConversaPGR } from './utils/desvioCorrupcaoLogic';
 import { DebugEntityEditorModal } from './components/DebugEntityEditorModal';
 import { DebugEventLauncherModal } from './components/DebugEventLauncherModal';
+import { DebugLawEditorModal } from './components/DebugLawEditorModal';
 import { updateEntityInGameState, EditableEntityFields, EntityDebugCategory } from './utils/entityDebugger';
 import { MapaBrasilPopularidade } from './components/MapaBrasilPopularidade';
 import { motion, AnimatePresence } from 'motion/react';
@@ -133,10 +136,13 @@ const TAB_THEMES: Record<string, 'stf' | 'congresso' | 'economia' | 'social' | '
 
 const THEMES = {
   stf: {
-    bgClass: "bg-gradient-to-br from-[#1a100c] via-[#0d0705] to-[#040201]",
+    bgClass: "bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#24150b] via-[#120904] to-[#060302]",
     themeClass: "theme-stf",
     glow: (
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(212,175,55,0.06),transparent_65%)] pointer-events-none select-none z-0" />
+      <>
+        <div className="absolute top-0 left-[-10%] w-[50%] h-[80%] bg-amber-600/10 blur-[130px] rounded-full pointer-events-none z-0" />
+        <div className="absolute top-0 right-[-10%] w-[50%] h-[80%] bg-[#d4af37]/10 blur-[130px] rounded-full pointer-events-none z-0" />
+      </>
     ),
     watermark: (
       <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1.5" className="absolute right-10 bottom-10 w-[450px] h-[330px] text-[#d4af37] opacity-[0.045] pointer-events-none select-none z-0 transition-opacity duration-300">
@@ -148,13 +154,16 @@ const THEMES = {
     )
   },
   congresso: {
-    bgClass: "bg-gradient-to-br from-[#0a1826] via-[#050c13] to-[#020508]",
+    bgClass: "bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#28170c] via-[#140b05] to-[#060302]",
     themeClass: "theme-congresso",
     glow: (
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(6,182,212,0.06),transparent_55%)] pointer-events-none select-none z-0" />
+      <>
+        <div className="absolute top-0 left-[-10%] w-[50%] h-[80%] bg-amber-600/10 blur-[130px] rounded-full pointer-events-none z-0" />
+        <div className="absolute top-0 right-[-10%] w-[50%] h-[80%] bg-[#d4af37]/10 blur-[130px] rounded-full pointer-events-none z-0" />
+      </>
     ),
     watermark: (
-      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1.5" className="absolute right-10 bottom-10 w-[450px] h-[330px] text-cyan-400 opacity-[0.035] pointer-events-none select-none z-0 transition-opacity duration-300">
+      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1.5" className="absolute right-10 bottom-10 w-[450px] h-[330px] text-[#d4af37] opacity-[0.035] pointer-events-none select-none z-0 transition-opacity duration-300">
         <rect x="360" y="150" width="35" height="300" rx="2" />
         <rect x="405" y="150" width="35" height="280" rx="2" />
         <rect x="395" y="220" width="10" height="40" />
@@ -165,13 +174,16 @@ const THEMES = {
     )
   },
   economia: {
-    bgClass: "bg-gradient-to-br from-[#081d14] via-[#040f0a] to-[#010503]",
+    bgClass: "bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#25160c] via-[#140b05] to-[#060302]",
     themeClass: "theme-economia",
     glow: (
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(16,185,129,0.05),transparent_65%)] pointer-events-none select-none z-0" />
+      <>
+        <div className="absolute top-0 left-[-10%] w-[50%] h-[80%] bg-amber-700/10 blur-[130px] rounded-full pointer-events-none z-0" />
+        <div className="absolute top-0 right-[-10%] w-[50%] h-[80%] bg-[#d4af37]/10 blur-[130px] rounded-full pointer-events-none z-0" />
+      </>
     ),
     watermark: (
-      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1" className="absolute inset-0 w-full h-full text-emerald-500 opacity-[0.025] pointer-events-none select-none z-0 transition-opacity duration-300">
+      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1" className="absolute inset-0 w-full h-full text-[#d4af37] opacity-[0.025] pointer-events-none select-none z-0 transition-opacity duration-300">
         <path d="M0,50 Q200,150 400,50 T800,50 M0,150 Q200,250 400,150 T800,150 M0,250 Q200,350 400,250 T800,250 M0,350 Q200,450 400,350 T800,350 M0,450 Q200,550 400,450 T800,450" />
         <path d="M50,0 Q150,200 50,400 T50,800 M150,0 Q250,200 150,400 T150,800 M250,0 Q350,200 250,400 T250,800 M350,0 Q450,200 350,400 T350,800 M450,0 Q550,200 450,400 T450,800" strokeDasharray="3,3" />
         <path d="M100,500 L100,400 M100,420 L150,380 M150,450 L150,320 M200,350 L200,280 M200,300 L250,240 M250,260 L250,180 M300,220 L300,120 M350,180 L350,100 M400,150 L400,220" strokeWidth="2" />
@@ -184,13 +196,16 @@ const THEMES = {
     )
   },
   social: {
-    bgClass: "bg-gradient-to-br from-[#12161f] via-[#0a0d14] to-[#05060a]",
+    bgClass: "bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#2a170d] via-[#160c06] to-[#070402]",
     themeClass: "theme-social",
     glow: (
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(217,119,6,0.05),transparent_65%)] pointer-events-none select-none z-0" />
+      <>
+        <div className="absolute top-0 left-[-10%] w-[50%] h-[80%] bg-amber-700/10 blur-[130px] rounded-full pointer-events-none z-0" />
+        <div className="absolute top-0 right-[-10%] w-[50%] h-[80%] bg-[#d4af37]/10 blur-[130px] rounded-full pointer-events-none z-0" />
+      </>
     ),
     watermark: (
-      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1" className="absolute inset-0 w-full h-full text-[#3b82f6] opacity-[0.045] pointer-events-none select-none z-0 transition-opacity duration-300">
+      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1" className="absolute inset-0 w-full h-full text-[#d4af37] opacity-[0.035] pointer-events-none select-none z-0 transition-opacity duration-300">
         <g strokeWidth="0.5">
           <line x1="0" y1="50" x2="800" y2="50" />
           <line x1="0" y1="100" x2="800" y2="100" />
@@ -228,13 +243,16 @@ const THEMES = {
     )
   },
   gabinete: {
-    bgClass: "bg-gradient-to-br from-[#090d16] via-[#04060a] to-[#010203]",
+    bgClass: "bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#24140a] via-[#140b05] to-[#070402]",
     themeClass: "theme-gabinete",
     glow: (
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(56,189,248,0.04),transparent_60%)] pointer-events-none select-none z-0" />
+      <>
+        <div className="absolute top-0 left-[-10%] w-[50%] h-[80%] bg-amber-700/10 blur-[130px] rounded-full pointer-events-none z-0" />
+        <div className="absolute top-0 right-[-10%] w-[50%] h-[80%] bg-[#d4af37]/10 blur-[130px] rounded-full pointer-events-none z-0" />
+      </>
     ),
     watermark: (
-      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1.2" className="absolute right-10 bottom-10 w-[450px] h-[330px] text-sky-400 opacity-[0.035] pointer-events-none select-none z-0 transition-opacity duration-300">
+      <svg viewBox="0 0 800 600" fill="none" stroke="currentColor" strokeWidth="1.2" className="absolute right-10 bottom-10 w-[450px] h-[330px] text-[#d4af37] opacity-[0.035] pointer-events-none select-none z-0 transition-opacity duration-300">
         <circle cx="400" cy="300" r="220" strokeDasharray="5,10" />
         <circle cx="400" cy="300" r="160" strokeDasharray="2,4" />
         <circle cx="400" cy="300" r="70" />
@@ -260,12 +278,14 @@ export default function App() {
   const [isAnnualBudgetModalOpen, setIsAnnualBudgetModalOpen] = useState<boolean>(false);
   const [isMonthlyNewspaperOpen, setIsMonthlyNewspaperOpen] = useState<boolean>(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [nominationBlock, setNominationBlock] = useState<'stf' | 'pgr' | null>(null);
   const [autoOpenSTF, setAutoOpenSTF] = useState(false);
   const [autoOpenPGR, setAutoOpenPGR] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [debugEditorEntityId, setDebugEditorEntityId] = useState<string | number | null>(null);
   const [isDebugEventLauncherOpen, setIsDebugEventLauncherOpen] = useState<boolean>(false);
+  const [isDebugLawEditorOpen, setIsDebugLawEditorOpen] = useState<boolean>(false);
 
   // Sincronização e proteção de abas ativas com base na esfera do cargo do jogador
   useEffect(() => {
@@ -458,7 +478,7 @@ export default function App() {
     });
   };
 
-  // Apply an executive decree/decision on monthly dispatch
+  // Apply an executive decree/decision on monthly dispatch or interactive modal
   const handleApplyDecision = (decisionId: string, optionId: string) => {
     setGameState(prev => {
       if (!prev) return prev;
@@ -469,6 +489,14 @@ export default function App() {
       }
       
       const { state: updatedState, optionText, title } = applyGameEventDecision(consumed.state, decisionId, optionId);
+      
+      // Remove o evento resolvido das decisões pendentes e fecha o modal para sumir
+      if (updatedState.decisoesPendentes) {
+        updatedState.decisoesPendentes = updatedState.decisoesPendentes.filter(d => d.id !== decisionId);
+      }
+      if (updatedState.eventoAtivoPopup?.id === decisionId) {
+        updatedState.eventoAtivoPopup = null;
+      }
       
       const cargoLabel = updatedState.cargoJogavel === 'PREFEITO' ? 'Diário Oficial do Município' :
                          updatedState.cargoJogavel === 'GOVERNADOR' ? 'Diário Oficial do Estado' :
@@ -1841,7 +1869,6 @@ export default function App() {
       ...(isElectoralPeriod ? [{ id: 'campanha', label: 'Campanha', icon: Vote, count: 'TSE' }] : []),
       { id: 'economia', label: 'Economia', icon: DollarSign, count: null },
       { id: 'social', label: 'PAC', icon: TrendingUp, count: null },
-      { id: 'loa', label: 'LOA', icon: Coins, count: null },
       { id: 'federacao', label: 'Regiões', icon: MapPin, count: null },
       { id: 'ministerios', label: 'Ministérios', icon: Briefcase, count: null },
       { id: 'opiniao', label: 'Opinião', icon: Users, count: null },
@@ -1854,7 +1881,12 @@ export default function App() {
   const targetBargainParty = gameState.partidos.find(p => p.id === activeBargainPartyId);
 
   return (
-    <div className="h-screen bg-[#060911] text-slate-100 flex flex-col overflow-hidden selection:bg-[#d4af37]/30 selection:text-[#d4af37]">
+    <div 
+      style={{
+        background: 'radial-gradient(circle at 50% 30%, #112818 0%, #030805 100%)',
+      }}
+      className="h-screen text-slate-100 flex flex-col overflow-hidden selection:bg-[#d4af37]/30 selection:text-amber-200"
+    >
       {/* Top Header */}
       <Header
         state={gameState}
@@ -1863,20 +1895,31 @@ export default function App() {
         onToggleSound={handleToggleSound}
         onExitToMenu={() => setGameState(null)}
         onOpenTutorial={() => setIsTutorialOpen(true)}
+        onOpenMonthlyNewspaper={() => setIsMonthlyNewspaperOpen(true)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
         onToggleDebugMode={handleToggleDebugMode}
         onOpenDebugEventLauncher={() => setIsDebugEventLauncherOpen(true)}
+        onOpenDebugLawEditor={() => setIsDebugLawEditorOpen(true)}
       />
 
-      {/* Global Horizontal Navigation Bar (Gabinete de Estado Style) */}
-      <nav className="fixed top-14 left-0 right-0 h-11 bg-[#0b0e17] border-b border-[#d4af37]/30 z-40 flex items-center justify-start px-4 md:px-6 shadow-xl select-none overflow-x-auto no-scrollbar scroll-smooth">
-        <div className="flex items-center gap-1.5 h-full py-1 shrink-0">
-          {navTabs.map((tab) => {
-            const Icon = tab.icon;
-            const isL = tab.id === 'loa';
-            const isActive = !isL && activeTab === tab.id;
-            return (
+      {/* Static Compact Square Vertical Navigation Rail on the Right (No Scrollbar) */}
+      <nav 
+        style={{
+          background: 'linear-gradient(180deg, #2a170d 0%, #170c06 50%, #0c0502 100%)',
+          borderLeft: '2px solid #d4af37',
+          boxShadow: '-6px 0 25px rgba(0, 0, 0, 0.9), inset 1px 0 0 rgba(255, 235, 160, 0.15)'
+        }}
+        className="fixed top-14 right-0 bottom-0 w-12 sm:w-14 z-40 flex flex-col justify-center items-center gap-1.5 py-2 px-1 select-none overflow-visible"
+      >
+        {navTabs.map((tab) => {
+          const Icon = tab.icon;
+          const isL = tab.id === 'loa';
+          const isActive = !isL && activeTab === tab.id;
+          return (
+            <div key={tab.id} className="relative group shrink-0">
               <button
-                key={tab.id}
+                type="button"
+                title={tab.label}
                 onClick={() => {
                   sound.playClick();
                   if (isL) {
@@ -1885,47 +1928,83 @@ export default function App() {
                     setActiveTab(tab.id as any);
                   }
                 }}
-                className={`flex items-center gap-2 px-3 py-1.5 h-8 rounded-sm border transition-all text-[11px] font-mono font-bold tracking-wider uppercase select-none ${
+                style={{
+                  background: isActive
+                    ? 'linear-gradient(180deg, #66391d 0%, #401e0d 50%, #240e04 100%)'
+                    : 'linear-gradient(180deg, #442614 0%, #271408 50%, #150903 100%)',
+                  borderLeft: isActive
+                    ? '2px solid #ffd700'
+                    : '1.5px solid rgba(212, 175, 55, 0.45)',
+                  borderRight: isActive
+                    ? '3.5px solid #ffd700'
+                    : '1.5px solid rgba(212, 175, 55, 0.45)',
+                  borderTop: isActive
+                    ? '2.5px solid rgba(255, 235, 160, 0.8)'
+                    : '2px solid rgba(255, 235, 160, 0.35)',
+                  borderBottom: '2.5px solid rgba(0, 0, 0, 0.9)',
+                  boxShadow: isActive
+                    ? 'inset 0 1px 2px rgba(255, 255, 255, 0.35), 0 0 10px rgba(212, 175, 55, 0.4), 0 4px 8px rgba(0, 0, 0, 0.8)'
+                    : 'inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 5px rgba(0, 0, 0, 0.6)',
+                }}
+                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-md flex items-center justify-center transition-all cursor-pointer select-none ${
                   isActive
-                    ? 'bg-gradient-to-b from-[#221c10] to-[#0d0a06] border-[#d4af37]/50 text-amber-400 shadow-[0_0_10px_rgba(212,175,55,0.15)] border-b-2 border-b-amber-400'
-                    : 'bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 border-slate-800/80 text-slate-400 hover:border-amber-500/30 hover:text-slate-200'
+                    ? 'brightness-125 scale-105'
+                    : 'hover:brightness-125 hover:scale-105 active:scale-95'
                 }`}
               >
-                <Icon size={13} className={isActive ? 'text-[#d4af37]' : 'text-slate-400'} />
+                <Icon size={16} className={isActive ? 'text-amber-200' : 'text-amber-400/80'} />
+              </button>
+
+              {/* Badge Notification Indicator */}
+              {tab.count !== null && tab.count !== undefined && tab.count !== '' && (
+                <span 
+                  style={{
+                    background: isActive ? '#ffd700' : '#180d06',
+                    color: isActive ? '#000' : '#ffd700',
+                    border: isActive ? '1px solid #78350f' : '1px solid #f59e0b'
+                  }}
+                  className="absolute -top-1.5 -right-1.5 min-w-[15px] h-3.5 px-0.5 rounded-full font-sans font-black text-[8px] leading-none flex items-center justify-center shadow-md pointer-events-none"
+                >
+                  {tab.count}
+                </span>
+              )}
+
+              {/* Tooltip on Hover (Pops out to the left) */}
+              <div 
+                style={{
+                  background: 'linear-gradient(180deg, #3d2212 0%, #1a0c06 100%)',
+                  border: '1.5px solid #d4af37',
+                  boxShadow: '0 4px 14px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 235, 160, 0.2)',
+                  textShadow: '0 1px 2px rgba(0, 0, 0, 0.95)'
+                }}
+                className="absolute right-full mr-2 top-1/2 -translate-y-1/2 hidden group-hover:flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-serif font-black tracking-wider text-amber-100 uppercase whitespace-nowrap z-50 pointer-events-none shadow-2xl"
+              >
                 <span>{tab.label}</span>
                 {tab.count !== null && tab.count !== undefined && tab.count !== '' && (
-                  <span className={`px-1 rounded font-sans font-black text-[9px] leading-none ${
-                    isActive ? 'bg-[#d4af37] text-slate-950' : 'bg-slate-800/80 text-slate-300'
-                  }`}>
+                  <span className="px-1 rounded bg-[#ffd700] text-slate-950 text-[9px] font-sans font-black">
                     {tab.count}
                   </span>
                 )}
-              </button>
-            );
-          })}
-
-          <div className="h-5 w-[1px] bg-slate-800 mx-1 shrink-0" />
-
-          {/* Quick Newspaper / Jornal do Mês in Header Navbar */}
-          <button
-            onClick={() => {
-              sound.playClick();
-              setIsMonthlyNewspaperOpen(true);
-            }}
-            className="flex items-center gap-2 px-3 py-1.5 h-8 rounded-sm border border-amber-500/30 bg-[#16120c] text-[#d4af37] hover:bg-[#251e12] transition-all text-[11px] font-mono font-bold tracking-wider uppercase select-none"
-            title="Ler Edição do Jornal do Mês"
-          >
-            <Newspaper size={13} className="text-[#d4af37]" />
-            <span>Jornal do Mês</span>
-          </button>
-        </div>
+                {/* Arrow indicator pointing to button */}
+                <div 
+                  style={{
+                    borderTop: '5px solid transparent',
+                    borderBottom: '5px solid transparent',
+                    borderLeft: '5px solid #d4af37'
+                  }}
+                  className="absolute left-full top-1/2 -translate-y-1/2 w-0 h-0"
+                />
+              </div>
+            </div>
+          );
+        })}
       </nav>
 
       {/* Main Grand Strategy Body */}
-      <div className="flex-1 flex flex-row pt-[100px] overflow-hidden w-full relative">
+      <div className="flex-1 flex flex-row pt-14 mr-12 sm:mr-14 overflow-hidden relative">
         
-        {/* Central Operations Viewport (Full Screen Width) */}
-        <main className={`flex-1 w-full h-full p-6 overflow-y-auto scrollbar-thin flex flex-col space-y-4 relative ${currentTheme.bgClass} ${currentTheme.themeClass} theme-transition`}>
+        {/* Central Operations Viewport (Full Screen Width except right sidebar) */}
+        <main className={`flex-1 w-full h-full p-4 sm:p-6 overflow-y-auto scrollbar-thin flex flex-col space-y-4 relative ${currentTheme.bgClass} ${currentTheme.themeClass} theme-transition`}>
           {currentTheme.glow}
           {currentTheme.watermark}
           <div className="relative z-10 w-full flex flex-col space-y-4 flex-1">
@@ -1948,6 +2027,7 @@ export default function App() {
                 onGovernmentActionOnSegment={handleGovernmentActionOnSegment}
                 initialTargetSegmentId={targetEconomySegmentId}
                 onUpdateGameState={setGameState}
+                onOpenLoa={() => setIsAnnualBudgetModalOpen(true)}
               />
             )}
 
@@ -2336,6 +2416,37 @@ export default function App() {
         />
       )}
 
+      {/* Modal de Evento / Despacho Executivo Interativo */}
+      {gameState?.eventoAtivoPopup && (
+        <ExecutiveEventModal
+          decision={gameState.eventoAtivoPopup}
+          onApplyDecision={handleApplyDecision}
+          onClose={() => setGameState(s => s ? ({ ...s, eventoAtivoPopup: null }) : s)}
+          cargo={gameState.cargoJogavel}
+        />
+      )}
+
+      {/* Settings Modal (Audio, Manual, Saves, Balanço) */}
+      {gameState && isSettingsOpen && (
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          state={gameState}
+          onUpdateState={(nextState) => setGameState(nextState)}
+          soundEnabled={soundEnabled}
+          onToggleSound={handleToggleSound}
+          onExitToMenu={() => {
+            setIsSettingsOpen(false);
+            setGameState(null);
+          }}
+          onStartNewGame={() => {
+            setIsSettingsOpen(false);
+            setGameState(null);
+          }}
+          onOpenTutorial={() => setIsTutorialOpen(true)}
+        />
+      )}
+
       {/* Debug Entity Editor Modal */}
       {gameState && debugEditorEntityId !== null && (
         <DebugEntityEditorModal
@@ -2353,6 +2464,17 @@ export default function App() {
         <DebugEventLauncherModal
           isOpen={isDebugEventLauncherOpen}
           onClose={() => setIsDebugEventLauncherOpen(false)}
+          state={gameState}
+          onUpdateState={(updater) => setGameState(prev => prev ? updater(prev) : prev)}
+          onShowToast={showToast}
+        />
+      )}
+
+      {/* Debug Law Editor Modal */}
+      {gameState && isDebugLawEditorOpen && (
+        <DebugLawEditorModal
+          isOpen={isDebugLawEditorOpen}
+          onClose={() => setIsDebugLawEditorOpen(false)}
           state={gameState}
           onUpdateState={(updater) => setGameState(prev => prev ? updater(prev) : prev)}
           onShowToast={showToast}

@@ -134,7 +134,7 @@ export const DebugEventLauncherModal: React.FC<DebugEventLauncherModalProps> = (
     return ['todas', ...Array.from(cats)];
   }, [allEvents]);
 
-  // Injetar evento como Despacho Pendente no Gabinete
+  // Disparar evento imediatamente em Modal (Popup) na tela do jogador
   const handleInjectIntoCabinet = (event: GameEvent) => {
     sound.playClick();
     onUpdateState(prev => {
@@ -145,17 +145,20 @@ export const DebugEventLauncherModal: React.FC<DebugEventLauncherModalProps> = (
       // Remove de concluídos para permitir teste sem bloqueio
       next.eventosConcluidos = next.eventosConcluidos.filter(c => c.eventoId !== event.id);
 
-      // Remove se já estiver pendente para reposicionar no topo
-      next.decisoesPendentes = next.decisoesPendentes.filter(d => d.id !== event.id);
-
-      // Injeta no topo da fila
+      // Converte para decisão executiva
       const decision = convertGameEventToDecision(event);
-      next.decisoesPendentes.unshift(decision);
+
+      // Abre imediatamente no modal de eventos
+      next.eventoAtivoPopup = decision;
+
+      // Limpa ocorrência antiga de pendentes
+      next.decisoesPendentes = next.decisoesPendentes.filter(d => d.id !== event.id);
 
       return next;
     });
 
-    onShowToast(`📥 Evento "${event.nome || event.titulo || event.id}" injetado nos despachos pendentes!`);
+    onClose();
+    onShowToast(`⚡ Evento "${event.nome || event.titulo || event.id}" aberto imediatamente para deliberação!`);
   };
 
   // Executar imediatamente uma opção do evento
@@ -260,40 +263,18 @@ export const DebugEventLauncherModal: React.FC<DebugEventLauncherModalProps> = (
       next.eventoRecusaPGRAtivo = null;
       next.eventoInterferenciaPGRAtivo = null;
 
-      // Injeta também a decisão no Gabinete
-      if (!next.decisoesPendentes) next.decisoesPendentes = [];
-      next.decisoesPendentes = next.decisoesPendentes.filter(d => d.id !== 'pres_delacao_premiada');
-      next.decisoesPendentes.unshift({
-        id: 'pres_delacao_premiada',
-        titulo: 'Delação Premiada da PGR: Escândalo Ministerial',
-        subtitulo: `Delator: ${delacaoData.delatorNome} | Alvo: ${delacaoData.delatadoPrincipalNome}`,
-        categoria: 'crise',
-        urgencia: 'alta',
-        origem: 'Ministério Público Federal / PGR',
-        descricao: `O delator homologou depoimento bombardeando o Palácio do Planalto e entregando planilhas de propina no ${delacaoData.ministerioNome}.`,
-        opcoes: [
-          {
-            id: 'falar_com_pgr',
-            nome: 'Falar com a PGR',
-            texto: 'Pedir audiência reservada de emergência com o Procurador-Geral da República.',
-            efeitoDescricao: 'Tenta negociar a condução da investigação nos bastidores.',
-            efeitos: {}
-          },
-          {
-            id: 'ignorar_delacao',
-            nome: 'Ignorar a Delação',
-            texto: 'Não intervir politicamente e deixar o processo seguir o rito da Justiça.',
-            efeitoDescricao: 'Processo segue trâmite judicial padrão no MPF.',
-            efeitos: {}
-          }
-        ]
-      });
+      // Limpa qualquer resquício da delação na mesa de despachos
+      if (next.decisoesPendentes) {
+        next.decisoesPendentes = next.decisoesPendentes.filter(d => 
+          d.id !== 'pres_delacao_premiada' && !d.id.startsWith('decisao_delacao_')
+        );
+      }
 
       return next;
     });
 
     onClose();
-    onShowToast('🐀 Modal de Delação Premiada da PGR disparado com sucesso!');
+    onShowToast('🐀 Modal de Delação Premiada da PGR aberto com sucesso!');
   };
 
   const handleTriggerAudienciaPGR = () => {
