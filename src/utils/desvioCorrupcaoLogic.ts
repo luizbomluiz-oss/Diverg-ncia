@@ -133,23 +133,9 @@ export function simularDesviosMensais(state: GameState): {
 
       let chanceDeteccaoMPF = (3 + rastroIncompetencia + autonomiaFactor + (m.sobSuspeita ? 8 : 0)) * integrityShield;
 
-      // POLÍTICA: SE FOR NO PARTIDO DO PRESIDENTE:
-      // Se a PGR não tiver alta autonomia (autonomia baixa e/ou alto alinhamento ao governo),
-      // a probabilidade de a PGR descobrir/abrir inquérito sobre o partido do Presidente despenca drasticamente!
-      if (isPartidoPresidente) {
-        // Fator de blindagem política: menor autonomia e maior alinhamento reduzem a chance
-        const fatorAutonomia = Math.max(0.05, autonomiaPGR / 100);
-        const fatorIndependencia = Math.max(0.1, (100 - alinhamentoPGR) / 100);
-        const fatorPerfil = perfilPGR === 'governista' ? 0.2 : (perfilPGR === 'independente' || perfilPGR === 'operacionista' ? 1.0 : 0.6);
-
-        // Multiplica e reduz significativamente
-        chanceDeteccaoMPF = chanceDeteccaoMPF * fatorAutonomia * Math.min(1.0, (fatorIndependencia + 0.3)) * fatorPerfil;
-
-        // Se o PGR for visivelmente governista/alinhado (>60) e sem autonomia (<50), a blindagem é quase total
-        if (autonomiaPGR < 50 && (alinhamentoPGR > 60 || perfilPGR === 'governista')) {
-          chanceDeteccaoMPF = Math.min(chanceDeteccaoMPF, 0.3); // Quase impossível pegar o partido do presidente
-        }
-      }
+      // Modulação de sensibilidade da PGR baseada em autonomia e alinhamento
+      if (autonomiaPGR > 70) chanceDeteccaoMPF += 4;
+      if (alinhamentoPGR < 40) chanceDeteccaoMPF += 4;
 
       chanceDeteccaoMPF = Math.min(20, Math.max(0.1, Math.round(chanceDeteccaoMPF * 10) / 10));
 
@@ -167,9 +153,8 @@ export function simularDesviosMensais(state: GameState): {
       // Teto de inquéritos ativos simultâneos (máximo 1, ou 2 se PGR tiver autonomia extrema > 80)
       const tetoMaxInqueritos = autonomiaPGR > 80 ? 2 : 1;
 
-      // Critério PGR Autônoma: Se autonomia for alta (> 70) ou alinhamento com o governo for baixo (< 40), abre inquérito formal automaticamente!
-      const pgrAutonomoAberturaAutomatica = (autonomiaPGR > 70 || alinhamentoPGR < 40);
-      const deveAbrirInquerito = (rollDeteccao < chanceDeteccaoMPF || pgrAutonomoAberturaAutomatica) && 
+      // Abertura de inquérito é sempre probabilística (rollDeteccao < chanceDeteccaoMPF)
+      const deveAbrirInquerito = (rollDeteccao < chanceDeteccaoMPF) && 
                                  !jaInvestigado && 
                                  inqueritosAtivosCount < tetoMaxInqueritos;
 
@@ -194,8 +179,7 @@ export function simularDesviosMensais(state: GameState): {
           status: 'em_investigacao',
           faseDescricao: `Fase Inicial: Auditoria da CGU e quebra de sigilo bancário autorizada (D20: ${d20Meses} meses)`,
           relatorioEvidencias: [
-            `Auditoria do TCU apontou contratos superfaturados no ${m.pasta}.`,
-            `Relatório do COAF acusou movimentações financeiras atípicas ligadas à cúpula do ${party.sigla}.`
+            `Auditoria inicial do TCU apontou inconformidades nos contratos do ${m.pasta}.`
           ]
         };
 
@@ -207,24 +191,16 @@ export function simularDesviosMensais(state: GameState): {
         // Penalidade inicial imediata ao estourar o escândalo
         const isMesmoPartidoPres = party.sigla.toLowerCase() === next.presidente.partido.toLowerCase() ||
                                    party.id.toLowerCase() === next.presidente.partido.toLowerCase();
-        const penalidadeInicial = isMesmoPartidoPres ? 6 : 3;
+        const penalidadeInicial = isMesmoPartidoPres ? 5 : 2.5;
 
         next.popularidade.geral = Math.max(5, Number((next.popularidade.geral - penalidadeInicial).toFixed(1)));
         next.popularidade.rejeicao = Math.min(95, Number((next.popularidade.rejeicao + penalidadeInicial).toFixed(1)));
 
-        if (pgrAutonomoAberturaAutomatica && !(rollDeteccao < chanceDeteccaoMPF)) {
-          noticias.push({
-            manchete: `🚨 INQUÉRITO AUTOMÁTICO DA PGR: Em razão da alta autonomia / baixo alinhamento (Autonomia: ${autonomiaPGR}% / Alinhamento: ${alinhamentoPGR}%), o PGR ${next.pgr?.nome || 'PGR'} determinou a abertura de Inquérito Criminal no ${m.pasta} (${party.sigla})!`,
-            jornal: 'O Globo',
-            tipo: 'ruim'
-          });
-        } else {
-          noticias.push({
-            manchete: `🚨 OPERAÇÃO DO MPF: Ministério Público Federal abre inquérito para investigar esquema de desvios no ${m.pasta} (${party.sigla}). ${isMesmoPartidoPres ? '🔴 MINISTRO DO PARTIDO DO PRESIDENTE: Desgaste dobra (-6% Popularidade)!' : 'Desgaste no Planalto (-3% Popularidade)!'} D20 rolado: prazo de ${d20Meses} meses de apuração!`,
-            jornal: 'Folha de Brasília',
-            tipo: 'ruim'
-          });
-        }
+        noticias.push({
+          manchete: `🚨 OPERAÇÃO DO MPF: Ministério Público Federal abre inquérito para apurar suspeitas no ${m.pasta} (${party.sigla}). ${isMesmoPartidoPres ? '🔴 MINISTRO DO PARTIDO DO PRESIDENTE: Desgaste ampliado (-5% Popularidade)!' : 'Desgaste no Planalto (-2.5% Popularidade)!'} Prazo estimado: ${d20Meses} meses de apuração.`,
+          jornal: 'Folha de Brasília',
+          tipo: 'ruim'
+        });
       }
     }
   });
@@ -271,11 +247,11 @@ export function processarInqueritosMensais(state: GameState): {
   inqueritosAtivos.forEach(inq => {
     inq.mesesRestantes -= 1;
 
-    // ROLAGEM 1d6 MENSAL: Chance de descobrir alguém beneficiado pelo dinheiro desviado
+    // ROLAGEM 1d6 MENSAL: Chance moderada (d6 >= 5, i.e., 33%) de identificar um parlamentar vinculado
     const d6 = Math.floor(Math.random() * 6) + 1;
 
-    // Se tirar 4, 5 ou 6 no dado de 6 faces (chance de 50%)
-    if (d6 >= 4) {
+    // Apenas se tiver menos de 2 deputados vinculados por inquérito
+    if (d6 >= 5 && inq.deputadosBeneficiadosIds.length < 2) {
       // Descobrir um deputado da bancada do partido que recebeu verba
       const depsCandidatos = next.deputados.filter(
         d => d.partidoId === inq.partidoId && !inq.deputadosBeneficiadosIds.includes(d.id)
@@ -288,14 +264,14 @@ export function processarInqueritosMensais(state: GameState): {
 
         inq.deputadosBeneficiadosIds.push(depDescoberto.id);
         inq.nomesDeputadosBeneficiados.push(depDescoberto.nome);
-        inq.valorTotalDesviadoMi += Math.floor(Math.random() * 15) + 5;
+        inq.valorTotalDesviadoMi += Math.floor(Math.random() * 10) + 3;
 
         inq.relatorioEvidencias.push(
-          `Depoimento sob delação premiada e comprovantes bancários identificaram repasse ilícito de R$ 5 Mi ao Dep. ${depDescoberto.nome} (${inq.partidoSigla}-${depDescoberto.estado}).`
+          `Diligências da PF indicaram indícios de repasses ilícitos ao Dep. ${depDescoberto.nome} (${inq.partidoSigla}-${depDescoberto.estado}).`
         );
 
         noticias.push({
-          manchete: `🕵️ VAZAMENTO DO MPF (1d6 rolado: ${d6}): Polícia Federal intercepta pagamentos do esquema do ${inq.ministerioNome} ao Dep. ${depDescoberto.nome} (${inq.partidoSigla})!`,
+          manchete: `🕵️ APURAÇÃO DO MPF: Polícia Federal identifica indícios de repasse do esquema do ${inq.ministerioNome} ao Dep. ${depDescoberto.nome} (${inq.partidoSigla}).`,
           jornal: 'O Antagonista',
           tipo: 'ruim'
         });
@@ -304,21 +280,31 @@ export function processarInqueritosMensais(state: GameState): {
 
     // Atualizar descrição da fase
     if (inq.mesesRestantes > 0) {
-      inq.faseDescricao = `Fase de Oitivas e Perícias: ${inq.nomesDeputadosBeneficiados.length} parlamentares identificados. Restam ${inq.mesesRestantes} meses de apuração.`;
+      inq.faseDescricao = `Fase de Oitivas e Perícias: ${inq.nomesDeputadosBeneficiados.length} parlamentares investigados. Restam ${inq.mesesRestantes} meses de apuração.`;
     } else {
       // PRAZO DA INVESTIGAÇÃO ENCERRADO
-      const temProvas = inq.deputadosBeneficiadosIds.length > 0 || inq.relatorioEvidencias.length > 0;
+      const deputadosEncontrados = inq.deputadosBeneficiadosIds.length;
       const autonomiaPGR = next.pgr?.autonomia || 50;
       const alinhamentoPGR = next.pgr?.alinhamentoGoverno || 50;
 
-      // PGR Autônomo - Decisão Determinística:
-      // Se não houver provas, arquiva. Se houver provas mas o PGR for muito governista/alinhado e de baixa autonomia, ele engaveta (arquiva). Caso contrário, envia a denúncia para o STF.
-      const deveArquivar = !temProvas || (alinhamentoPGR > 60 && autonomiaPGR < 50);
+      // Cálculo probabilístico e realista de Denúncia vs Arquivamento
+      let chanceDenunciar = 30; // Base 30%
+      if (deputadosEncontrados >= 2) chanceDenunciar += 25;
+      else if (deputadosEncontrados === 1) chanceDenunciar += 10;
+      else chanceDenunciar -= 20;
+
+      if (autonomiaPGR > 70) chanceDenunciar += 15;
+      if (alinhamentoPGR > 60) chanceDenunciar -= 25;
+      if (alinhamentoPGR < 40) chanceDenunciar += 10;
+
+      chanceDenunciar = Math.min(80, Math.max(10, chanceDenunciar));
+      const rollDenuncia = Math.random() * 100;
+      const deveArquivar = rollDenuncia >= chanceDenunciar;
 
       if (deveArquivar) {
         // ARQUIVADO NA PGR: Fica guardado no arquivo da PGR
         inq.status = 'arquivado';
-        inq.faseDescricao = `Inquérito Arquivado pela PGR por insuficiência de provas ou fundamentação de ausência de justa causa.`;
+        inq.faseDescricao = `Inquérito Arquivado pela PGR por insuficiência de provas conclusivas ou ausência de justa causa penal.`;
 
         // Retira o status de investigação ativa do ministro
         const targetMin = next.ministros.find(m => m.id === inq.ministerioId);
@@ -328,7 +314,7 @@ export function processarInqueritosMensais(state: GameState): {
         next.historicoInqueritosMPF.unshift(inq);
 
         noticias.push({
-          manchete: `📁 INQUÉRITO ARQUIVADO NA PGR: Procuradoria-Geral da República determinou o arquivamento da investigação sobre a pasta do ${inq.ministerioNome} (${inq.partidoSigla}) por ausência de justa causa penal.`,
+          manchete: `📁 INQUÉRITO ARQUIVADO PELA PGR: Procuradoria-Geral da República determinou o arquivamento da investigação sobre a pasta do ${inq.ministerioNome} (${inq.partidoSigla}) por ausência de justa causa ou provas suficientes.`,
           jornal: 'Metrópoles',
           tipo: 'neutra'
         });
@@ -355,25 +341,21 @@ export function processarInqueritosMensais(state: GameState): {
   });
 
   // Evento Dinâmico de Delação Premiada:
-  // Sempre que houver uma investigação pela PGR, há 10% de chance por turno de um co-investigado delatar todos os envolvidos.
   processarDelacaoPremiadaMensal(next, noticias);
 
   return { updatedState: next, noticias };
 }
 
 /**
- * Processa a chance de 10% por turno de um co-investigado firmar Delação Premiada
- * sempre que houver investigação ativa da PGR.
- * - O delator ganha o Traço "Dedo-duro" (-50 de Opinião Geral).
- * - O delator sai da investigação penal (imunidade concedida).
- * - Abre a página/modal na tela com quem ele delatou e frase explicativa de contexto.
+ * Processa a chance por turno de um co-investigado firmar Delação Premiada
+ * sempre que houver investigação ativa da PGR (uma única vez por inquérito).
  */
 export function processarDelacaoPremiadaMensal(
   next: GameState,
   noticias: Array<{ manchete: string; jornal: string; tipo: 'boa' | 'ruim' | 'neutra' }>
 ): void {
-  // 1. Verifica se há investigações ativas da PGR
-  const inqueritosAtivos = (next.inqueritosMPF || []).filter(i => i.status === 'em_investigacao');
+  // 1. Verifica se há investigações ativas da PGR sem delação prévia
+  const inqueritosAtivos = (next.inqueritosMPF || []).filter(i => i.status === 'em_investigacao' && !i.delacaoOcorrida);
   if (inqueritosAtivos.length === 0) return;
 
   // Se já houver uma delação em aberto na tela do jogador pendente de decisão, não sobrepõe
@@ -381,12 +363,13 @@ export function processarDelacaoPremiadaMensal(
     return;
   }
 
-  // 2. Chance de 10% por turno
+  // 2. Chance realista de 4% por turno por inquérito elegível
   const roll = Math.random() * 100;
-  if (roll >= 10) return; // 10% de chance (roll < 10)
+  if (roll >= 4) return;
 
   // 3. Escolhe o inquérito ativo
   const inq = inqueritosAtivos[Math.floor(Math.random() * inqueritosAtivos.length)];
+  inq.delacaoOcorrida = true;
   const principalNome = inq.ministroNome || 'Ministro de Estado';
   const principalCargo = inq.ministerioNome ? `Ministro de Estado (${inq.ministerioNome})` : 'Ministro de Estado';
 

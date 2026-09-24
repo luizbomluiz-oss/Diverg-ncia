@@ -120,9 +120,9 @@ export const OpiniaoTab: React.FC<OpiniaoTabProps> = ({ state }) => {
   const [filterSector, setFilterSector] = useState<'todos' | 'aliados' | 'neutros' | 'criticos'>('todos');
   const [activeTab, setActiveTab] = useState<'mapa' | 'estratos' | 'setores' | 'tradeoffs'>('mapa');
 
-  const ricosVal = state.popularidade.classes.classe_ab ?? 50;
-  const mediaVal = state.popularidade.classes.classe_c ?? 50;
-  const pobresVal = state.popularidade.classes.classe_de ?? 50;
+  const ricosVal = state.popularidade?.classes?.classe_ab ?? 50;
+  const mediaVal = state.popularidade?.classes?.classe_c ?? 50;
+  const pobresVal = state.popularidade?.classes?.classe_de ?? 50;
 
   const getStatusBadge = (val: number) => {
     if (val >= 65) return { label: 'Apoio Sólido', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', icon: CheckCircle2 };

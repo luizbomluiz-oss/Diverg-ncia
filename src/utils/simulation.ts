@@ -14,6 +14,8 @@ import { simularDesviosMensais, processarInqueritosMensais, redefinirLiderancasP
 import { evaluatePromise } from './promisesLogic';
 import { processMonthlyBuildQueue, isMunicipioSlotAvailable, getOccupiedSlotsCountInMicrorregiao, getMicrorregiaoCapacity } from './industrySlotLogic';
 import { simulateMonthlyFederativeCashflow } from './federativeFiscalLogic';
+import { ensureActiveCongressionalLeadership } from './congress';
+import { resolveNumericCharacterId } from './politicianGenerator';
 import { BRAZIL_MICROREGIONS_BY_UF, BRAZIL_STATES_LOCATIONS } from '../data/brazilLocationsData';
 import { INDUSTRY_CATALOG } from '../data/industryCatalog';
 import { 
@@ -57,6 +59,37 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   next.mes += 1;
   const oldAno = next.ano;
   next.ano = Math.floor((next.mes - 1) / 12) + 1;
+
+  // Sanidade estrutural de popularidade
+  if (!next.popularidade || typeof next.popularidade !== 'object') {
+    next.popularidade = {
+      geral: 50,
+      rejeicao: 35,
+      regioes: { norte: 50, nordeste: 55, centro_oeste: 48, sudeste: 52, sul: 47 },
+      classes: { classe_ab: 45, classe_c: 50, classe_de: 55 },
+      grupos: { mercado: 50, evangelicos: 48, agro: 45, sindicatos: 55, servidores: 52, militares_seguranca: 48, operarios: 52, advogados: 50, empresarios: 50, professores: 52 },
+      historico: []
+    };
+  }
+  if (!next.popularidade.classes || typeof next.popularidade.classes !== 'object') {
+    next.popularidade.classes = { classe_ab: 45, classe_c: 50, classe_de: 55 };
+  }
+  if (next.popularidade.classes.classe_ab === undefined || next.popularidade.classes.classe_ab === null) next.popularidade.classes.classe_ab = 45;
+  if (next.popularidade.classes.classe_c === undefined || next.popularidade.classes.classe_c === null) next.popularidade.classes.classe_c = 50;
+  if (next.popularidade.classes.classe_de === undefined || next.popularidade.classes.classe_de === null) next.popularidade.classes.classe_de = 55;
+
+  if (!next.popularidade.grupos || typeof next.popularidade.grupos !== 'object') {
+    next.popularidade.grupos = { mercado: 50, evangelicos: 48, agro: 45, sindicatos: 55, servidores: 52, militares_seguranca: 48, operarios: 52, advogados: 50, empresarios: 50, professores: 52 };
+  }
+  if (!next.popularidade.regioes || typeof next.popularidade.regioes !== 'object') {
+    next.popularidade.regioes = { norte: 50, nordeste: 55, centro_oeste: 48, sudeste: 52, sul: 47 };
+  }
+  if (!Array.isArray(next.popularidade.historico)) {
+    next.popularidade.historico = [];
+  }
+
+  // Assegura que lideranças da Câmara e Senado estão ativas e não cassadas
+  ensureActiveCongressionalLeadership(next);
 
   // Check if a new fiscal/legislative year has started (Months 13, 25, 37)
   if (next.ano > oldAno || !next.planoOrcamentarioAnual) {
@@ -104,6 +137,20 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     next.congresso.relacaoPresidenteSenado = Math.round(senadoParty.lealdade);
     next.congresso.presidenteCamaraNome = camaraParty.liderBancada;
     next.congresso.presidenteSenadoNome = senadoParty.liderBancada;
+
+    const camaraDep = next.deputados?.find((d: any) => d.partidoId === camaraParty.id && !d.cassadoPeloSTF) || next.deputados?.[0];
+    const senadoSen = next.senadores?.find((s: any) => !s.cassadoPeloSTF) || next.senadores?.[0];
+
+    if (camaraDep) {
+      camaraDep.characterId = camaraDep.characterId ?? resolveNumericCharacterId(camaraDep);
+      next.congresso.presidenteCamaraOccupantId = camaraDep.characterId;
+      next.congresso.presidenteCamaraNome = camaraDep.nome;
+    }
+    if (senadoSen) {
+      senadoSen.characterId = senadoSen.characterId ?? resolveNumericCharacterId(senadoSen);
+      next.congresso.presidenteSenadoOccupantId = senadoSen.characterId;
+      next.congresso.presidenteSenadoNome = senadoSen.nome;
+    }
 
     if (!next.noticiasRecentes) next.noticiasRecentes = [];
     next.noticiasRecentes.unshift({
@@ -994,12 +1041,28 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
           inv.progresso = Math.min(100, inv.progresso + speed);
 
           if (inv.progresso >= 100 && inv.status === 'investigando') {
-            inv.status = 'denunciado';
-            legislativeNews.push({
-              manchete: `⚖️ DENÚNCIA CRIMINAL DA PGR NO STF: Procuradoria-Geral da República formaliza denúncia contra ${inv.alvoNome} por ${inv.motivo} perante o Supremo Tribunal Federal!`,
-              jornal: 'GloboNews',
-              tipo: 'ruim'
-            });
+            const autonomiaPGR = next.pgr?.autonomia || 50;
+            const alinhamentoPGR = next.pgr?.alinhamentoGoverno || 50;
+            let chanceDenuncia = 45;
+            if (autonomiaPGR > 70) chanceDenuncia += 15;
+            if (alinhamentoPGR > 60) chanceDenuncia -= 25;
+            if (alinhamentoPGR < 40) chanceDenuncia += 10;
+
+            if (Math.random() * 100 < chanceDenuncia) {
+              inv.status = 'denunciado';
+              legislativeNews.push({
+                manchete: `⚖️ DENÚNCIA CRIMINAL DA PGR NO STF: Procuradoria-Geral da República formaliza denúncia contra ${inv.alvoNome} por ${inv.motivo} perante o Supremo Tribunal Federal!`,
+                jornal: 'GloboNews',
+                tipo: 'ruim'
+              });
+            } else {
+              inv.status = 'arquivado';
+              legislativeNews.push({
+                manchete: `📁 INQUÉRITO ARQUIVADO PELA PGR: Procuradoria-Geral da República arquivou o procedimento investigatório relativo a ${inv.alvoNome} por ausência de justa causa ou provas conclusivas.`,
+                jornal: 'Agência Brasil',
+                tipo: 'neutra'
+              });
+            }
           }
         }
       });

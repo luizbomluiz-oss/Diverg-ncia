@@ -86,7 +86,7 @@ export function evaluatePromise(p: CampaignPromise | any, st: GameState): Promis
       break;
 
     case 'saude':
-      currentVal = st.popularidade.classes.classe_c || 50;
+      currentVal = st.popularidade?.classes?.classe_c || 50;
       progress = currentVal / targetVal;
       displayValue = `${currentVal.toFixed(0)}% / ${targetVal.toFixed(0)}%`;
       ongoingEffect = '+0.8 Classe C mensal, +0.6 Servidores da Saúde';

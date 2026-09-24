@@ -1586,60 +1586,60 @@ export default function App() {
 
       // Dynamic Modifiers for Profession (Buffs & Debuffs)
       if (customData.profissao && PROFESSION_PROFILES[customData.profissao]) {
-        const profImpact = PROFESSION_PROFILES[customData.profissao].impactoInicial;
-        if (profImpact.classes) {
+        const profImpact = PROFESSION_PROFILES[customData.profissao]?.impactoInicial;
+        if (profImpact?.classes) {
           Object.entries(profImpact.classes).forEach(([cls, delta]) => {
             const key = cls as SocialClass;
             fresh.popularidade.classes[key] = Math.max(5, Math.min(95, fresh.popularidade.classes[key] + (delta || 0)));
           });
         }
-        if (profImpact.grupos) {
+        if (profImpact?.grupos) {
           Object.entries(profImpact.grupos).forEach(([grp, delta]) => {
             const key = grp as SpecialGroup;
             fresh.popularidade.grupos[key] = Math.max(5, Math.min(95, (fresh.popularidade.grupos[key] || 50) + (delta || 0)));
           });
         }
-        if (profImpact.governabilidade) {
+        if (profImpact?.governabilidade) {
           fresh.congresso.relacaoPresidenteCamara = Math.max(10, Math.min(95, fresh.congresso.relacaoPresidenteCamara + profImpact.governabilidade));
           fresh.congresso.relacaoPresidenteSenado = Math.max(10, Math.min(95, fresh.congresso.relacaoPresidenteSenado + profImpact.governabilidade));
         }
-        if (profImpact.stfHarmonia) {
+        if (profImpact?.stfHarmonia) {
           fresh.stf.climaHarmonia = Math.max(15, Math.min(95, fresh.stf.climaHarmonia + profImpact.stfHarmonia));
         }
-        if (profImpact.mercadoConfianca) {
+        if (profImpact?.mercadoConfianca) {
           fresh.economia.confiancaEmpresarial = Math.max(15, Math.min(95, fresh.economia.confiancaEmpresarial + profImpact.mercadoConfianca));
         }
-        if (profImpact.orcamento) {
+        if (profImpact?.orcamento) {
           fresh.economia.orcamentoLivre = Math.max(5, fresh.economia.orcamentoLivre + profImpact.orcamento);
         }
       }
 
       // Dynamic Modifiers for Ideology (Buffs & Debuffs)
       if (customData.ideologia && IDEOLOGY_PROFILES[customData.ideologia as Ideology]) {
-        const ideoImpact = IDEOLOGY_PROFILES[customData.ideologia as Ideology].impactoInicial;
-        if (ideoImpact.classes) {
+        const ideoImpact = IDEOLOGY_PROFILES[customData.ideologia as Ideology]?.impactoInicial;
+        if (ideoImpact?.classes) {
           Object.entries(ideoImpact.classes).forEach(([cls, delta]) => {
             const key = cls as SocialClass;
             fresh.popularidade.classes[key] = Math.max(5, Math.min(95, fresh.popularidade.classes[key] + (delta || 0)));
           });
         }
-        if (ideoImpact.grupos) {
+        if (ideoImpact?.grupos) {
           Object.entries(ideoImpact.grupos).forEach(([grp, delta]) => {
             const key = grp as SpecialGroup;
             fresh.popularidade.grupos[key] = Math.max(5, Math.min(95, (fresh.popularidade.grupos[key] || 50) + (delta || 0)));
           });
         }
-        if (ideoImpact.governabilidade) {
+        if (ideoImpact?.governabilidade) {
           fresh.congresso.relacaoPresidenteCamara = Math.max(10, Math.min(95, fresh.congresso.relacaoPresidenteCamara + ideoImpact.governabilidade));
           fresh.congresso.relacaoPresidenteSenado = Math.max(10, Math.min(95, fresh.congresso.relacaoPresidenteSenado + ideoImpact.governabilidade));
         }
-        if (ideoImpact.stfHarmonia) {
+        if (ideoImpact?.stfHarmonia) {
           fresh.stf.climaHarmonia = Math.max(15, Math.min(95, fresh.stf.climaHarmonia + ideoImpact.stfHarmonia));
         }
-        if (ideoImpact.mercadoConfianca) {
+        if (ideoImpact?.mercadoConfianca) {
           fresh.economia.confiancaEmpresarial = Math.max(15, Math.min(95, fresh.economia.confiancaEmpresarial + ideoImpact.mercadoConfianca));
         }
-        if (ideoImpact.orcamento) {
+        if (ideoImpact?.orcamento) {
           fresh.economia.orcamentoLivre = Math.max(5, fresh.economia.orcamentoLivre + ideoImpact.orcamento);
         }
       }

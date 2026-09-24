@@ -24,9 +24,38 @@ export function initializeCongressOfficeSlots(state: GameState): void {
   }
 
   // Identifica ocupante da Presidência da Câmara e Senado
-  const camaraOccupantId = PRESET_CHARACTER_IDS.LIRA; // Arthur Lira
-  const senadoOccupantId = PRESET_CHARACTER_IDS.PACHECO; // Rodrigo Pacheco
+  const camaraOccupantId = state.congresso?.presidenteCamaraOccupantId ?? PRESET_CHARACTER_IDS.LIRA; // Arthur Lira
+  const senadoOccupantId = state.congresso?.presidenteSenadoOccupantId ?? PRESET_CHARACTER_IDS.PACHECO; // Rodrigo Pacheco
   const stfOccupantId = PRESET_CHARACTER_IDS.BARROSO; // Luís Roberto Barroso
+
+  if (!state.congresso) {
+    state.congresso = {
+      deputadosBase: 210,
+      deputadosCentrao: 195,
+      deputadosOposicao: 108,
+      senadoresBase: 46,
+      senadoresOposicao: 35,
+      relacaoPresidenteCamara: 50,
+      relacaoPresidenteSenado: 50,
+      presidenteCamaraNome: 'Arthur Lira',
+      presidenteSenadoNome: 'Rodrigo Pacheco',
+      presidenteCamaraOccupantId: camaraOccupantId,
+      presidenteSenadoOccupantId: senadoOccupantId,
+      membrosComissoesNomes: [],
+      governabilidade: 50,
+      emendasPagasAno: 0,
+      emendasOrcamentoTotal: 20,
+      climaCPI: 10,
+      riscoImpeachment: 5
+    };
+  } else {
+    if (!state.congresso.presidenteCamaraOccupantId) {
+      state.congresso.presidenteCamaraOccupantId = camaraOccupantId;
+    }
+    if (!state.congresso.presidenteSenadoOccupantId) {
+      state.congresso.presidenteSenadoOccupantId = senadoOccupantId;
+    }
+  }
 
   if (!state.cargoSlots) {
     state.cargoSlots = {
@@ -39,13 +68,13 @@ export function initializeCongressOfficeSlots(state: GameState): void {
       presidenciaCamara: {
         slotId: 'presidencia_camara',
         title: 'Presidência da Câmara dos Deputados',
-        currentOccupantId: camaraOccupantId,
+        currentOccupantId: state.congresso.presidenteCamaraOccupantId,
         pastOccupants: []
       },
       presidenciaSenado: {
         slotId: 'presidencia_senado',
         title: 'Presidência do Senado Federal',
-        currentOccupantId: senadoOccupantId,
+        currentOccupantId: state.congresso.presidenteSenadoOccupantId,
         pastOccupants: []
       },
       pgr: {
@@ -68,14 +97,14 @@ export function initializeCongressOfficeSlots(state: GameState): void {
       state.cargoSlots.presidenciaCamara = {
         slotId: 'presidencia_camara',
         title: 'Presidência da Câmara dos Deputados',
-        currentOccupantId: camaraOccupantId
+        currentOccupantId: state.congresso.presidenteCamaraOccupantId
       };
     }
     if (!state.cargoSlots.presidenciaSenado) {
       state.cargoSlots.presidenciaSenado = {
         slotId: 'presidencia_senado',
         title: 'Presidência do Senado Federal',
-        currentOccupantId: senadoOccupantId
+        currentOccupantId: state.congresso.presidenteSenadoOccupantId
       };
     }
     if (!state.cargoSlots.pgr) {
@@ -136,6 +165,81 @@ export function initializeCongressOfficeSlots(state: GameState): void {
         l.votedAgainst = [];
       }
     });
+  }
+
+  // Assegura que lideranças da Câmara e do Senado não estão cassadas
+  ensureActiveCongressionalLeadership(state);
+}
+
+/**
+ * Garante que a Presidência da Câmara e do Senado estejam ocupadas por parlamentares ativos e não cassados.
+ * Se o ocupante atual foi cassado pelo STF, realiza a sucessão regimental imediata.
+ */
+export function ensureActiveCongressionalLeadership(state: GameState): void {
+  if (!state) return;
+  if (!state.congresso) {
+    state.congresso = {
+      deputadosBase: 210,
+      deputadosCentrao: 195,
+      deputadosOposicao: 108,
+      senadoresBase: 46,
+      senadoresOposicao: 35,
+      relacaoPresidenteCamara: 50,
+      relacaoPresidenteSenado: 50,
+      presidenteCamaraNome: 'Arthur Lira',
+      presidenteSenadoNome: 'Rodrigo Pacheco',
+      presidenteCamaraOccupantId: PRESET_CHARACTER_IDS.LIRA,
+      presidenteSenadoOccupantId: PRESET_CHARACTER_IDS.PACHECO,
+      membrosComissoesNomes: [],
+      governabilidade: 50,
+      emendasPagasAno: 0,
+      emendasOrcamentoTotal: 20,
+      climaCPI: 10,
+      riscoImpeachment: 5
+    };
+  }
+
+  if (!state.deputados) state.deputados = [];
+  if (!state.senadores) state.senadores = [];
+
+  // Verifica se o presidente da Câmara atual foi cassado
+  const camaraId = state.congresso.presidenteCamaraOccupantId ?? PRESET_CHARACTER_IDS.LIRA;
+  const camaraDep = state.deputados.find(d => d.characterId === Number(camaraId) || d.id === String(camaraId) || d.nome === state.congresso.presidenteCamaraNome);
+  const isCamaraCassado = camaraDep?.cassadoPeloSTF || state.politicosCassados?.some(c => c.id === camaraDep?.id || c.nome === camaraDep?.nome || c.nome === state.congresso.presidenteCamaraNome);
+
+  if (isCamaraCassado || !camaraDep || camaraDep.cassadoPeloSTF) {
+    const novoDep = state.deputados.find(d => !d.cassadoPeloSTF && d.characterId !== PRESET_CHARACTER_IDS.LIRA) || state.deputados.find(d => !d.cassadoPeloSTF) || state.deputados[0];
+    if (novoDep) {
+      novoDep.characterId = novoDep.characterId ?? resolveNumericCharacterId(novoDep);
+      state.congresso.presidenteCamaraOccupantId = novoDep.characterId;
+      state.congresso.presidenteCamaraNome = novoDep.nome;
+      if (!state.noticiasRecentes) state.noticiasRecentes = [];
+      state.noticiasRecentes.unshift({
+        manchete: `⚡ SUCESSÃO NA CÂMARA: Com a cassação de ${camaraDep?.nome || 'ex-presidente'}, a Mesa Diretora empossa o deputado ${novoDep.nome} (${novoDep.partidoId?.toUpperCase()}) como novo Presidente da Câmara dos Deputados.`,
+        jornal: 'Agência Câmara & Situation Room',
+        tipo: 'neutra'
+      });
+    }
+  }
+
+  // Verifica se o presidente do Senado atual foi cassado
+  const senadoId = state.congresso.presidenteSenadoOccupantId ?? PRESET_CHARACTER_IDS.PACHECO;
+  const senadoSen = state.senadores.find((s: any) => s.characterId === Number(senadoId) || s.id === String(senadoId) || s.nome === state.congresso.presidenteSenadoNome);
+  const isSenadoCassado = senadoSen?.cassadoPeloSTF || state.politicosCassados?.some(c => c.id === senadoSen?.id || c.nome === senadoSen?.nome || c.nome === state.congresso.presidenteSenadoNome);
+
+  if (isSenadoCassado || !senadoSen || senadoSen.cassadoPeloSTF) {
+    const novoSen = state.senadores.find((s: any) => !s.cassadoPeloSTF && s.characterId !== PRESET_CHARACTER_IDS.PACHECO) || state.senadores.find((s: any) => !s.cassadoPeloSTF) || state.senadores[0];
+    if (novoSen) {
+      novoSen.characterId = novoSen.characterId ?? resolveNumericCharacterId(novoSen);
+      state.congresso.presidenteSenadoOccupantId = novoSen.characterId;
+      state.congresso.presidenteSenadoNome = novoSen.nome;
+      if (!state.noticiasRecentes) state.noticiasRecentes = [];
+      state.noticiasRecentes.unshift({
+        manchete: `⚡ SUCESSÃO NO SENADO: Com a vacância da presidência anterior, o senador ${novoSen.nome} assume a Presidência do Senado Federal.`,
+        jornal: 'Agência Senado',
+        tipo: 'neutra'
+      });
+    }
   }
 }
 

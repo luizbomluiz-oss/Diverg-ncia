@@ -437,6 +437,10 @@ function sanitizeGameState(state: GameState): GameState {
     }
     if (!state.popularidade.classes || typeof state.popularidade.classes !== 'object') {
       state.popularidade.classes = { classe_ab: 45, classe_c: 50, classe_de: 55 };
+    } else {
+      if (state.popularidade.classes.classe_ab === undefined || state.popularidade.classes.classe_ab === null) state.popularidade.classes.classe_ab = 45;
+      if (state.popularidade.classes.classe_c === undefined || state.popularidade.classes.classe_c === null) state.popularidade.classes.classe_c = 50;
+      if (state.popularidade.classes.classe_de === undefined || state.popularidade.classes.classe_de === null) state.popularidade.classes.classe_de = 55;
     }
     if (!state.popularidade.grupos || typeof state.popularidade.grupos !== 'object') {
       state.popularidade.grupos = { mercado: 50, evangelicos: 48, agro: 45, sindicatos: 55, servidores: 52, militares_seguranca: 48, operarios: 52, advogados: 50, empresarios: 50, professores: 52 };

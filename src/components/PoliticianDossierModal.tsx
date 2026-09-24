@@ -103,6 +103,15 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
   } | null>(null);
 
   const [activeTooltip, setActiveTooltip] = useState<ActiveTooltip>(null);
+  const [showAffinitiesNetwork, setShowAffinitiesNetwork] = useState<boolean>(false);
+
+  const resolvePoliticianInfo = (pid: string) => {
+    const foundDep = (state.deputados || []).find(d => d.id === pid || String(d.characterId) === String(pid));
+    if (foundDep) return { name: foundDep.nome, party: foundDep.partidoId || foundDep.partido || 'IND' };
+    const foundMin = (state.ministros || []).find(m => m.id === pid || m.nome === pid);
+    if (foundMin) return { name: foundMin.nome, party: foundMin.partido || 'GOV' };
+    return { name: `Parlamentar #${pid.substring(0, 6)}`, party: 'IND' };
+  };
 
   // Posição arrastável do modal (inicia 45px mais alto para visualização desobstruída)
   const [position, setPosition] = useState<{ x: number; y: number }>({ x: 0, y: -45 });
@@ -129,8 +138,9 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
         partyLoyalty: initialPolitician.partyLoyalty ?? initialPolitician.lealdade ?? 75,
         personalAffinities: initialPolitician.personalAffinities
       };
-      if (!relations.personalAffinities) {
-        const initRel = initializeDeputyRelations(initialPolitician.characterId, initialPolitician.partido || 'IND', []);
+      if (!relations.personalAffinities || Object.keys(relations.personalAffinities).length === 0) {
+        const allPids = (state.deputados || []).map(d => d.id || d.characterId);
+        const initRel = initializeDeputyRelations(initialPolitician.characterId || 100, initialPolitician.partido || 'IND', allPids, initialPolitician.nome);
         relations.partyLoyalty = relations.partyLoyalty || initRel.partyLoyalty;
         relations.personalAffinities = initRel.personalAffinities;
       }
@@ -867,58 +877,82 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
                       );
                     })()}
 
-                    {/* Allies / Protegidos and Rivals / Alvos Prioritários */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                      {/* Key Allies / Protegidos (+50) */}
-                      <div className="bg-[#eaf3ed] p-3 rounded-lg border border-emerald-600/40 space-y-2">
-                        <div className="font-bold text-emerald-900 flex items-center gap-1.5 border-b border-emerald-600/30 pb-1">
-                          <span>🛡️</span>
-                          <span>Protegidos / Aliados Chave (+50)</span>
-                        </div>
-                        {currentPolitician.personalAffinities && Object.entries(currentPolitician.personalAffinities).filter(([_, sc]) => Number(sc) >= 50).length > 0 ? (
-                          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                            {Object.entries(currentPolitician.personalAffinities)
-                              .filter(([_, sc]) => Number(sc) >= 50)
-                              .sort((a, b) => Number(b[1]) - Number(a[1]))
-                              .map(([pid, sc]) => (
-                                <div key={pid} className="flex items-center justify-between bg-white/70 px-2 py-1 rounded border border-emerald-200 text-[11px]">
-                                  <span className="font-bold text-emerald-950 truncate">ID #{pid}</span>
-                                  <span className="font-mono font-bold text-emerald-700">+{sc}</span>
-                                </div>
-                              ))}
-                          </div>
-                        ) : (
-                          <div className="text-[11px] text-emerald-800/80 italic p-2 text-center">
-                            Nenhum protegido ou aliado de altíssima afinidade registrado.
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Declared Rivals / Alvos Prioritários (-50) */}
-                      <div className="bg-[#fbe8e6] p-3 rounded-lg border border-rose-600/40 space-y-2">
-                        <div className="font-bold text-rose-900 flex items-center gap-1.5 border-b border-rose-600/30 pb-1">
-                          <span>🎯</span>
-                          <span>Alvos Prioritários / Rivais (-50)</span>
-                        </div>
-                        {currentPolitician.personalAffinities && Object.entries(currentPolitician.personalAffinities).filter(([_, sc]) => Number(sc) <= -50).length > 0 ? (
-                          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                            {Object.entries(currentPolitician.personalAffinities)
-                              .filter(([_, sc]) => Number(sc) <= -50)
-                              .sort((a, b) => Number(a[1]) - Number(b[1]))
-                              .map(([pid, sc]) => (
-                                <div key={pid} className="flex items-center justify-between bg-white/70 px-2 py-1 rounded border border-rose-200 text-[11px]">
-                                  <span className="font-bold text-rose-950 truncate">ID #{pid}</span>
-                                  <span className="font-mono font-bold text-rose-700">{sc}</span>
-                                </div>
-                              ))}
-                          </div>
-                        ) : (
-                          <div className="text-[11px] text-rose-800/80 italic p-2 text-center">
-                            Nenhum alvo prioritário ou rival severo registrado.
-                          </div>
-                        )}
-                      </div>
+                    {/* Botão para Simplificar / Mostrar Rede de Alianças e Rivais */}
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={() => { sound.playClick(); setShowAffinitiesNetwork(!showAffinitiesNetwork); }}
+                        className="w-full py-2 px-3 rounded-lg bg-[#3d2512] hover:bg-[#4a2e17] text-[#ffd700] text-xs font-serif font-bold border border-[#c5a059] flex items-center justify-center gap-2 shadow cursor-pointer transition-all"
+                      >
+                        <span>{showAffinitiesNetwork ? '🔼 Ocultar Rede de Alianças e Rivais (+50 / -50)' : '👥 Ver Rede de Alianças e Rivais (+50 / -50)'}</span>
+                      </button>
                     </div>
+
+                    {showAffinitiesNetwork && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 animate-in fade-in duration-200">
+                        {/* Key Allies / Protegidos (+50) */}
+                        <div className="bg-[#eaf3ed] p-3 rounded-lg border border-emerald-600/40 space-y-2">
+                          <div className="font-bold text-emerald-900 flex items-center gap-1.5 border-b border-emerald-600/30 pb-1 text-xs">
+                            <span>🛡️</span>
+                            <span>Protegidos / Aliados Chave (+50)</span>
+                          </div>
+                          {currentPolitician.personalAffinities && Object.entries(currentPolitician.personalAffinities).filter(([_, sc]) => Number(sc) >= 50).length > 0 ? (
+                            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                              {Object.entries(currentPolitician.personalAffinities)
+                                .filter(([_, sc]) => Number(sc) >= 50)
+                                .sort((a, b) => Number(b[1]) - Number(a[1]))
+                                .map(([pid, sc]) => {
+                                  const info = resolvePoliticianInfo(pid);
+                                  return (
+                                    <div key={pid} className="flex items-center justify-between bg-white/80 px-2 py-1.5 rounded border border-emerald-200 text-[11px]">
+                                      <div className="flex items-center gap-1.5 truncate">
+                                        <span className="font-bold text-emerald-950 truncate">{info.name}</span>
+                                        <span className="text-[9px] px-1 rounded bg-emerald-100 text-emerald-800 font-mono shrink-0">{info.party}</span>
+                                      </div>
+                                      <span className="font-mono font-bold text-emerald-700 shrink-0">+{sc}</span>
+                                    </div>
+                                  );
+                                })}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-emerald-800/80 italic p-2 text-center">
+                              Nenhum protegido ou aliado de altíssima afinidade registrado.
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Declared Rivals / Alvos Prioritários (-50) */}
+                        <div className="bg-[#fbe8e6] p-3 rounded-lg border border-rose-600/40 space-y-2">
+                          <div className="font-bold text-rose-900 flex items-center gap-1.5 border-b border-rose-600/30 pb-1 text-xs">
+                            <span>🎯</span>
+                            <span>Alvos Prioritários / Rivais (-50)</span>
+                          </div>
+                          {currentPolitician.personalAffinities && Object.entries(currentPolitician.personalAffinities).filter(([_, sc]) => Number(sc) <= -50).length > 0 ? (
+                            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                              {Object.entries(currentPolitician.personalAffinities)
+                                .filter(([_, sc]) => Number(sc) <= -50)
+                                .sort((a, b) => Number(a[1]) - Number(b[1]))
+                                .map(([pid, sc]) => {
+                                  const info = resolvePoliticianInfo(pid);
+                                  return (
+                                    <div key={pid} className="flex items-center justify-between bg-white/80 px-2 py-1.5 rounded border border-rose-200 text-[11px]">
+                                      <div className="flex items-center gap-1.5 truncate">
+                                        <span className="font-bold text-rose-950 truncate">{info.name}</span>
+                                        <span className="text-[9px] px-1 rounded bg-rose-100 text-rose-800 font-mono shrink-0">{info.party}</span>
+                                      </div>
+                                      <span className="font-mono font-bold text-rose-700 shrink-0">{sc}</span>
+                                    </div>
+                                  );
+                                })}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-rose-800/80 italic p-2 text-center">
+                              Nenhum alvo prioritário ou rival severo registrado.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })()}

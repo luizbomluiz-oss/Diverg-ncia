@@ -1399,6 +1399,7 @@ export interface InqueritoMPF {
     absolve: number;
     detalhes: Array<{ ministroNome: string; voto: 'condena' | 'absolve'; motivo: string }>;
   };
+  delacaoOcorrida?: boolean;
 }
 
 export interface DelacaoPremiadaData {
