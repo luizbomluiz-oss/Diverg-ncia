@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { GameState, LawProject, LegislativeType } from '../types';
 import { sound } from '../utils/audio';
-import { X, Sparkles, Scale, Plus, CheckCircle2, Zap } from 'lucide-react';
+import { X, Sparkles, Scale, Plus, CheckCircle2, Zap, Layers, Check } from 'lucide-react';
+import { COMISSOES_PERMANENTES } from '../data/commissions';
 
 interface DebugLawEditorModalProps {
   isOpen: boolean;
@@ -93,6 +94,9 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
   const [classeC, setClasseC] = useState(10);
   const [classeDE, setClasseDE] = useState(15);
 
+  // Committees Tramitation
+  const [comissoesTramitacao, setComissoesTramitacao] = useState<string[]>(['CCJC', 'CFT', 'CDE']);
+
   if (!isOpen) return null;
 
   const handleApplyPreset = (preset: Partial<LawProject>) => {
@@ -111,6 +115,7 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
     if (preset.dificuldadeAprovacao !== undefined) setDificuldade(preset.dificuldadeAprovacao);
     if (preset.autor) setAutor(preset.autor);
     if (preset.origem) setOrigem(preset.origem);
+    if (preset.comissoesTramitacao) setComissoesTramitacao(preset.comissoesTramitacao);
     onShowToast('Preset de lei carregado com sucesso!');
   };
 
@@ -151,9 +156,9 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
       status: statusInicial,
       autor,
       origem,
-      comissaoAtual: statusInicial === 'aguardando_pauta' ? 'Aguardando Pauta no Plenário' : 'Plenário da Câmara',
-      comissoesTramitacao: ['CDE', 'CFT', 'CCJC'],
-      indiceComissaoAtual: 2,
+      comissaoAtual: statusInicial === 'aguardando_pauta' ? 'Aguardando Pauta no Plenário' : (comissoesTramitacao[0] || 'CCJC'),
+      comissoesTramitacao,
+      indiceComissaoAtual: comissoesTramitacao.length - 1,
       mesesEmDiscussao: 1,
       mesApresentacao: state.mes
     };
@@ -406,6 +411,52 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
                 className="w-full px-2 py-1 rounded bg-[#1a0c06] border border-amber-800/60 text-amber-100 text-xs font-mono text-center"
               />
             </div>
+          </div>
+        </div>
+
+        {/* Tramitacao por Comissoes */}
+        <div className="border-t border-amber-800/60 pt-4 mb-6">
+          <h3 className="text-sm font-bold text-amber-300 font-mono mb-2 uppercase tracking-wider flex items-center gap-2">
+            <Layers size={14} className="text-amber-400" />
+            Tramitação pelas Comissões (Ordem de Passagem antes do Plenário)
+          </h3>
+          <p className="text-xs text-amber-400/80 mb-3 font-mono">
+            Selecione quais comissões permanentes a proposição deve percorrer (clique para adicionar/remover):
+          </p>
+          <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-2 rounded-lg bg-[#120703] border border-amber-900/60">
+            {COMISSOES_PERMANENTES.map(com => {
+              const isSelected = comissoesTramitacao.includes(com.sigla);
+              return (
+                <button
+                  key={com.sigla}
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    if (isSelected) {
+                      if (comissoesTramitacao.length > 1) {
+                        setComissoesTramitacao(comissoesTramitacao.filter(s => s !== com.sigla));
+                      } else {
+                        onShowToast('A lei deve passar por pelo menos 1 comissão.');
+                      }
+                    } else {
+                      setComissoesTramitacao([...comissoesTramitacao, com.sigla]);
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded text-xs font-mono flex items-center gap-1.5 cursor-pointer transition-all ${
+                    isSelected 
+                      ? 'bg-amber-600 text-slate-950 font-bold border border-amber-400 shadow' 
+                      : 'bg-[#1a0c06] hover:bg-amber-950 text-amber-300 border border-amber-900/60'
+                  }`}
+                >
+                  <span>{com.icone}</span>
+                  <span>{com.sigla}</span>
+                  {isSelected && <Check size={12} />}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-2 text-xs font-mono text-amber-400/90">
+            Ordem atual de tramitação: <span className="text-amber-200 font-bold">{comissoesTramitacao.join(' ➔ ')}</span>
           </div>
         </div>
 

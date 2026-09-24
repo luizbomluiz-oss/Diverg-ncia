@@ -325,6 +325,17 @@ export default function App() {
   };
 
   useEffect(() => {
+    if (!gameState) {
+      sound.startAnthemLoop();
+    } else {
+      sound.stopAnthemLoop();
+    }
+    return () => {
+      sound.stopAnthemLoop();
+    };
+  }, [gameState]);
+
+  useEffect(() => {
     if (gameState) {
       if (gameState.isNegotiatingMinisterios && gameState.cargoJogavel !== 'PREFEITO' && gameState.cargoJogavel !== 'GOVERNADOR') {
         setIsMinisterialManagementOpen(true);

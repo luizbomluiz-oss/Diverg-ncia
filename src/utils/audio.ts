@@ -323,40 +323,92 @@ class SoundManager {
     return this.isMusicPlaying;
   }
 
-  public playAnthemNote() {
+  private anthemTimer: any = null;
+  private anthemNoteIndex = 0;
+  private anthemMelody = [
+    { freq: 392.00, duration: 400 }, // O-u-vi-ram
+    { freq: 523.25, duration: 800 },
+    { freq: 659.25, duration: 400 },
+    { freq: 783.99, duration: 800 },
+    { freq: 659.25, duration: 400 },
+    { freq: 523.25, duration: 400 },
+    { freq: 587.33, duration: 400 },
+    { freq: 659.25, duration: 800 },
+    { freq: 698.46, duration: 400 },
+    { freq: 659.25, duration: 400 },
+    { freq: 587.33, duration: 400 },
+    { freq: 523.25, duration: 400 },
+    { freq: 493.88, duration: 400 },
+    { freq: 523.25, duration: 1000 },
+    // "De um povo heroico o brado retumbante..."
+    { freq: 523.25, duration: 400 },
+    { freq: 698.46, duration: 800 },
+    { freq: 880.00, duration: 400 },
+    { freq: 783.99, duration: 800 },
+    { freq: 698.46, duration: 400 },
+    { freq: 659.25, duration: 400 },
+    { freq: 587.33, duration: 400 },
+    { freq: 523.25, duration: 800 },
+    { freq: 493.88, duration: 400 },
+    { freq: 440.00, duration: 400 },
+    { freq: 392.00, duration: 400 },
+    { freq: 349.23, duration: 1200 }
+  ];
+
+  public startAnthemLoop() {
+    if (this.anthemTimer || !this.enabled) return;
+    try {
+      this.initCtx();
+      const playNext = () => {
+        if (!this.anthemTimer) return;
+        const note = this.anthemMelody[this.anthemNoteIndex];
+        this.playCustomTone(note.freq, note.duration);
+        this.anthemNoteIndex = (this.anthemNoteIndex + 1) % this.anthemMelody.length;
+        const nextDelay = note.duration + 80;
+        this.anthemTimer = setTimeout(playNext, nextDelay);
+      };
+      playNext();
+    } catch (e) {}
+  }
+
+  public stopAnthemLoop() {
+    if (this.anthemTimer) {
+      clearTimeout(this.anthemTimer);
+      this.anthemTimer = null;
+    }
+  }
+
+  public playCustomTone(freq: number, durationMs: number) {
     if (!this.enabled || this.volume <= 0) return;
     try {
       this.initCtx();
       if (!this.ctx) return;
-      const freq = this.anthemNotes[this.anthemNoteIndex];
-      this.anthemNoteIndex = (this.anthemNoteIndex + 1) % this.anthemNotes.length;
-
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      
+
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, now);
-      
-      gain.gain.setValueAtTime(0.18 * this.volume, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-      
+
+      const durSec = durationMs / 1000;
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.2 * this.volume, now + 0.05);
+      gain.gain.setValueAtTime(0.18 * this.volume, now + durSec - 0.1);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + durSec);
+
       osc.connect(gain);
       gain.connect(this.ctx.destination);
-      
+
       osc.start(now);
-      osc.stop(now + 0.4);
-    } catch {
-      // ignore
-    }
+      osc.stop(now + durSec);
+    } catch {}
   }
 
-  private anthemNoteIndex = 0;
-  private anthemNotes = [
-    261.63, 349.23, 440.00, 523.25, 440.00, 349.23, 392.00, 440.00, 466.16, 440.00, 392.00, 349.23, 329.63, 349.23, // Medida 1
-    523.25, 698.46, 880.00, 783.99, 698.46, 659.25, 587.33, 523.25, 466.16, 440.00, 392.00, 349.23,         // Medida 2
-    392.00, 523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 698.46, 523.25, 440.00, 349.23                  // Medidas 3-4
-  ];
+  public playAnthemNote() {
+    const note = this.anthemMelody[this.anthemNoteIndex];
+    this.playCustomTone(note.freq, note.duration);
+    this.anthemNoteIndex = (this.anthemNoteIndex + 1) % this.anthemMelody.length;
+  }
 
   public nextTrack() {
     this.currentTrackIndex = (this.currentTrackIndex + 1) % MUSIC_TRACKS.length;

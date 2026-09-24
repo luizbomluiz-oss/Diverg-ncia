@@ -237,8 +237,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNewGame, onLoadGame }
           <div className="flex items-center justify-center gap-4 flex-wrap">
             <h1 
               style={{
-                textShadow: '0 4px 16px rgba(0,0,0,0.95), 0 2px 4px rgba(0,0,0,0.8)',
-                background: 'linear-gradient(180deg, #ffffff 0%, #ffe899 20%, #d4af37 60%, #906f1a 100%)',
+                textShadow: '0 2px 25px rgba(250, 204, 21, 0.45), 0 4px 16px rgba(0,0,0,0.95)',
+                background: 'linear-gradient(180deg, #ffffff 0%, #fffbeb 25%, #fde047 55%, #eab308 85%, #ca8a04 100%)',
                 WebkitBackgroundClip: 'text',
                 WebkitTextFillColor: 'transparent',
                 lineHeight: '1.25',
