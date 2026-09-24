@@ -251,12 +251,14 @@ export const EXPLICIT_PORTRAITS: Record<string, string> = {
 });
 localStorage.setItem('wiki_politician_portraits', JSON.stringify(portraitCache));
 
-export async function fetchPoliticianPortrait(keyOrName: string): Promise<string> {
-  if (EXPLICIT_PORTRAITS[keyOrName]) {
-    return EXPLICIT_PORTRAITS[keyOrName];
+export async function fetchPoliticianPortrait(keyOrName: string | number | undefined | null): Promise<string> {
+  if (!keyOrName) return 'https://ui-avatars.com/api/?name=Politico&background=0f172a&color=fbbf24&size=250&bold=true';
+  const strKey = String(keyOrName);
+  if (EXPLICIT_PORTRAITS[strKey]) {
+    return EXPLICIT_PORTRAITS[strKey];
   }
 
-  const searchName = POLITICIAN_WIKI_MAP[keyOrName] || POLITICIAN_WIKI_MAP[keyOrName.toUpperCase()] || keyOrName;
+  const searchName = POLITICIAN_WIKI_MAP[strKey] || POLITICIAN_WIKI_MAP[strKey.toUpperCase()] || strKey;
   if (EXPLICIT_PORTRAITS[searchName]) {
     return EXPLICIT_PORTRAITS[searchName];
   }
@@ -289,18 +291,19 @@ export async function fetchPoliticianPortrait(keyOrName: string): Promise<string
   return fallback;
 }
 
-export function getCachedPoliticianPortrait(keyOrName: string): string {
+export function getCachedPoliticianPortrait(keyOrName: string | number | undefined | null): string {
   if (!keyOrName) return 'https://ui-avatars.com/api/?name=Politico&background=0f172a&color=fbbf24&size=250&bold=true';
+  const strKey = String(keyOrName);
   
-  if (EXPLICIT_PORTRAITS[keyOrName]) {
-    return EXPLICIT_PORTRAITS[keyOrName];
+  if (EXPLICIT_PORTRAITS[strKey]) {
+    return EXPLICIT_PORTRAITS[strKey];
   }
 
-  let searchName = POLITICIAN_WIKI_MAP[keyOrName] || POLITICIAN_WIKI_MAP[keyOrName.toUpperCase()] || keyOrName;
+  let searchName = POLITICIAN_WIKI_MAP[strKey] || POLITICIAN_WIKI_MAP[strKey.toUpperCase()] || strKey;
 
   // If keyOrName matches a governor name directly (e.g. "Tarcísio de Freitas"), find its wiki mapping
-  if (!POLITICIAN_WIKI_MAP[keyOrName] && !EXPLICIT_PORTRAITS[keyOrName]) {
-    const foundEntry = Object.entries(POLITICIAN_WIKI_MAP).find(([k, v]) => v.toLowerCase() === keyOrName.toLowerCase());
+  if (!POLITICIAN_WIKI_MAP[strKey] && !EXPLICIT_PORTRAITS[strKey]) {
+    const foundEntry = Object.entries(POLITICIAN_WIKI_MAP).find(([k, v]) => v.toLowerCase() === strKey.toLowerCase());
     if (foundEntry) {
       searchName = foundEntry[1];
     }
