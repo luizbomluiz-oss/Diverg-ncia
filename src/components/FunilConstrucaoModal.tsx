@@ -10,8 +10,9 @@ import {
   DeficitProductItem,
   MicroregionProductivityItem
 } from '../utils/investmentFunnelLogic';
-import { queueIndustryConstruction } from '../utils/industrySlotLogic';
+import { queueIndustryConstruction, swapIndustryInMunicipality, decreaseOrCancelIndustryLevel } from '../utils/industrySlotLogic';
 import { sound } from '../utils/audio';
+import { IndustryCardImage } from './IndustryCardImage';
 import { 
   Factory, 
   Building2, 
@@ -24,17 +25,19 @@ import {
   Search, 
   X, 
   Plus, 
+  Minus,
   Sparkles, 
   Clock, 
   DollarSign, 
   Zap, 
   ShieldCheck, 
   Layers, 
-  Award,
-  HardHat,
-  ChevronLeft,
-  Filter,
-  Info
+  Award, 
+  HardHat, 
+  ChevronLeft, 
+  Filter, 
+  Info,
+  RefreshCw
 } from 'lucide-react';
 
 interface FunilConstrucaoModalProps {
@@ -70,6 +73,7 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
 
   // Expansão Otimizada Automática (Construção em Lote)
   const [autoQty, setAutoQty] = useState<number>(5);
+  const [autoStrategyMode, setAutoStrategyMode] = useState<'distribuir' | 'concentrar'>('distribuir');
   const [autoSelectedIndustryId, setAutoSelectedIndustryId] = useState<string>('');
   const [batchResultModal, setBatchResultModal] = useState<BatchExpansionResult | null>(null);
 
@@ -145,6 +149,47 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
     }
   };
 
+  // Clique para substituir/trocar fábrica existente por esta fábrica (Nível 1)
+  const handleSwapIndustry = (muniId: string, muniNome: string) => {
+    if (!selectedProduct || !selectedUf || !selectedMicroItem) return;
+
+    const res = swapIndustryInMunicipality(state, {
+      uf: selectedUf,
+      microrregiaoId: selectedMicroItem.microregion.id,
+      municipioId: muniId,
+      tipoIndustriaId: selectedProduct.id,
+      nomeMunicipio: muniNome,
+      microrregiaoNome: selectedMicroItem.microregion.nome,
+      totalMunicipiosInMicrorregiao: selectedMicroItem.capacidadeTotal
+    });
+
+    if (res.success) {
+      sound.playCoin();
+      showToast(res.message, 'success');
+      if (onUpdateGameState) {
+        onUpdateGameState(res.updatedState);
+      }
+    } else {
+      sound.playDefeat();
+      showToast(res.message, 'error');
+    }
+  };
+
+  // Clique para diminuir nível ou cancelar última obra pendente no município
+  const handleDecreaseBuildingLevel = (muniId: string, muniNome: string) => {
+    const res = decreaseOrCancelIndustryLevel(state, muniId, muniNome);
+    if (res.success) {
+      sound.playClick();
+      showToast(res.message, 'success');
+      if (onUpdateGameState) {
+        onUpdateGameState(res.updatedState);
+      }
+    } else {
+      sound.playDefeat();
+      showToast(res.message, 'error');
+    }
+  };
+
   // Executa Expansão Otimizada Automática (Construção em Lote)
   const handleBatchExpansion = (industryIdToUse?: string) => {
     const targetId = industryIdToUse || autoSelectedIndustryId || selectedProductId || (deficitProducts[0]?.id || '');
@@ -153,7 +198,7 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
       return;
     }
 
-    const res = runSmartBatchExpansion(state, targetId, autoQty);
+    const res = runSmartBatchExpansion(state, targetId, autoQty, autoStrategyMode);
     if (res.success) {
       sound.playCoin();
       setBatchResultModal(res);
@@ -431,6 +476,59 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
                       <span>Confirmar Expansão ({autoQty}x)</span>
                     </button>
                   </div>
+
+                  {/* Seletor de Estratégia de Foco */}
+                  <div className="md:col-span-12 space-y-1 mt-1 pt-2.5 border-t border-slate-800/80">
+                    <label className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                      <Filter className="w-3.5 h-3.5 text-amber-400" />
+                      Foco da Construção Rápida:
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => { sound.playClick(); setAutoStrategyMode('distribuir'); }}
+                        className={`flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all ${
+                          autoStrategyMode === 'distribuir'
+                            ? 'bg-amber-500/15 border-amber-400 text-amber-200 shadow-md ring-1 ring-amber-400/30'
+                            : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                        }`}
+                      >
+                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 font-bold ${
+                          autoStrategyMode === 'distribuir' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                        }`}>
+                          📍
+                        </div>
+                        <div>
+                          <div className="text-xs font-bold">Distribuir em Novos Municípios</div>
+                          <div className="text-[10px] text-slate-400 leading-tight">
+                            Espalha 1 fábrica por município/microrregião livre pelo país.
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => { sound.playClick(); setAutoStrategyMode('concentrar'); }}
+                        className={`flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all ${
+                          autoStrategyMode === 'concentrar'
+                            ? 'bg-emerald-500/15 border-emerald-400 text-emerald-200 shadow-md ring-1 ring-emerald-400/30'
+                            : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                        }`}
+                      >
+                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 font-bold ${
+                          autoStrategyMode === 'concentrar' ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                        }`}>
+                          🏢
+                        </div>
+                        <div>
+                          <div className="text-xs font-bold">Construir / Expandir no Mesmo Município</div>
+                          <div className="text-[10px] text-slate-400 leading-tight">
+                            Expande o nível das fábricas no mesmo município até o Nível 20 (máx. eficiência).
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -494,11 +592,19 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
                     >
                       {/* BADGE DE RANKING E DÉFICIT */}
                       <div className="flex items-start justify-between gap-2 mb-2">
-                        <div className="flex items-center gap-2">
-                          <span className="w-6 h-6 rounded-md bg-slate-800 text-xs font-bold flex items-center justify-center text-slate-400">
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-6 h-6 rounded-md bg-slate-800 text-xs font-bold flex items-center justify-center text-slate-400 shrink-0">
                             #{idx + 1}
                           </span>
-                          <span className="text-2xl">{item.icone}</span>
+                          <IndustryCardImage
+                            id={item.id}
+                            name={item.nome}
+                            category={item.categoria}
+                            fallbackIcon={item.icone}
+                            size="sm"
+                            showBadgeIcon={true}
+                            className="rounded-lg shadow border border-slate-700"
+                          />
                           <div>
                             <h4 className="text-sm font-bold text-white group-hover:text-amber-300">
                               {item.nome}
@@ -834,10 +940,27 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
             <div className="space-y-4">
               <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 bg-slate-950/50 p-4 rounded-xl border border-slate-800">
                 <div className="flex-1 space-y-3">
-                  <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    <Factory className="w-5 h-5 text-amber-400" />
-                    Etapa 4: Municípios de {selectedMicroItem?.microregion.nome}
-                  </h3>
+                  <div className="flex items-center gap-3">
+                    {selectedProduct && (
+                      <IndustryCardImage
+                        id={selectedProduct.id}
+                        name={selectedProduct.nome}
+                        category={selectedProduct.categoria}
+                        fallbackIcon={selectedProduct.icone}
+                        size="md"
+                        showBadgeIcon={true}
+                        className="rounded-lg shadow border border-slate-700"
+                      />
+                    )}
+                    <div>
+                      <h3 className="text-base font-bold text-white flex items-center gap-2">
+                        Etapa 4: Municípios de {selectedMicroItem?.microregion.nome}
+                      </h3>
+                      <p className="text-xs text-amber-300 font-mono">
+                        Instalando: {selectedProduct?.nome} ({selectedProduct?.produtoGerado})
+                      </p>
+                    </div>
+                  </div>
                   <p className="text-xs text-slate-400 max-w-2xl">
                     O <strong>Novo PAC Industrial</strong> executa as obras de forma <strong>sequencial</strong> (Limite de 1 obra ativa por município e máximo de 10 simultâneas no país). Clique em <strong>"+1 Nível de Fábrica"</strong> para adicionar projetos à Fila Nacional. A contagem de tempo do Nível subsequente só iniciará após a inauguração do nível anterior.
                   </p>
@@ -937,7 +1060,7 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
                             {muniItem.status === 'em_obras' && `🏗️ Em Obras (${muniItem.mesesRestantesMin}m)`}
                             {muniItem.status === 'ativa' && `🏭 Fábrica Ativa (Nível ${muniItem.nivelAtivo})`}
                             {muniItem.status === 'bloqueado_macrorregiao' && '🔒 Tipo já construído'}
-                            {muniItem.status === 'bloqueado_municipio_cheio' && '⛔ Sem slots livres (1/1)'}
+                            {muniItem.status === 'bloqueado_municipio_cheio' && (muniItem.outraIndustriaNome ? `🔄 Ocupado (${muniItem.outraIndustriaNome})` : '⛔ 1/1 Ocupado')}
                             {muniItem.status === 'sem_instalacao' && 'Disponível'}
                           </span>
                         </div>
@@ -958,19 +1081,79 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
                         </div>
                       </div>
 
-                      {/* BOTÃO DE CONSTRUIR */}
-                      <button
-                        onClick={() => handleAddBuildingLevel(muniItem.municipio.id, muniItem.municipio.nome)}
-                        disabled={muniItem.status !== 'sem_instalacao'}
-                        className={`mt-3 w-full py-2.5 px-4 rounded-sm font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${
-                          muniItem.status === 'sem_instalacao' 
-                            ? 'bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 border border-amber-400/40 shadow-lg active:scale-[0.98]'
-                            : 'bg-slate-900/80 text-slate-500 cursor-not-allowed border border-slate-800'
-                        }`}
-                      >
-                        <Plus className="w-4 h-4 stroke-[3]" />
-                        <span>{muniItem.status === 'sem_instalacao' ? `Consignar Licitação (${selectedProduct?.custoInicialFormatado})` : 'Indisponível'}</span>
-                      </button>
+                      {/* BOTÕES DE CONSTRUIR / EXPANDIR / TROCAR / REDUZIR */}
+                      {(() => {
+                        const isSameIndustry = muniItem.nivelTotal > 0 && (muniItem.status === 'ativa' || muniItem.status === 'em_obras' || muniItem.status === 'em_ampliacao');
+                        const isAnotherIndustry = muniItem.status === 'bloqueado_municipio_cheio' && muniItem.outraIndustriaNome;
+                        const isMaxLevel = muniItem.nivelTotal >= 20;
+                        const isFree = muniItem.status === 'sem_instalacao';
+                        const isBlockedMacro = muniItem.status === 'bloqueado_macrorregiao';
+
+                        if (isSameIndustry) {
+                          return (
+                            <div className="mt-3 space-y-2">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDecreaseBuildingLevel(muniItem.municipio.id, muniItem.municipio.nome)}
+                                  className="py-2 px-3 rounded-lg bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-700/60 font-black text-xs flex items-center justify-center transition-all active:scale-95 shadow cursor-pointer shrink-0"
+                                  title={muniItem.nivelEmObras > 0 ? "Cancelar última obra pendente na fila" : "Diminuir 1 Nível / Desativar"}
+                                >
+                                  <Minus className="w-4 h-4" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={isMaxLevel}
+                                  onClick={() => handleAddBuildingLevel(muniItem.municipio.id, muniItem.municipio.nome)}
+                                  className={`flex-1 py-2 px-3 rounded-lg font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all shadow-lg active:scale-[0.98] cursor-pointer border ${
+                                    isMaxLevel 
+                                      ? 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed'
+                                      : 'bg-gradient-to-r from-emerald-700 via-emerald-600 to-emerald-700 hover:from-emerald-600 hover:to-emerald-500 text-white border-emerald-400/40'
+                                  }`}
+                                >
+                                  <Plus className="w-4 h-4 stroke-[3]" />
+                                  <span>{isMaxLevel ? 'Nível Máximo (20)' : `+1 Nível (${selectedProduct?.custoInicialFormatado})`}</span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        if (isAnotherIndustry) {
+                          return (
+                            <button
+                              onClick={() => handleSwapIndustry(muniItem.municipio.id, muniItem.municipio.nome)}
+                              className="mt-3 w-full py-2.5 px-4 rounded-sm font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-cyan-700 via-cyan-600 to-cyan-700 hover:from-cyan-600 hover:to-cyan-500 text-white border border-cyan-400/40 shadow-lg active:scale-[0.98] cursor-pointer"
+                              title={`Substituir ${muniItem.outraIndustriaNome || 'fábrica atual'} por ${selectedProduct?.nome} Nível 1`}
+                            >
+                              <RefreshCw className="w-4 h-4" />
+                              <span>Trocar Fábrica por esta (Nível 1)</span>
+                            </button>
+                          );
+                        }
+
+                        if (isFree) {
+                          return (
+                            <button
+                              onClick={() => handleAddBuildingLevel(muniItem.municipio.id, muniItem.municipio.nome)}
+                              className="mt-3 w-full py-2.5 px-4 rounded-sm font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 border border-amber-400/40 shadow-lg active:scale-[0.98] cursor-pointer"
+                            >
+                              <Plus className="w-4 h-4 stroke-[3]" />
+                              <span>Consignar Licitação ({selectedProduct?.custoInicialFormatado})</span>
+                            </button>
+                          );
+                        }
+
+                        return (
+                          <button
+                            disabled
+                            className="mt-3 w-full py-2.5 px-4 rounded-sm font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 bg-slate-900/80 text-slate-500 cursor-not-allowed border border-slate-800"
+                          >
+                            <span>{isBlockedMacro ? 'Outra cidade na micro já possui este tipo' : 'Indisponível'}</span>
+                          </button>
+                        );
+                      })()}
                     </div>
                   );
                 })}
@@ -1076,6 +1259,11 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
                               <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-semibold">
                                 {alloc.stateName} ({alloc.uf})
                               </span>
+                              {alloc.nivelAlocado && (
+                                <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">
+                                  Nível {alloc.nivelAlocado}
+                                </span>
+                              )}
                             </div>
                             <span className="text-[11px] text-slate-400">
                               Microrregião: <strong>{alloc.microrregiaoNome}</strong>

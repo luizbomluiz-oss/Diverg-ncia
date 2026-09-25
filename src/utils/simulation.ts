@@ -478,12 +478,34 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     next.economia.confiancaEmpresarial = Math.max(0, Math.round(next.economia.confiancaEmpresarial - 3));
   }
 
-  // Budget & Fiscal balance aligned dynamically with LOA and corporate production
+  // 1. Process Industrial Slots Build Queue (Fila de Construções) FIRST to update production & costs
+  const buildResult = processMonthlyBuildQueue(next);
+
+  // 2. Simulate 60 Dynamic Economy Segments & Supply Chain
+  simulateMonthlyEconomySegments(next);
+
+  // 3. Simulate Federative Fiscal Cashflow & Health
+  simulateMonthlyFederativeCashflow(next);
+
+  // 4. Sistema de Autonomia de Investimento Local
+  simulateLocalAutonomousInvestments(next);
+
+  // 5. Budget & Fiscal balance aligned dynamically with LOA, corporate production and active factory slots
   const segments = next.economiaSegmentos || [];
   let currentSumProducao = 0;
   segments.forEach(s => { currentSumProducao += s.producaoAnualBi || 0; });
   const baseSumProducao = 2450.0; // Benchmark total production of the 60 sectors
   const productionScale = currentSumProducao > 0 ? (currentSumProducao / baseSumProducao) : 1.0;
+
+  // Direct Tax Yield from Completed Operational Factories in slotsOcupados
+  let occupiedSlotsLevelSum = 0;
+  if (next.slotsOcupados && typeof next.slotsOcupados === 'object') {
+    Object.values(next.slotsOcupados).forEach((slot: any) => {
+      if (slot) occupiedSlotsLevelSum += (slot.nivel || 1);
+    });
+  }
+  // Each operational factory level generates direct corporate tax revenue (IPI, IRPJ, CSLL)
+  const factoryTaxRevenueMonthly = Number((occupiedSlotsLevelSum * 0.025 * (next.aliquotaImposto / 33.0)).toFixed(2));
 
   // Find latest promulgated budget for the current year
   const latestBudget = next.historicoOrcamentosAnuais?.find(p => p.status === 'promulgado' && p.ano === next.ano)
@@ -497,38 +519,30 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     ? latestBudget.orcamentoFinal.despesaTotalBi
     : (580.0 + (next.investimentoInfra || 20) + (next.congresso.emendasOrcamentoTotal || 30));
 
-  // Scale monthly tax revenue by dynamic corporate production
-  const taxRevenue = Number(((baseAnnualRevenue / 12) * productionScale).toFixed(1));
+  // Scale monthly tax revenue by dynamic corporate production + direct factory tax yield
+  const baseMonthlyRevenue = (baseAnnualRevenue / 12) * productionScale;
+  const taxRevenue = Number((baseMonthlyRevenue + factoryTaxRevenueMonthly).toFixed(2));
   
-  // Calculate dynamic monthly expenses
-  const monthlyExpenses = Number((baseAnnualExpenses / 12).toFixed(1));
+  // Dynamic monthly expenses including active factory construction costs
+  const baseMonthlyExpenses = baseAnnualExpenses / 12;
+  const constructionExpenseMonthly = buildResult?.custoTotalMensalBi || 0;
+  const monthlyExpenses = Number((baseMonthlyExpenses + constructionExpenseMonthly).toFixed(2));
+  
   const dynamicDiscretionaryBonus = next.emendasDisponibilizadasEsteMes;
   
-  const primaryBalance = Number((taxRevenue - monthlyExpenses - dynamicDiscretionaryBonus).toFixed(1));
+  const primaryBalance = Number((taxRevenue - monthlyExpenses - dynamicDiscretionaryBonus).toFixed(2));
   next.economia.superavitDeficit = primaryBalance;
   
   // Public Debt updates dynamically proportional to the primary surplus or deficit size
   if (primaryBalance < 0) {
     const deficitSeverity = Math.min(1.5, Math.abs(primaryBalance) / 15);
     const deltaDebt = Number((0.05 + 0.20 * deficitSeverity).toFixed(2));
-    next.economia.dividaPib = Math.min(120, Number((next.economia.dividaPib + deltaDebt).toFixed(1)));
+    next.economia.dividaPib = Math.min(120, Number((next.economia.dividaPib + deltaDebt).toFixed(2)));
   } else {
     const surplusStrength = Math.min(1.5, primaryBalance / 15);
     const deltaDebt = Number((0.05 + 0.15 * surplusStrength).toFixed(2));
-    next.economia.dividaPib = Math.max(50, Number((next.economia.dividaPib - deltaDebt).toFixed(1)));
+    next.economia.dividaPib = Math.max(50, Number((next.economia.dividaPib - deltaDebt).toFixed(2)));
   }
-
-  // Simulate 60 Dynamic Economy Segments & Supply Chain
-  simulateMonthlyEconomySegments(next);
-
-  // Simulate Federative Fiscal Cashflow & Health (Caixas Independentes, PIB Local & Decaimento Assintótico)
-  simulateMonthlyFederativeCashflow(next);
-
-  // Sistema de Autonomia de Investimento Local e Seleção Inteligente de Obras para Municípios e Estados
-  simulateLocalAutonomousInvestments(next);
-
-  // Process Industrial Slots Build Queue (Fila de Construções)
-  processMonthlyBuildQueue(next);
 
   // Reset monthly emendas budget
   next.emendasDisponibilizadasEsteMes = 0;

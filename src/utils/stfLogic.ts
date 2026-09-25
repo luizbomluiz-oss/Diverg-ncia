@@ -2,6 +2,7 @@ import { GameState, LawProject, STFJustice, Jurist, STFNominationProcess, Politi
 import { consumePresidentialAction } from './actionLogic';
 import { generateSabatinaQuestionsForJurist } from '../data/sabatinaPerguntas';
 import { JURISTAS_DATABASE } from '../data/juristasDatabase';
+import { getPoliticianDynamicAge } from './politicianEvaluator';
 
 export function rollD20(): number {
   return Math.floor(Math.random() * 20) + 1;
@@ -839,12 +840,13 @@ export function checkSTFRetirements(
     next.stf.vagasAbertas = Math.max(0, 11 - next.stf.ministros.length);
   }
 
-  // 1. Envelhecimento anual (virada do ano)
-  if (isYearTurn) {
-    next.stf.ministros.forEach(m => {
-      m.idade += 1;
-    });
-  }
+  const currentYear = 2026 + (next.ano ? next.ano - 1 : 0);
+  const currentMonth = next.mes || 1;
+
+  // 1. Atualização dinâmica e determinística de idade para todos os ministros do STF
+  next.stf.ministros.forEach(m => {
+    m.idade = getPoliticianDynamicAge(m, currentYear, currentMonth);
+  });
 
   // 2. Verificação de Aposentadoria Compulsória (Art. 40, § 1º, II da CF/88 - 75 anos)
   const remainingJustices: STFJustice[] = [];

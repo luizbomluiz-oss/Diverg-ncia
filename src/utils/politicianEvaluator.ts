@@ -25,10 +25,27 @@ export const HISTORICAL_POLITICIAN_BIRTH_MAP: Record<number, { birthYear: number
   [PRESET_CHARACTER_IDS.ALCKMIN]: { birthYear: 1952, birthMonth: 11, birthDay: 7, baseHealthModifier: 4 },
   [PRESET_CHARACTER_IDS.PACHECO]: { birthYear: 1976, birthMonth: 11, birthDay: 3, baseHealthModifier: 8 },
   [PRESET_CHARACTER_IDS.LIRA]: { birthYear: 1969, birthMonth: 6, birthDay: 25, baseHealthModifier: 4 },
-  [PRESET_CHARACTER_IDS.BARROSO]: { birthYear: 1958, birthMonth: 4, birthDay: 8, baseHealthModifier: 3 },
+  [PRESET_CHARACTER_IDS.BARROSO]: { birthYear: 1958, birthMonth: 3, birthDay: 11, baseHealthModifier: 3 },
   [PRESET_CHARACTER_IDS.MORAES]: { birthYear: 1968, birthMonth: 12, birthDay: 13, baseHealthModifier: 6 },
   [PRESET_CHARACTER_IDS.GONET]: { birthYear: 1961, birthMonth: 8, birthDay: 16, baseHealthModifier: 4 }
 };
+
+/**
+ * Tabela direta de datas de nascimento históricas por nome de Ministros do STF e autoridades públicas
+ */
+const KNOWN_JUSTICES_BIRTH: Array<{ keywords: string[]; birthYear: number; birthMonth: number }> = [
+  { keywords: ['barroso', 'luis roberto'], birthYear: 1958, birthMonth: 3 },
+  { keywords: ['fachin', 'edson'], birthYear: 1955, birthMonth: 1 },
+  { keywords: ['gilmar', 'mendes'], birthYear: 1955, birthMonth: 12 },
+  { keywords: ['carmen', 'lucia'], birthYear: 1954, birthMonth: 4 },
+  { keywords: ['fux', 'luiz fux'], birthYear: 1953, birthMonth: 4 },
+  { keywords: ['toffoli', 'dias toffoli'], birthYear: 1967, birthMonth: 11 },
+  { keywords: ['moraes', 'alexandre de moraes'], birthYear: 1968, birthMonth: 12 },
+  { keywords: ['nunes marques', 'kassio'], birthYear: 1972, birthMonth: 5 },
+  { keywords: ['mendonca', 'andre mendonca'], birthYear: 1972, birthMonth: 12 },
+  { keywords: ['zanin', 'cristiano zanin'], birthYear: 1975, birthMonth: 11 },
+  { keywords: ['dino', 'flavio dino'], birthYear: 1968, birthMonth: 4 },
+];
 
 /**
  * Calcula a idade dinâmica exata do personagem em tempo de execução com base no tempo de jogo
@@ -57,14 +74,25 @@ export function getPoliticianDynamicAge(personagem: any, currentYear: number = 2
     return Math.max(18, age);
   }
 
-  // 3. Casamento biográfico por nome histórico
-  const name = (personagem.nome || personagem.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // 3. Casamento biográfico por nome de autoridades / STF
+  const rawName = (personagem.nome || personagem.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  
+  for (const kj of KNOWN_JUSTICES_BIRTH) {
+    if (kj.keywords.some(kw => rawName.includes(kw))) {
+      let age = currentYear - kj.birthYear;
+      if (currentMonth < kj.birthMonth) {
+        age -= 1;
+      }
+      return Math.max(18, age);
+    }
+  }
+
   for (const [idStr, hist] of Object.entries(HISTORICAL_POLITICIAN_BIRTH_MAP)) {
     const preset = PRESET_POLITICIANS_MAP[Number(idStr)];
     if (preset) {
       const pName = preset.nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       const pSob = (preset.sobrenome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      if ((pName && name.includes(pName)) || (pSob && name.includes(pSob))) {
+      if ((pName && rawName.includes(pName)) || (pSob && rawName.includes(pSob))) {
         let age = currentYear - hist.birthYear;
         if (currentMonth < hist.birthMonth) {
           age -= 1;
@@ -74,13 +102,25 @@ export function getPoliticianDynamicAge(personagem: any, currentYear: number = 2
     }
   }
 
-  // 4. Se o personagem possui campo 'idade' registrado, avança com o transcorrer dos anos de jogo
-  if (typeof personagem.idade === 'number' && personagem.idade > 0) {
-    const elapsedYears = Math.max(0, currentYear - 2026);
-    return personagem.idade + elapsedYears;
+  // 4. Se o personagem possui anoNascimento registrado ou idade registrada, calcula deterministicamente a partir da baseline de 2026
+  if (typeof personagem.anoNascimento !== 'number') {
+    if (typeof personagem.idadeInicial === 'number' && personagem.idadeInicial > 0) {
+      personagem.anoNascimento = 2026 - personagem.idadeInicial;
+    } else if (typeof personagem.idade === 'number' && personagem.idade > 0) {
+      // Se a idade registrada for abusiva (devido ao bug anterior de envelhecimento mensal), normaliza
+      const baseAge = personagem.idade > 80 ? 55 : personagem.idade;
+      personagem.idadeInicial = baseAge;
+      personagem.anoNascimento = 2026 - baseAge;
+    } else {
+      personagem.anoNascimento = 1974; // 52 anos em 2026
+    }
   }
 
-  return 52;
+  let age = currentYear - personagem.anoNascimento;
+  if (personagem.mesNascimento && currentMonth < personagem.mesNascimento) {
+    age -= 1;
+  }
+  return Math.max(18, age);
 }
 
 /**

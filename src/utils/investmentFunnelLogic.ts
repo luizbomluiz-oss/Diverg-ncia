@@ -8,7 +8,8 @@ import {
   BrazilMicroregionInfo, 
   BrazilMuniInfo 
 } from '../data/brazilLocationsData';
-import { queueIndustryConstruction } from './industrySlotLogic';
+import { queueIndustryConstruction, isSameMuni } from './industrySlotLogic';
+import { MAX_FACTORY_LEVEL } from '../data/industryCatalog';
 
 export interface DeficitProductItem {
   id: string;
@@ -51,6 +52,7 @@ export interface MunicipalityFunnelItem {
   nivelTotal: number;
   mesesRestantesMin: number | null;
   status: 'sem_instalacao' | 'ativa' | 'em_obras' | 'em_ampliacao' | 'bloqueado_municipio_cheio' | 'bloqueado_macrorregiao';
+  outraIndustriaNome?: string;
 }
 
 /**
@@ -348,26 +350,19 @@ export function getMunicipalitiesStatusForFunnel(
   const slots = state.slotsOcupados || {};
   const obras = state.construcoesEmAndamento || [];
 
-  // Check if macroregion already has this industry type
-  const isTypeInMacroActive = Object.values(slots).some(
-    slot => slot.microrregiaoId === microregion.id && slot.tipoIndustriaId === industryId
-  );
-  
-  const isTypeInMacroPending = obras.some(
-    obra => obra.microrregiaoId === microregion.id && obra.tipoIndustriaId === industryId
-  );
-
-  const isMacroBlocked = isTypeInMacroActive || isTypeInMacroPending;
-
   return microregion.municipios.map(muni => {
-    const slotAtivo = slots[muni.id];
+    let slotAtivo = slots[muni.id];
+    if (!slotAtivo) {
+      slotAtivo = Object.values(slots).find(s => isSameMuni(s.municipioId, s.nomeMunicipio, muni.id, muni.nome));
+    }
+
     let nivelAtivo = 0;
     if (slotAtivo && slotAtivo.tipoIndustriaId === industryId) {
       nivelAtivo = slotAtivo.nivel || 1;
     }
 
     const obrasDoMuni = obras.filter(
-      o => String(o.municipioId) === String(muni.id) && o.tipoIndustriaId === industryId
+      o => isSameMuni(o.municipioId, o.nomeMunicipio, muni.id, muni.nome) && o.tipoIndustriaId === industryId
     );
     const nivelEmObras = obrasDoMuni.length;
     const nivelTotal = nivelAtivo + nivelEmObras;
@@ -378,21 +373,41 @@ export function getMunicipalitiesStatusForFunnel(
     }
 
     let status: MunicipalityFunnelItem['status'] = 'sem_instalacao';
-    
-    // Identifica se o município já está preenchido (qualquer indústria)
-    const pendingAnyMuni = obras.some(o => String(o.municipioId) === String(muni.id));
-    const isMuniBlocked = slotAtivo !== undefined || pendingAnyMuni;
 
-    if (nivelAtivo > 0 && nivelEmObras > 0) {
+    // Checa se o município tem OUTRA fábrica instalada de tipo diferente
+    const temOutraIndustria = slotAtivo !== undefined && slotAtivo.tipoIndustriaId !== industryId;
+    const obraOutra = obras.find(
+      o => isSameMuni(o.municipioId, o.nomeMunicipio, muni.id, muni.nome) && o.tipoIndustriaId !== industryId
+    );
+    const temObraOutraIndustria = obraOutra !== undefined;
+    const outraIndustriaNome = (temOutraIndustria ? slotAtivo?.nomeIndustria : undefined) || obraOutra?.nomeIndustria;
+
+    // Checa se OUTRA cidade da mesma microrregião possui essa fábrica
+    const macroSlotOutro = Object.values(slots).find(
+      slot => (slot.microrregiaoId === microregion.id || microregion.municipios.some(m => isSameMuni(m.id, m.nome, slot.municipioId, slot.nomeMunicipio))) &&
+              slot.tipoIndustriaId === industryId &&
+              !isSameMuni(slot.municipioId, slot.nomeMunicipio, muni.id, muni.nome)
+    );
+    const macroObraOutro = obras.find(
+      obra => (obra.microrregiaoId === microregion.id || microregion.municipios.some(m => isSameMuni(m.id, m.nome, obra.municipioId, obra.nomeMunicipio))) &&
+              obra.tipoIndustriaId === industryId &&
+              !isSameMuni(obra.municipioId, obra.nomeMunicipio, muni.id, muni.nome)
+    );
+
+    const outraCidadeNaMacroPossui = Boolean(macroSlotOutro || macroObraOutro);
+
+    if (nivelTotal >= MAX_FACTORY_LEVEL) {
+      status = 'bloqueado_municipio_cheio';
+    } else if (nivelAtivo > 0 && nivelEmObras > 0) {
       status = 'em_ampliacao';
     } else if (nivelAtivo > 0) {
       status = 'ativa';
     } else if (nivelEmObras > 0) {
       status = 'em_obras';
-    } else if (isMacroBlocked) {
-      status = 'bloqueado_macrorregiao';
-    } else if (isMuniBlocked) {
+    } else if (temOutraIndustria || temObraOutraIndustria) {
       status = 'bloqueado_municipio_cheio';
+    } else if (outraCidadeNaMacroPossui) {
+      status = 'bloqueado_macrorregiao';
     }
 
     return {
@@ -401,7 +416,8 @@ export function getMunicipalitiesStatusForFunnel(
       nivelEmObras,
       nivelTotal,
       mesesRestantesMin,
-      status
+      status,
+      outraIndustriaNome
     };
   });
 }
@@ -416,6 +432,7 @@ export interface BatchExpansionAllocation {
   custoMensalBi: number;
   lucroEstimadoBi: number;
   produtividadePct: number;
+  nivelAlocado?: number;
 }
 
 export interface BatchExpansionResult {
@@ -430,13 +447,15 @@ export interface BatchExpansionResult {
 
 /**
  * Algoritmo de Alocação Otimizada (Expansão Automática em Lote Nacional):
- * Varre o mapa nacional buscando as microrregiões ordenadas da MAIOR PRODUTIVIDADE/LUCRATIVIDADE para a MENOR.
- * Respeita travas de slots por município (0/1), macrorregião (max 1 por tipo) e capacidade orçamentária.
+ * Suporta 2 Estratégias:
+ * - 'distribuir': Prioriza espalhar novas fábricas Nível 1 em municípios livres sem instalação.
+ * - 'concentrar': Prioriza expandir +1 Nível nas fábricas já existentes no mesmo município (até Nível 20).
  */
 export function runSmartBatchExpansion(
   state: GameState,
   industryId: string,
-  requestedQuantity: number
+  requestedQuantity: number,
+  focoEstrategia: 'distribuir' | 'concentrar' = 'distribuir'
 ): BatchExpansionResult {
   let currentState = JSON.parse(JSON.stringify(state)) as GameState;
   const building = INDUSTRY_CATALOG_MAP[industryId];
@@ -490,65 +509,209 @@ export function runSmartBatchExpansion(
 
   let allocatedCount = 0;
 
-  for (const item of allRankedMicroregions) {
-    if (allocatedCount >= requestedQuantity) break;
-
+  if (focoEstrategia === 'concentrar') {
+    // ESTRATÉGIA: CONCENTRAR / EXPANDIR NO MESMO MUNICÍPIO (ATÉ NÍVEL 20)
+    // 1. Procura slots existentes deste tipo e expande seus níveis consecutivamente
     const slots = currentState.slotsOcupados || {};
-    const obras = currentState.construcoesEmAndamento || [];
+    const existingSlotsList = Object.values(slots).filter(s => s.tipoIndustriaId === industryId);
 
-    // Trava de Macrorregião: Não alocar mais de 1 fábrica do mesmo tipo na mesma macrorregião
-    const isTypeInMacroActive = Object.values(slots).some(
-      s => s.microrregiaoId === item.microregion.id && s.tipoIndustriaId === industryId
-    );
-    const isTypeInMacroPending = obras.some(
-      o => o.microrregiaoId === item.microregion.id && o.tipoIndustriaId === industryId
-    );
+    const rankedMap = new Map(allRankedMicroregions.map(r => [r.microregion.id, r]));
 
-    if (isTypeInMacroActive || isTypeInMacroPending) {
-      continue;
-    }
-
-    // Status dos municípios
-    const muniStatuses = getMunicipalitiesStatusForFunnel(currentState, item.microregion, industryId);
-    // Filtra municípios com slot livre (0/1)
-    const freeMuniItems = muniStatuses.filter(m => m.status === 'sem_instalacao');
-
-    if (freeMuniItems.length === 0) {
-      continue;
-    }
-
-    // Escolhe o melhor município da microrregião (maior PIB / desenvolvimento)
-    const bestMuni = freeMuniItems.sort((a, b) => b.municipio.pibBi - a.municipio.pibBi)[0].municipio;
-
-    // Tenta agendar obra na fila do PAC
-    const res = queueIndustryConstruction(currentState, {
-      uf: item.uf,
-      microrregiaoId: item.microregion.id,
-      municipioId: bestMuni.id,
-      tipoIndustriaId: industryId,
-      nomeMunicipio: bestMuni.nome,
-      microrregiaoNome: item.microregion.nome,
-      totalMunicipiosInMicrorregiao: item.microregion.municipios.length
+    // Ordena slots existentes da microrregião mais produtiva para a menos
+    existingSlotsList.sort((a, b) => {
+      const scoreA = rankedMap.get(a.microrregiaoId)?.score || 0;
+      const scoreB = rankedMap.get(b.microrregiaoId)?.score || 0;
+      return scoreB - scoreA;
     });
 
-    if (res.success) {
-      currentState = res.updatedState;
-      allocatedCount++;
-      allocations.push({
+    for (const slot of existingSlotsList) {
+      if (allocatedCount >= requestedQuantity) break;
+      const meta = rankedMap.get(slot.microrregiaoId);
+      if (!meta) continue;
+
+      while (allocatedCount < requestedQuantity) {
+        const res = queueIndustryConstruction(currentState, {
+          uf: slot.uf,
+          microrregiaoId: slot.microrregiaoId,
+          municipioId: slot.municipioId,
+          tipoIndustriaId: industryId,
+          nomeMunicipio: slot.nomeMunicipio,
+          microrregiaoNome: slot.microrregiaoNome
+        });
+
+        if (res.success && res.novaObra) {
+          currentState = res.updatedState;
+          allocatedCount++;
+          allocations.push({
+            uf: slot.uf,
+            stateName: meta.stateName,
+            microrregiaoId: slot.microrregiaoId,
+            microrregiaoNome: slot.microrregiaoNome || meta.microregion.nome,
+            municipioId: slot.municipioId,
+            municipioNome: slot.nomeMunicipio || slot.municipioId,
+            custoMensalBi: singleCustoMensalBi,
+            lucroEstimadoBi: meta.lucroEstimadoBi,
+            produtividadePct: meta.produtividadePct,
+            nivelAlocado: res.novaObra.nivel || 1
+          });
+        } else {
+          if (res.message.includes('Orçamento') || res.message.includes('insuficiente')) {
+            break; // Saldo do orçamento acabou
+          }
+          break; // Atingiu nível máximo (20) ou limite neste município, vai pro próximo slot
+        }
+      }
+    }
+
+    // 2. Se restar cota (sem instalações prévias ou todas no nível 20), escolhe novos municípios e foca na expansão consecutiva neles
+    if (allocatedCount < requestedQuantity) {
+      for (const item of allRankedMicroregions) {
+        if (allocatedCount >= requestedQuantity) break;
+
+        const muniStatuses = getMunicipalitiesStatusForFunnel(currentState, item.microregion, industryId);
+        const freeMuniItems = muniStatuses.filter(m => m.status === 'sem_instalacao' || m.status === 'ativa' || m.status === 'em_obras');
+
+        if (freeMuniItems.length === 0) continue;
+
+        const bestMuni = freeMuniItems.sort((a, b) => b.municipio.pibBi - a.municipio.pibBi)[0].municipio;
+
+        while (allocatedCount < requestedQuantity) {
+          const res = queueIndustryConstruction(currentState, {
+            uf: item.uf,
+            microrregiaoId: item.microregion.id,
+            municipioId: bestMuni.id,
+            tipoIndustriaId: industryId,
+            nomeMunicipio: bestMuni.nome,
+            microrregiaoNome: item.microregion.nome,
+            totalMunicipiosInMicrorregiao: item.microregion.municipios.length
+          });
+
+          if (res.success && res.novaObra) {
+            currentState = res.updatedState;
+            allocatedCount++;
+            allocations.push({
+              uf: item.uf,
+              stateName: item.stateName,
+              microrregiaoId: item.microregion.id,
+              microrregiaoNome: item.microregion.nome,
+              municipioId: bestMuni.id,
+              municipioNome: bestMuni.nome,
+              custoMensalBi: singleCustoMensalBi,
+              lucroEstimadoBi: item.lucroEstimadoBi,
+              produtividadePct: item.produtividadePct,
+              nivelAlocado: res.novaObra.nivel || 1
+            });
+          } else {
+            if (res.message.includes('Orçamento') || res.message.includes('insuficiente')) {
+              break;
+            }
+            break; // Passa para a próxima microrregião
+          }
+        }
+      }
+    }
+
+  } else {
+    // ESTRATÉGIA: DISTRIBUIR EM NOVOS MUNICÍPIOS / MICRORREGIÕES
+    for (const item of allRankedMicroregions) {
+      if (allocatedCount >= requestedQuantity) break;
+
+      const slots = currentState.slotsOcupados || {};
+      const obras = currentState.construcoesEmAndamento || [];
+
+      // Trava de Macrorregião para distribuição: Evita colocar mais de 1 fábrica do mesmo tipo no mesmo município se houver outros livres
+      const isTypeInMacroActive = Object.values(slots).some(
+        s => s.microrregiaoId === item.microregion.id && s.tipoIndustriaId === industryId
+      );
+      const isTypeInMacroPending = obras.some(
+        o => o.microrregiaoId === item.microregion.id && o.tipoIndustriaId === industryId
+      );
+
+      if (isTypeInMacroActive || isTypeInMacroPending) {
+        continue;
+      }
+
+      const muniStatuses = getMunicipalitiesStatusForFunnel(currentState, item.microregion, industryId);
+      const freeMuniItems = muniStatuses.filter(m => m.status === 'sem_instalacao');
+
+      if (freeMuniItems.length === 0) continue;
+
+      const bestMuni = freeMuniItems.sort((a, b) => b.municipio.pibBi - a.municipio.pibBi)[0].municipio;
+
+      const res = queueIndustryConstruction(currentState, {
         uf: item.uf,
-        stateName: item.stateName,
         microrregiaoId: item.microregion.id,
-        microrregiaoNome: item.microregion.nome,
         municipioId: bestMuni.id,
-        municipioNome: bestMuni.nome,
-        custoMensalBi: singleCustoMensalBi,
-        lucroEstimadoBi: item.lucroEstimadoBi,
-        produtividadePct: item.produtividadePct
+        tipoIndustriaId: industryId,
+        nomeMunicipio: bestMuni.nome,
+        microrregiaoNome: item.microregion.nome,
+        totalMunicipiosInMicrorregiao: item.microregion.municipios.length
       });
-    } else {
-      // Se falhou por limite de orçamento, interrompe o lote
-      if (res.message.includes('Orçamento Federativo Livre insuficiente')) {
-        break;
+
+      if (res.success && res.novaObra) {
+        currentState = res.updatedState;
+        allocatedCount++;
+        allocations.push({
+          uf: item.uf,
+          stateName: item.stateName,
+          microrregiaoId: item.microregion.id,
+          microrregiaoNome: item.microregion.nome,
+          municipioId: bestMuni.id,
+          municipioNome: bestMuni.nome,
+          custoMensalBi: singleCustoMensalBi,
+          lucroEstimadoBi: item.lucroEstimadoBi,
+          produtividadePct: item.produtividadePct,
+          nivelAlocado: res.novaObra.nivel || 1
+        });
+      } else {
+        if (res.message.includes('Orçamento') || res.message.includes('insuficiente')) {
+          break;
+        }
+      }
+    }
+
+    // Se ainda restarem e todas as microrregiões livres foram preenchidas, faz expansão de níveis nos existentes
+    if (allocatedCount < requestedQuantity) {
+      for (const item of allRankedMicroregions) {
+        if (allocatedCount >= requestedQuantity) break;
+
+        const muniStatuses = getMunicipalitiesStatusForFunnel(currentState, item.microregion, industryId);
+        const freeMuniItems = muniStatuses.filter(m => m.status === 'sem_instalacao' || m.status === 'ativa' || m.status === 'em_obras');
+
+        if (freeMuniItems.length === 0) continue;
+
+        const bestMuni = freeMuniItems.sort((a, b) => b.municipio.pibBi - a.municipio.pibBi)[0].municipio;
+
+        const res = queueIndustryConstruction(currentState, {
+          uf: item.uf,
+          microrregiaoId: item.microregion.id,
+          municipioId: bestMuni.id,
+          tipoIndustriaId: industryId,
+          nomeMunicipio: bestMuni.nome,
+          microrregiaoNome: item.microregion.nome,
+          totalMunicipiosInMicrorregiao: item.microregion.municipios.length
+        });
+
+        if (res.success && res.novaObra) {
+          currentState = res.updatedState;
+          allocatedCount++;
+          allocations.push({
+            uf: item.uf,
+            stateName: item.stateName,
+            microrregiaoId: item.microregion.id,
+            microrregiaoNome: item.microregion.nome,
+            municipioId: bestMuni.id,
+            municipioNome: bestMuni.nome,
+            custoMensalBi: singleCustoMensalBi,
+            lucroEstimadoBi: item.lucroEstimadoBi,
+            produtividadePct: item.produtividadePct,
+            nivelAlocado: res.novaObra.nivel || 1
+          });
+        } else {
+          if (res.message.includes('Orçamento') || res.message.includes('insuficiente')) {
+            break;
+          }
+        }
       }
     }
   }
@@ -559,15 +722,16 @@ export function runSmartBatchExpansion(
       requestedCount: requestedQuantity,
       allocatedCount: 0,
       allocations: [],
-      message: `Não foi possível agendar nenhuma unidade de ${building.nome}. Verifique o Orçamento Federativo Livre ou se todas as microrregiões mais lucrativas já possuem essa indústria.`,
+      message: `Não foi possível agendar nenhuma unidade de ${building.nome}. Verifique o saldo do orçamento ou se os municípios atingiram o nível máximo 20.`,
       updatedState: state,
       industryName: building.nome
     };
   }
 
+  const modoLabel = focoEstrategia === 'concentrar' ? 'focadas na expansão no mesmo município (até Nível 20)' : 'distribuídas em diferentes municípios';
   const message = allocatedCount === requestedQuantity
-    ? `⚡ ${allocatedCount} ${building.nome}(s) agendadas com sucesso nas ${allocatedCount} microrregiões mais lucrativas do país!`
-    : `⚡ ${allocatedCount} de ${requestedQuantity} ${building.nome}(s) agendadas (atingiu o limite do orçamento federativo ou de microrregiões disponíveis).`;
+    ? `⚡ ${allocatedCount} unidade(s) de ${building.nome} agendadas com sucesso (${modoLabel})!`
+    : `⚡ ${allocatedCount} de ${requestedQuantity} unidade(s) de ${building.nome} agendadas (${modoLabel}).`;
 
   return {
     success: true,

@@ -4,6 +4,7 @@ import { ensureEconomySegments } from '../utils/economySimulation';
 import { INDUSTRY_CATALOG_MAP } from '../data/industryCatalog';
 import { sound } from '../utils/audio';
 import { FunilConstrucaoModal } from './FunilConstrucaoModal';
+import { IndustryCardImage } from './IndustryCardImage';
 import { DebugBadge, DebugFiscalInspection } from './DebugBadge';
 import { 
   DollarSign, 
@@ -40,8 +41,12 @@ import {
   MapPin,
   Clock,
   X,
-  Coins
+  Coins,
+  Plus,
+  Minus
 } from 'lucide-react';
+
+import { cancelObraById, decreaseOrCancelIndustryLevel, queueIndustryConstruction } from '../utils/industrySlotLogic';
 
 interface EconomiaTabProps {
   state: GameState;
@@ -55,6 +60,7 @@ interface EconomiaTabProps {
   initialTargetSegmentId?: string;
   onUpdateGameState?: (newState: GameState) => void;
   onOpenLoa?: () => void;
+  onNavigateToMunicipality?: (uf: string, municipioId: string) => void;
 }
 
 type FilterCategory = 'todos' | SectorCategory | 'exportadores' | 'deficitarios' | 'insumo_critico' | 'publicos' | 'privados' | 'insumo_critico_faltante' | 'gargalo_capacidade' | 'maior_deficit_import';
@@ -66,7 +72,8 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
   onGovernmentActionOnSegment,
   initialTargetSegmentId,
   onUpdateGameState,
-  onOpenLoa
+  onOpenLoa,
+  onNavigateToMunicipality
 }) => {
   const [activeFilter, setActiveFilter] = useState<FilterCategory>('todos');
   const [searchQuery, setSearchQuery] = useState('');
@@ -446,7 +453,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
           <div className={`text-xl font-bold font-mono tabular-nums ${
             state.economia.superavitDeficit >= 0 ? 'text-emerald-400' : 'text-rose-400'
           }`}>
-            {state.economia.superavitDeficit >= 0 ? `+R$ ${state.economia.superavitDeficit.toFixed(1)} Bi` : `-R$ ${Math.abs(state.economia.superavitDeficit).toFixed(1)} Bi`}
+            {state.economia.superavitDeficit >= 0 ? `+R$ ${state.economia.superavitDeficit.toFixed(2)} Bi` : `-R$ ${Math.abs(state.economia.superavitDeficit).toFixed(2)} Bi`}
           </div>
           {/* Micro Gauge for Primary Result */}
           <div className="space-y-1 pt-0.5">
@@ -654,7 +661,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                         const ind = INDUSTRY_CATALOG_MAP[item.tipoIndustriaId];
                         const tempoTotal = ind?.tempoConstrucao || 4;
                         const mesesConcluidos = Math.max(0, tempoTotal - item.mesesRestantes);
-                        const progresso = Math.max(0, Math.min(100, Math.round((mesesConcluidos / tempoTotal) * 100)));
+                        const progresso = item.mesesRestantes <= 0 ? 100 : Math.max(0, Math.min(99, Math.round((mesesConcluidos / tempoTotal) * 100)));
                         const custoMi = (item.custoManutencaoMensal > 1_000_000
                           ? item.custoManutencaoMensal / 1_000_000
                           : item.custoManutencaoMensal * 1000).toFixed(0);
@@ -662,7 +669,13 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                         return (
                           <div
                             key={item.id}
-                            className="bg-[#0c101d]/90 border border-dashed border-slate-750 hover:border-amber-500/50 rounded-sm p-3 space-y-2.5 transition-colors shadow-sm relative"
+                            className="bg-[#0c101d]/90 border border-dashed border-slate-750 hover:border-amber-500/80 rounded-sm p-3 space-y-2.5 transition-all shadow-sm relative group cursor-pointer"
+                            onClick={() => {
+                              sound.playClick();
+                              if (onNavigateToMunicipality) {
+                                onNavigateToMunicipality(item.uf, item.municipioId);
+                              }
+                            }}
                           >
                             <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono text-amber-400 font-bold">
                               #{index + 1}
@@ -674,7 +687,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                                 </span>
                                 <div>
                                   <div className="flex items-center gap-1.5 flex-wrap">
-                                    <h4 className="text-xs font-bold text-slate-100 line-clamp-1">
+                                    <h4 className="text-xs font-bold text-slate-100 group-hover:text-amber-300 transition-colors line-clamp-1">
                                       {item.nomeIndustria || ind?.nome || 'Indústria'}
                                     </h4>
                                     <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-amber-950/60 border border-amber-700/50 text-amber-300 font-semibold uppercase">
@@ -691,8 +704,12 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                               </div>
 
                               <div className="text-right shrink-0">
-                                <span className="text-[10px] font-mono font-bold text-amber-300 bg-amber-950/70 px-1.5 py-0.5 rounded border border-amber-700/50 block whitespace-nowrap uppercase">
-                                  {item.mesesRestantes} {item.mesesRestantes === 1 ? 'mês' : 'meses'}
+                                <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border block whitespace-nowrap uppercase ${
+                                  item.mesesRestantes <= 0
+                                    ? 'text-emerald-300 bg-emerald-950/70 border-emerald-700/50'
+                                    : 'text-amber-300 bg-amber-950/70 border-amber-700/50'
+                                }`}>
+                                  {item.mesesRestantes <= 0 ? 'Concluída' : `${item.mesesRestantes} ${item.mesesRestantes === 1 ? 'mês' : 'meses'}`}
                                 </span>
                                 <span className="block text-[10px] font-mono text-slate-400 mt-0.5">
                                   R$ {custoMi} Mi/mês
@@ -713,6 +730,66 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                                   className="bg-gradient-to-r from-amber-600 via-amber-400 to-emerald-400 h-full rounded-none transition-all duration-300"
                                   style={{ width: `${progresso}%` }}
                                 />
+                              </div>
+                            </div>
+
+                            {/* Actions Footer */}
+                            <div className="flex items-center justify-between pt-1 border-t border-slate-850 text-[10px] font-mono">
+                              <span className="text-emerald-400 font-semibold hover:underline flex items-center gap-1">
+                                🔍 Inspecionar Município
+                              </span>
+                              <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                <button
+                                  type="button"
+                                  title="Diminuir nível ou cancelar obra"
+                                  onClick={() => {
+                                    sound.playClick();
+                                    const res = decreaseOrCancelIndustryLevel(state, item.municipioId);
+                                    if (res.success && onUpdateGameState) {
+                                      onUpdateGameState(res.updatedState);
+                                    }
+                                  }}
+                                  className="w-5 h-5 rounded bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-700/60 font-black flex items-center justify-center cursor-pointer active:scale-95"
+                                >
+                                  <Minus size={11} />
+                                </button>
+                                <span className="text-slate-300 font-bold px-1">
+                                  Nível {item.nivel || 1}
+                                </span>
+                                <button
+                                  type="button"
+                                  title="Aumentar +1 Nível de Expansão"
+                                  onClick={() => {
+                                    sound.playClick();
+                                    const res = queueIndustryConstruction(state, {
+                                      uf: item.uf,
+                                      microrregiaoId: item.microrregiaoId,
+                                      municipioId: item.municipioId,
+                                      tipoIndustriaId: item.tipoIndustriaId,
+                                      nomeMunicipio: item.nomeMunicipio,
+                                      microrregiaoNome: item.microrregiaoNome
+                                    });
+                                    if (res.success && onUpdateGameState) {
+                                      onUpdateGameState(res.updatedState);
+                                    }
+                                  }}
+                                  className="w-5 h-5 rounded bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/60 font-black flex items-center justify-center cursor-pointer active:scale-95"
+                                >
+                                  <Plus size={11} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    sound.playClick();
+                                    const res = cancelObraById(state, item.id);
+                                    if (res.success && onUpdateGameState) {
+                                      onUpdateGameState(res.updatedState);
+                                    }
+                                  }}
+                                  className="ml-1 px-2 py-0.5 rounded bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-700/60 font-bold transition-all cursor-pointer"
+                                >
+                                  Cancelar
+                                </button>
                               </div>
                             </div>
                           </div>
@@ -763,12 +840,19 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                         const ind = INDUSTRY_CATALOG_MAP[item.tipoIndustriaId];
                         const tempoTotal = ind?.tempoConstrucao || 4;
                         const mesesConcluidos = Math.max(0, tempoTotal - item.mesesRestantes);
-                        const progresso = Math.max(0, Math.min(100, Math.round((mesesConcluidos / tempoTotal) * 100)));
+                        const progresso = item.mesesRestantes <= 0 ? 100 : Math.max(0, Math.min(99, Math.round((mesesConcluidos / tempoTotal) * 100)));
 
                         return (
                           <div
                             key={item.id}
-                            className="bg-[#060911] border border-slate-800 rounded p-3 space-y-2 relative"
+                            className="bg-[#060911] border border-slate-800 hover:border-amber-500/80 rounded p-3 space-y-2 relative cursor-pointer group transition-all"
+                            onClick={() => {
+                              sound.playClick();
+                              setShowAllObrasModal(false);
+                              if (onNavigateToMunicipality) {
+                                onNavigateToMunicipality(item.uf, item.municipioId);
+                              }
+                            }}
                           >
                             <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-[10px] font-mono text-amber-400 font-bold">
                               #{index + 1}
@@ -778,13 +862,33 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                                 {ind?.icone || '🏗️'}
                               </span>
                               <div>
-                                <h4 className="text-xs font-bold text-slate-100">{item.nomeIndustria || ind?.nome || 'Indústria'}</h4>
+                                <h4 className="text-xs font-bold text-slate-100 group-hover:text-amber-300 transition-colors">{item.nomeIndustria || ind?.nome || 'Indústria'}</h4>
                                 <span className="text-[10px] font-mono text-amber-400">{item.nomeMunicipio} ({item.uf})</span>
                               </div>
                             </div>
-                            <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                              <span>Restante: {item.mesesRestantes} meses</span>
+                            <div className="flex justify-between items-center text-[10px] font-mono text-slate-400">
+                              <span>Restante: {item.mesesRestantes <= 0 ? 'Concluída' : `${item.mesesRestantes} meses`}</span>
                               <strong className="text-amber-400">{progresso}%</strong>
+                            </div>
+
+                            <div className="flex items-center justify-between pt-1 border-t border-slate-850 text-[10px] font-mono">
+                              <span className="text-emerald-400 font-semibold flex items-center gap-1">
+                                🔍 Inspecionar
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  sound.playClick();
+                                  const res = cancelObraById(state, item.id);
+                                  if (res.success && onUpdateGameState) {
+                                    onUpdateGameState(res.updatedState);
+                                  }
+                                }}
+                                className="px-2 py-0.5 rounded bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-700/60 font-bold transition-all cursor-pointer"
+                              >
+                                Cancelar Obra
+                              </button>
                             </div>
                           </div>
                         );
@@ -1248,10 +1352,16 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                 {/* Header Segment info */}
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-2xl p-1.5 bg-slate-900 rounded-lg border border-slate-800 group-hover:scale-110 transition-transform">
-                        {seg.icone}
-                      </span>
+                    <div className="flex items-center gap-3">
+                      <IndustryCardImage
+                        id={seg.id}
+                        name={seg.nome}
+                        category={isPrimario ? 'primario_extrativo' : isSecundario ? 'industria_base' : 'servicos_sociais'}
+                        fallbackIcon={seg.icone}
+                        size="md"
+                        showBadgeIcon={true}
+                        className="rounded-lg shadow group-hover:scale-105 transition-transform"
+                      />
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <h3 className="font-bold text-slate-100 text-sm group-hover:text-amber-300 transition-colors">
@@ -1525,10 +1635,16 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border-2 border-slate-700 rounded-2xl max-w-lg w-full p-6 text-slate-100 shadow-2xl space-y-5 animate-in fade-in zoom-in duration-200">
             <div className="flex items-start justify-between border-b border-slate-800 pb-4">
-              <div className="flex items-center gap-3">
-                <span className="text-3xl p-2 bg-slate-950 rounded-xl border border-slate-800">
-                  {selectedSegment.icone}
-                </span>
+              <div className="flex items-center gap-3.5">
+                <IndustryCardImage
+                  id={selectedSegment.id}
+                  name={selectedSegment.nome}
+                  category={selectedSegment.setor === 'primario' ? 'primario_extrativo' : selectedSegment.setor === 'secundario' ? 'industria_base' : 'servicos_sociais'}
+                  fallbackIcon={selectedSegment.icone}
+                  size="lg"
+                  showBadgeIcon={true}
+                  className="rounded-xl border border-slate-700 shadow-md"
+                />
                 <div>
                   <h3 className="text-lg font-bold text-white font-cinzel">{selectedSegment.nome}</h3>
                   <span className="text-xs text-amber-400 uppercase tracking-wider font-mono">

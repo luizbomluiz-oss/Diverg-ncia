@@ -7,7 +7,7 @@ import { INITIAL_COUNTRIES } from '../data/countries';
 import { INITIAL_ECONOMY_SEGMENTS } from '../data/economySegmentsData';
 import { BRAZIL_MICROREGIONS_BY_UF } from '../data/brazilLocationsData';
 import { calculateSocialClassesForSM } from './economySimulation';
-import { getInitialPreexistingSlots } from './industrySlotLogic';
+import { getInitialPreexistingSlots, completeWorkAndActivateFactory } from './industrySlotLogic';
 import { updateFederativeFiscalHealth } from './federativeFiscalLogic';
 import { syncAllNumericCharacterIds } from './politicianGenerator';
 import { initializeCongressOfficeSlots } from './congress';
@@ -212,11 +212,22 @@ function sanitizeGameState(state: GameState): GameState {
         updateEntityAgeAndHealth(m);
       });
     }
+    // Recupera ministros indevidamente aposentados pelo bug de envelhecimento acelerado
     if (Array.isArray(state.stf.ministrosAposentados)) {
-      state.stf.ministrosAposentados.forEach((m: any) => {
+      if (!Array.isArray(state.stf.ministros)) state.stf.ministros = [];
+      state.stf.ministrosAposentados = state.stf.ministrosAposentados.filter((m: any) => {
         ensureSTFJusticeTraits(m, true);
         updateEntityAgeAndHealth(m);
+        if (m.idade < 75 && state.stf.ministros.length < 11 && !state.stf.ministros.some((active: any) => active.id === m.id || active.nome === m.nome)) {
+          m.aposentado = false;
+          delete m.dataAposentadoria;
+          ensureSTFJusticeTraits(m, false);
+          state.stf.ministros.push(m);
+          return false;
+        }
+        return true;
       });
+      state.stf.vagasAbertas = Math.max(0, 11 - state.stf.ministros.length);
     }
   }
   if (!state.id) {
@@ -363,6 +374,17 @@ function sanitizeGameState(state: GameState): GameState {
   }
   if (!Array.isArray(state.construcoesEmAndamento)) {
     state.construcoesEmAndamento = [];
+  } else {
+    // Sanitização de obras concluídas que ainda constavam na fila
+    const pendentes = [];
+    for (const obra of state.construcoesEmAndamento) {
+      if (obra && obra.mesesRestantes <= 0) {
+        completeWorkAndActivateFactory(obra, state);
+      } else if (obra) {
+        pendentes.push(obra);
+      }
+    }
+    state.construcoesEmAndamento = pendentes;
   }
   if (!state.slotsOcupados || Object.keys(state.slotsOcupados).length === 0) {
     state.slotsOcupados = getInitialPreexistingSlots();

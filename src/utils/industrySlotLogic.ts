@@ -1,5 +1,12 @@
 import { GameState, ConstrucaoEmAndamento, SlotOcupado, IndustryBuilding } from '../types';
-import { INDUSTRY_CATALOG_MAP, calculateBuildingCost } from '../data/industryCatalog';
+import {
+  INDUSTRY_CATALOG_MAP,
+  calculateBuildingCost,
+  MAX_FACTORY_LEVEL,
+  calculateFactoryProductionByLevel,
+  calculateFactoryInputConsumptionMultiplier,
+  calculateFactoryCostByLevel
+} from '../data/industryCatalog';
 import { BRAZIL_MICROREGIONS_BY_UF } from '../data/brazilLocationsData';
 import { getBuildProgressFactor } from './federativeFiscalLogic';
 import { applyPACWorkProgress } from './gameEngine';
@@ -90,6 +97,7 @@ export function getMicrorregiaoCapacity(totalMunicipios: number): number {
 
 /**
  * Retorna a quantidade de slots ocupados (já concluídos ou em obras) em uma Microrregião.
+ * Conta o número de municípios distintos ocupados na microrregião.
  */
 export function getOccupiedSlotsCountInMicrorregiao(
   state: GameState,
@@ -107,10 +115,19 @@ export function getOccupiedSlotsCountInMicrorregiao(
     return false;
   };
 
-  const slotsConcluidos = Object.values(state.slotsOcupados || {}).filter(matchesMicro).length;
-  const slotsEmObras = (state.construcoesEmAndamento || []).filter(matchesMicro).length;
+  const occupiedMuniSet = new Set<string>();
 
-  return slotsConcluidos + slotsEmObras;
+  Object.values(state.slotsOcupados || {}).filter(matchesMicro).forEach(s => {
+    if (s.municipioId) occupiedMuniSet.add(String(s.municipioId).toLowerCase());
+    else if (s.nomeMunicipio) occupiedMuniSet.add(s.nomeMunicipio.toLowerCase());
+  });
+
+  (state.construcoesEmAndamento || []).filter(matchesMicro).forEach(o => {
+    if (o.municipioId) occupiedMuniSet.add(String(o.municipioId).toLowerCase());
+    else if (o.nomeMunicipio) occupiedMuniSet.add(o.nomeMunicipio.toLowerCase());
+  });
+
+  return occupiedMuniSet.size;
 }
 
 /**
@@ -142,11 +159,37 @@ export function isMunicipioSlotAvailable(state: GameState, municipioId: string):
 }
 
 /**
- * Obtém o status do slot de um município.
+ * Compara dois municípios de forma flexível (por ID, código IBGE ou nome).
+ */
+export function isSameMuni(
+  targetId?: string,
+  targetNome?: string,
+  queryId?: string,
+  queryNome?: string
+): boolean {
+  if (!targetId && !targetNome) return false;
+  if (!queryId && !queryNome) return false;
+
+  const tid = String(targetId || '').toLowerCase().trim();
+  const tname = String(targetNome || '').toLowerCase().trim();
+  const qid = String(queryId || '').toLowerCase().trim();
+  const qname = String(queryNome || '').toLowerCase().trim();
+
+  if (tid && qid && tid === qid) return true;
+  if (tname && qname && (tname === qname || tname.includes(qname) || qname.includes(tname))) return true;
+  if (tid && qname && (tid === qname || tid.includes(qname) || qname.includes(tid))) return true;
+  if (tname && qid && (tname === qid || tname.includes(qid) || qid.includes(tname))) return true;
+
+  return false;
+}
+
+/**
+ * Obtém o status do slot de um município (busca flexível por ID e Nome).
  */
 export function getMunicipioSlotStatus(
   state: GameState,
-  municipioId: string
+  municipioId: string,
+  municipioNome?: string
 ): {
   status: 'disponivel' | 'em_construcao' | 'ocupado';
   obraEmAndamento?: ConstrucaoEmAndamento;
@@ -154,10 +197,15 @@ export function getMunicipioSlotStatus(
   slotOcupado?: SlotOcupado;
 } {
   const obras = (state.construcoesEmAndamento || []).filter(
-    o => String(o.municipioId) === String(municipioId)
+    o => isSameMuni(o.municipioId, o.nomeMunicipio, municipioId, municipioNome)
   );
   
-  const ocupado = state.slotsOcupados && state.slotsOcupados[municipioId];
+  let ocupado: SlotOcupado | undefined = state.slotsOcupados && state.slotsOcupados[municipioId];
+  if (!ocupado && state.slotsOcupados) {
+    ocupado = Object.values(state.slotsOcupados).find(
+      s => isSameMuni(s.municipioId, s.nomeMunicipio, municipioId, municipioNome)
+    );
+  }
   
   if (ocupado) {
     return {
@@ -210,14 +258,28 @@ export function queueIndustryConstruction(
     };
   }
 
-  const existingSlot = next.slotsOcupados[params.municipioId];
+  let existingSlot = next.slotsOcupados[params.municipioId];
+  if (!existingSlot) {
+    existingSlot = Object.values(next.slotsOcupados).find(s => 
+      isSameMuni(s.municipioId, s.nomeMunicipio, params.municipioId, params.nomeMunicipio)
+    );
+  }
+
   const pendingObrasOnMuni = (next.construcoesEmAndamento || []).filter(
-    o => String(o.municipioId) === String(params.municipioId)
+    o => isSameMuni(o.municipioId, o.nomeMunicipio, params.municipioId, params.nomeMunicipio)
   );
 
-  // 1. Regra de Capacidade Máxima da Microrregião
-  if (params.totalMunicipiosInMicrorregiao) {
-    const occupied = getOccupiedSlotsCountInMicrorregiao(next, params.microrregiaoId);
+  // 1. Identifica se é uma expansão de nível (+1 Nível na mesma fábrica/obra existente) ou nova instalação
+  const isExistingSameIndustry = Boolean(existingSlot && existingSlot.tipoIndustriaId === params.tipoIndustriaId);
+  const isPendingSameIndustry = pendingObrasOnMuni.length > 0 && pendingObrasOnMuni.every(o => o.tipoIndustriaId === params.tipoIndustriaId);
+  const isExpansion = isExistingSameIndustry || isPendingSameIndustry;
+
+  // 2. Regra de Capacidade Máxima da Microrregião (Apenas para NOVOS slots em municípios não ocupados)
+  if (!isExpansion && params.totalMunicipiosInMicrorregiao) {
+    const occupied = getOccupiedSlotsCountInMicrorregiao(next, params.microrregiaoId, {
+      id: params.microrregiaoId,
+      nome: params.microrregiaoNome || ''
+    });
     const capacity = getMicrorregiaoCapacity(params.totalMunicipiosInMicrorregiao);
     if (occupied >= capacity) {
       return {
@@ -228,39 +290,77 @@ export function queueIndustryConstruction(
     }
   }
 
-  // 2. Regra de Slots por Município (Max 1 por município)
-  if (existingSlot || pendingObrasOnMuni.length > 0) {
+  let nextLevel = 1;
+
+  // 3. Regra de Slots e Nível de Expansão por Município (Max 20 por fábrica)
+  if (existingSlot) {
+    if (existingSlot.tipoIndustriaId === params.tipoIndustriaId) {
+      if ((existingSlot.nivel || 1) >= MAX_FACTORY_LEVEL) {
+        return {
+          success: false,
+          message: `A indústria ${building.nome} em ${params.nomeMunicipio || params.municipioId} já atingiu o nível máximo (Nível ${MAX_FACTORY_LEVEL}).`,
+          updatedState: state
+        };
+      }
+      nextLevel = (existingSlot.nivel || 1) + 1;
+    } else {
+      return {
+        success: false,
+        message: `O município ${params.nomeMunicipio || params.municipioId} já possui um slot ocupado por ${existingSlot.nomeIndustria}. Use a opção de troca para substituir.`,
+        updatedState: state
+      };
+    }
+  }
+
+  if (pendingObrasOnMuni.length > 0) {
+    const isSameType = pendingObrasOnMuni.every(o => o.tipoIndustriaId === params.tipoIndustriaId);
+    if (!isSameType) {
+      return {
+        success: false,
+        message: `O município ${params.nomeMunicipio || params.municipioId} já possui uma obra de outro tipo de indústria em andamento.`,
+        updatedState: state
+      };
+    }
+    
+    const maxPendingLevel = Math.max(...pendingObrasOnMuni.map(o => o.nivel || 1));
+    const maxExistingLevel = existingSlot ? (existingSlot.nivel || 1) : 0;
+    const currentMax = Math.max(maxPendingLevel, maxExistingLevel);
+
+    if (currentMax >= MAX_FACTORY_LEVEL) {
+      return {
+        success: false,
+        message: `A indústria em ${params.nomeMunicipio || params.municipioId} já atingiu ou possui obras agendadas até o nível máximo (${MAX_FACTORY_LEVEL}).`,
+        updatedState: state
+      };
+    }
+    nextLevel = currentMax + 1;
+  }
+
+  // 4. Trava de Unicidade do Tipo de Indústria por Microrregião:
+  // Apenas verifica se OUTRO município diferente na microrregião já possui esta mesma indústria
+  const isTypeInOtherMuniActive = Object.values(next.slotsOcupados).some(
+    slot => (slot.microrregiaoId === params.microrregiaoId || (params.microrregiaoNome && slot.microrregiaoNome === params.microrregiaoNome)) &&
+            slot.tipoIndustriaId === params.tipoIndustriaId &&
+            !isSameMuni(slot.municipioId, slot.nomeMunicipio, params.municipioId, params.nomeMunicipio)
+  );
+
+  const isTypeInOtherMuniPending = (next.construcoesEmAndamento || []).some(
+    obra => (obra.microrregiaoId === params.microrregiaoId || (params.microrregiaoNome && obra.microrregiaoNome === params.microrregiaoNome)) &&
+            obra.tipoIndustriaId === params.tipoIndustriaId &&
+            !isSameMuni(obra.municipioId, obra.nomeMunicipio, params.municipioId, params.nomeMunicipio)
+  );
+
+  if (isTypeInOtherMuniActive || isTypeInOtherMuniPending) {
     return {
       success: false,
-      message: `O município ${params.nomeMunicipio || params.municipioId} já possui um slot ocupado ou em obra (1/1).`,
+      message: `Outro município na microrregião ${params.microrregiaoNome || params.microrregiaoId} já possui ou está construindo uma indústria do tipo ${building.nome}.`,
       updatedState: state
     };
   }
 
-  // 3. Trava de Unicidade do Tipo de Indústria por Microrregião
-  const isTypeInMacroActive = Object.values(next.slotsOcupados).some(
-    slot => slot.microrregiaoId === params.microrregiaoId && slot.tipoIndustriaId === params.tipoIndustriaId
-  );
-  
-  const isTypeInMacroPending = (next.construcoesEmAndamento || []).some(
-    obra => obra.microrregiaoId === params.microrregiaoId && obra.tipoIndustriaId === params.tipoIndustriaId
-  );
-
-  if (isTypeInMacroActive || isTypeInMacroPending) {
-    return {
-      success: false,
-      message: `A microrregião ${params.microrregiaoNome || params.microrregiaoId} já possui uma indústria do tipo ${building.nome}.`,
-      updatedState: state
-    };
-  }
-
-  // Calcula o nível acumulado atual (Sempre será 1 agora, já que upgrades estão blocked por município)
-  const nextLevel = 1;
-
-  // Calcula custo de construção e manutenção mensal
-  const custoInfo = calculateBuildingCost(building.tempoConstrucao);
-  const custoTotal = building.custoInicial || custoInfo.custo;
-  const custoTotalBi = building.custoInicialBi || (custoTotal / 1_000_000_000);
+  // Calcula custo de construção e manutenção mensal com dobra de custo x2 por nível
+  const custoTotalBi = calculateFactoryCostByLevel(building.custoInicialBi || 1.0, nextLevel);
+  const custoTotal = Math.round(custoTotalBi * 1_000_000_000);
   const meses = building.tempoConstrucao;
   const custoManutencaoMensal = Math.round(custoTotal / meses);
   const custoMensalBi = custoManutencaoMensal / 1_000_000_000;
@@ -352,10 +452,102 @@ export function queueIndustryConstruction(
 }
 
 /**
+ * Conclui uma obra na fila e ativa operacionalmente a fábrica no slot ocupado do município,
+ * aplicando bônus de aprovação local, PIB regional, expansão do segmento e notícia.
+ */
+export function completeWorkAndActivateFactory(
+  obra: ConstrucaoEmAndamento,
+  next: GameState,
+  obrasConcluidas?: ConstrucaoEmAndamento[]
+): void {
+  if (obrasConcluidas) obrasConcluidas.push(obra);
+  if (!next.slotsOcupados) next.slotsOcupados = {};
+  if (!next.aprovacaoMunicipal) next.aprovacaoMunicipal = {};
+  if (!next.pibRegional) next.pibRegional = {};
+
+  const building = INDUSTRY_CATALOG_MAP[obra.tipoIndustriaId];
+
+  // 1. Marca o slot do município como 'ocupado' com a indústria construída
+  next.slotsOcupados[obra.municipioId] = {
+    id: obra.id,
+    uf: obra.uf,
+    microrregiaoId: obra.microrregiaoId,
+    municipioId: obra.municipioId,
+    tipoIndustriaId: obra.tipoIndustriaId,
+    nomeIndustria: building?.nome || obra.nomeIndustria || obra.tipoIndustriaId,
+    produtoFinal: building?.produtoFinal || obra.produtoFinal || 'Bens Industriais',
+    mesConclusao: next.mes,
+    anoConclusao: next.ano,
+    nomeMunicipio: obra.nomeMunicipio,
+    microrregiaoNome: obra.microrregiaoNome,
+    nivel: obra.nivel || 1
+  };
+
+  // 2. +15% de aprovação local no município
+  const currentApp = next.aprovacaoMunicipal[obra.municipioId] ?? 50;
+  next.aprovacaoMunicipal[obra.municipioId] = Math.min(100, Math.round(currentApp + 15));
+
+  // 3. Bônus para o governador do Estado (+15% de aprovação local estadual e afinidade)
+  if (Array.isArray(next.governadores)) {
+    const gov = next.governadores.find(g => g.uf === obra.uf);
+    if (gov) {
+      gov.aprovacaoLocal = Math.min(100, Math.round(gov.aprovacaoLocal + 15));
+      gov.afinidadeGoverno = Math.min(100, Math.round(gov.afinidadeGoverno + 8));
+
+      // Impacto positivo na região macro
+      if (gov.regiao && next.popularidade?.regioes && next.popularidade.regioes[gov.regiao] !== undefined) {
+        next.popularidade.regioes[gov.regiao] = Math.min(
+          100,
+          Number((next.popularidade.regioes[gov.regiao] + 2.5).toFixed(1))
+        );
+      }
+    }
+  }
+
+  // 4. Atualiza os indicadores de PIB regional
+  const pibMult = building?.multiplicadores?.pib || 1.3;
+  // Incremento no PIB regional (em % ou pontos percentuais de crescimento local)
+  const pibRegionalBonus = Number(((pibMult - 1.0) * 1.5 * (obra.nivel || 1)).toFixed(2));
+  next.pibRegional[obra.uf] = Number(
+    ((next.pibRegional[obra.uf] || 0) + pibRegionalBonus).toFixed(2)
+  );
+
+  // Leve impulso positivo no PIB Nacional proporcional
+  const pibNacionalBonus = Number((pibRegionalBonus * 0.05).toFixed(3));
+  next.economia.pibGrowth = Math.min(
+    8.5,
+    Number((next.economia.pibGrowth + pibNacionalBonus).toFixed(2))
+  );
+
+  // 5. Ativa a produção do bem final na cadeia de suprimentos / segmentos econômicos
+  if (Array.isArray(next.economiaSegmentos) && building) {
+    const seg = next.economiaSegmentos.find(s =>
+      s.id === building.id ||
+      s.produtoGerado?.toLowerCase() === building.produtoFinal.toLowerCase() ||
+      s.nome.toLowerCase() === building.nome.toLowerCase()
+    );
+    if (seg) {
+      // Produção x2 por nível (Nível 1 = 2 un/mês, Nível N = 2 * 2^(N-1))
+      const levelUnitsMonthly = calculateFactoryProductionByLevel(obra.nivel || 1);
+      seg.producaoAnualBi = Number((seg.producaoAnualBi + levelUnitsMonthly * 12).toFixed(1));
+      seg.eficienciaProducaoPct = Math.min(100, seg.eficienciaProducaoPct + 5);
+    }
+  }
+
+  // 6. Notícia no Diário Oficial e Jornais Regionais
+  if (!next.noticiasRecentes) next.noticiasRecentes = [];
+  next.noticiasRecentes.unshift({
+    manchete: `🏭 OBRA CONCLUÍDA: A instalação de ${building?.nome || obra.nomeIndustria || obra.tipoIndustriaId} Nível ${obra.nivel || 1} foi concluída com sucesso em ${obra.nomeMunicipio || obra.municipioId} (${obra.uf}). A produção de ${building?.produtoFinal || 'bens industriais'} foi ativada, gerando empregos e elevando a aprovação local.`,
+    jornal: 'Diário Oficial & Gazeta da Indústria',
+    tipo: 'boa'
+  });
+}
+
+/**
  * Processamento Mensal da Fila de Construções ('Avançar Mês'):
  * 1. Subtrai 1 mês de `mesesRestantes` de todas as obras ativas na fila.
  * 2. Subtrai o custo mensal do Orçamento Federativo.
- * 3. Quando `mesesRestantes === 0`:
+ * 3. Quando `mesesRestantes <= 0`:
  *    - Marca o slot do município como 'ocupado' com a indústria construída.
  *    - Ativa a produção do bem final, atualizando os indicadores de PIB regional e +15% de aprovação local.
  */
@@ -378,6 +570,12 @@ export function processMonthlyBuildQueue(state: GameState): {
   const municipiosComObrasAtivas = new Set<string>();
 
   for (const obra of next.construcoesEmAndamento) {
+    // Se a obra já atingiu 0 meses restantes (ou menor), conclui imediatamente!
+    if (obra.mesesRestantes <= 0) {
+      completeWorkAndActivateFactory(obra, next, obrasConcluidas);
+      continue;
+    }
+
     const isUnderLimit = obrasAtivasNoBrasil < 10 && !municipiosComObrasAtivas.has(obra.municipioId);
     
     if (isUnderLimit) {
@@ -403,86 +601,10 @@ export function processMonthlyBuildQueue(state: GameState): {
       const acceleratedProgress = applyPACWorkProgress(progressFactor, next);
       obra.mesesRestantes -= acceleratedProgress;
   
-      // Quando mesesRestantes === 0
+      // Quando mesesRestantes <= 0
       if (obra.mesesRestantes <= 0) {
-        obrasConcluidas.push(obra);
-        const building = INDUSTRY_CATALOG_MAP[obra.tipoIndustriaId];
-  
-        // 1. Marca o slot do município como 'ocupado' com a indústria construída
-        next.slotsOcupados[obra.municipioId] = {
-          id: obra.id,
-          uf: obra.uf,
-          microrregiaoId: obra.microrregiaoId,
-          municipioId: obra.municipioId,
-          tipoIndustriaId: obra.tipoIndustriaId,
-          nomeIndustria: building?.nome || obra.nomeIndustria || obra.tipoIndustriaId,
-          produtoFinal: building?.produtoFinal || obra.produtoFinal || 'Bens Industriais',
-          mesConclusao: next.mes,
-          anoConclusao: next.ano,
-          nomeMunicipio: obra.nomeMunicipio,
-          microrregiaoNome: obra.microrregiaoNome,
-          nivel: obra.nivel || 1
-        };
-  
-        // 2. +15% de aprovação local no município
-        const currentApp = next.aprovacaoMunicipal[obra.municipioId] ?? 50;
-        next.aprovacaoMunicipal[obra.municipioId] = Math.min(100, Math.round(currentApp + 15));
-  
-        // 3. Bônus para o governador do Estado (+15% de aprovação local estadual e afinidade)
-        if (Array.isArray(next.governadores)) {
-          const gov = next.governadores.find(g => g.uf === obra.uf);
-          if (gov) {
-            gov.aprovacaoLocal = Math.min(100, Math.round(gov.aprovacaoLocal + 15));
-            gov.afinidadeGoverno = Math.min(100, Math.round(gov.afinidadeGoverno + 8));
-  
-            // Impacto positivo na região macro
-            if (gov.regiao && next.popularidade?.regioes && next.popularidade.regioes[gov.regiao] !== undefined) {
-              next.popularidade.regioes[gov.regiao] = Math.min(
-                100,
-                Number((next.popularidade.regioes[gov.regiao] + 2.5).toFixed(1))
-              );
-            }
-          }
-        }
-  
-        // 4. Atualiza os indicadores de PIB regional
-        const pibMult = building?.multiplicadores?.pib || 1.3;
-        // Incremento no PIB regional (em % ou pontos percentuais de crescimento local)
-        const pibRegionalBonus = Number(((pibMult - 1.0) * 1.5 * (obra.nivel || 1)).toFixed(2));
-        next.pibRegional[obra.uf] = Number(
-          ((next.pibRegional[obra.uf] || 0) + pibRegionalBonus).toFixed(2)
-        );
-  
-        // Leve impulso positivo no PIB Nacional proporcional
-        const pibNacionalBonus = Number((pibRegionalBonus * 0.05).toFixed(3));
-        next.economia.pibGrowth = Math.min(
-          8.5,
-          Number((next.economia.pibGrowth + pibNacionalBonus).toFixed(2))
-        );
-  
-        // 5. Ativa a produção do bem final na cadeia de suprimentos / segmentos econômicos
-        if (Array.isArray(next.economiaSegmentos) && building) {
-          const seg = next.economiaSegmentos.find(s =>
-            s.produtoGerado?.toLowerCase().includes(building.produtoFinal.toLowerCase()) ||
-            building.produtoFinal.toLowerCase().includes(s.produtoGerado?.toLowerCase() || '') ||
-            s.nome.toLowerCase().includes(building.nome.toLowerCase())
-          );
-          if (seg) {
-            const addedProduction = (building.custoInicialBi || 1.0) * 0.8 * (obra.nivel || 1); // Scale with level
-            seg.producaoAnualBi = Number((seg.producaoAnualBi + addedProduction).toFixed(1));
-            seg.eficienciaProducaoPct = Math.min(100, seg.eficienciaProducaoPct + 5);
-          }
-        }
-  
-        // 6. Notícia no Diário Oficial e Jornais Regionais
-        if (!next.noticiasRecentes) next.noticiasRecentes = [];
-        next.noticiasRecentes.unshift({
-          manchete: `🏭 OBRA CONCLUÍDA: A instalação de ${building?.nome || obra.nomeIndustria || obra.tipoIndustriaId} Nível ${obra.nivel || 1} foi concluída com sucesso em ${obra.nomeMunicipio || obra.municipioId} (${obra.uf}). A produção de ${building?.produtoFinal || 'bens industriais'} foi ativada, gerando empregos e elevando a aprovação local.`,
-          jornal: 'Diário Oficial & Gazeta da Indústria',
-          tipo: 'boa'
-        });
-        
-        // Remove active municipality block for this turn so another level can't immediately consume cost, it will be active next turn
+        completeWorkAndActivateFactory(obra, next, obrasConcluidas);
+        // Remove active municipality block for this turn so another level can be active next turn
         municipiosComObrasAtivas.delete(obra.municipioId);
       } else {
         obrasRestantes.push(obra);
@@ -500,4 +622,164 @@ export function processMonthlyBuildQueue(state: GameState): {
     obrasConcluidas,
     custoTotalMensalBi
   };
+}
+
+/**
+ * Diminui o nível de uma fábrica em um município, com prioridade para cancelar a obra em andamento primeiro.
+ * Regra:
+ * 1. Se houver obra em andamento/na fila para o município (ex: construindo nível 6 para fábrica nível 5), o '-' CANCELA a obra na fila primeiro.
+ * 2. Se não houver obra pendente e a fábrica estiver ativa (ex: nível 5), o '-' diminui 1 nível (passa para nível 4).
+ * 3. Se for nível 1, desativa e remove a fábrica do município.
+ */
+export function decreaseOrCancelIndustryLevel(
+  state: GameState,
+  municipioId: string,
+  municipioNome?: string
+): {
+  success: boolean;
+  message: string;
+  updatedState: GameState;
+  actionTaken: 'construction_cancelled' | 'level_decreased' | 'factory_removed' | 'none';
+} {
+  const next = JSON.parse(JSON.stringify(state)) as GameState;
+  if (!next.construcoesEmAndamento) next.construcoesEmAndamento = [];
+  if (!next.slotsOcupados) next.slotsOcupados = {};
+
+  const pendingObrasIdx = next.construcoesEmAndamento
+    .map((o, idx) => ({ o, idx }))
+    .filter(item => isSameMuni(item.o.municipioId, item.o.nomeMunicipio, municipioId, municipioNome));
+
+  // Prioridade 1: Cancela a obra de maior nível pendente/em andamento para este município
+  if (pendingObrasIdx.length > 0) {
+    // Ordena do maior nível para o menor nível para cancelar a última expansão adicionada
+    pendingObrasIdx.sort((a, b) => (b.o.nivel || 1) - (a.o.nivel || 1));
+    const targetItem = pendingObrasIdx[0];
+    const removedObra = next.construcoesEmAndamento.splice(targetItem.idx, 1)[0];
+
+    return {
+      success: true,
+      message: `Obra de ${removedObra.nomeIndustria} em ${removedObra.nomeMunicipio || municipioNome || municipioId} foi cancelada e removida da fila.`,
+      updatedState: next,
+      actionTaken: 'construction_cancelled'
+    };
+  }
+
+  // Prioridade 2: Se não há obras pendentes, reduz o nível da fábrica ativa
+  let existingKey = municipioId;
+  let existingSlot = next.slotsOcupados[municipioId];
+  if (!existingSlot) {
+    const foundKey = Object.keys(next.slotsOcupados).find(k => 
+      isSameMuni(next.slotsOcupados[k].municipioId, next.slotsOcupados[k].nomeMunicipio, municipioId, municipioNome)
+    );
+    if (foundKey) {
+      existingKey = foundKey;
+      existingSlot = next.slotsOcupados[foundKey];
+    }
+  }
+
+  if (existingSlot) {
+    const building = INDUSTRY_CATALOG_MAP[existingSlot.tipoIndustriaId];
+    const currentLevel = existingSlot.nivel || 1;
+
+    if (currentLevel > 1) {
+      existingSlot.nivel = currentLevel - 1;
+      const baseName = building?.nome || existingSlot.tipoIndustriaId;
+      existingSlot.nomeIndustria = existingSlot.nivel > 1 
+        ? `${baseName} (Nível ${existingSlot.nivel})` 
+        : baseName;
+
+      return {
+        success: true,
+        message: `Fábrica de ${baseName} em ${existingSlot.nomeMunicipio || municipioNome || municipioId} teve seu nível reduzido para Nível ${existingSlot.nivel}.`,
+        updatedState: next,
+        actionTaken: 'level_decreased'
+      };
+    } else {
+      // Se nível é 1, remove/desativa a fábrica do município
+      const name = existingSlot.nomeIndustria;
+      delete next.slotsOcupados[existingKey];
+
+      return {
+        success: true,
+        message: `Fábrica de ${name} em ${existingSlot.nomeMunicipio || municipioNome || municipioId} foi desativada e removida do município.`,
+        updatedState: next,
+        actionTaken: 'factory_removed'
+      };
+    }
+  }
+
+  return {
+    success: false,
+    message: 'Nenhuma fábrica ativa ou obra em andamento encontrada para este município.',
+    updatedState: state,
+    actionTaken: 'none'
+  };
+}
+
+/**
+ * Cancela uma obra específica pelo ID na fila de construções.
+ */
+export function cancelObraById(
+  state: GameState,
+  obraId: string
+): {
+  success: boolean;
+  message: string;
+  updatedState: GameState;
+} {
+  const next = JSON.parse(JSON.stringify(state)) as GameState;
+  if (!next.construcoesEmAndamento) next.construcoesEmAndamento = [];
+
+  const idx = next.construcoesEmAndamento.findIndex(o => o.id === obraId);
+  if (idx !== -1) {
+    const removedObra = next.construcoesEmAndamento.splice(idx, 1)[0];
+    return {
+      success: true,
+      message: `Obra de ${removedObra.nomeIndustria} em ${removedObra.nomeMunicipio || removedObra.municipioId} cancelada com sucesso.`,
+      updatedState: next
+    };
+  }
+
+  return {
+    success: false,
+    message: 'Obra não encontrada na fila de construções.',
+    updatedState: state
+  };
+}
+
+/**
+ * Substitui a fábrica existente ou obra em andamento em um município por uma nova fábrica de Nível 1.
+ * Cancela a fila anterior do município, remove a fábrica antiga e inicia a nova licitação Nível 1.
+ */
+export function swapIndustryInMunicipality(
+  state: GameState,
+  params: StartConstructionParams
+): { success: boolean; message: string; updatedState: GameState; novaObra?: ConstrucaoEmAndamento } {
+  const next = JSON.parse(JSON.stringify(state)) as GameState;
+  if (!next.construcoesEmAndamento) next.construcoesEmAndamento = [];
+  if (!next.slotsOcupados) next.slotsOcupados = {};
+
+  // 1. Remove todas as obras pendentes do município (por id ou nome)
+  next.construcoesEmAndamento = next.construcoesEmAndamento.filter(
+    o => !isSameMuni(o.municipioId, o.nomeMunicipio, params.municipioId, params.nomeMunicipio)
+  );
+
+  // 2. Remove a fábrica instalada no slot ocupado do município
+  delete next.slotsOcupados[params.municipioId];
+  for (const k of Object.keys(next.slotsOcupados)) {
+    if (isSameMuni(next.slotsOcupados[k].municipioId, next.slotsOcupados[k].nomeMunicipio, params.municipioId, params.nomeMunicipio)) {
+      delete next.slotsOcupados[k];
+    }
+  }
+
+  // 3. Adiciona a nova fábrica nível 1 na fila de construções
+  const res = queueIndustryConstruction(next, params);
+  if (res.success) {
+    return {
+      ...res,
+      message: `Fábrica substituída com sucesso! Nova obra Nível 1 iniciada em ${params.nomeMunicipio || params.municipioId}.`
+    };
+  }
+
+  return res;
 }

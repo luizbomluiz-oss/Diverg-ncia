@@ -114,7 +114,8 @@ import {
   getMunicipioSlotStatus, 
   getOccupiedSlotsCountInMicrorregiao, 
   getAvailableSlotsCountInMicrorregiao, 
-  getMicrorregiaoCapacity 
+  getMicrorregiaoCapacity,
+  cancelObraById
 } from '../utils/industrySlotLogic';
 import { IndustryCategory } from '../types';
 import { PainelDetalhesRegiao, formatMoedaBR } from './PainelDetalhesRegiao';
@@ -122,6 +123,9 @@ import { PainelDetalhesRegiao, formatMoedaBR } from './PainelDetalhesRegiao';
 interface MapaBrasilPopularidadeProps {
   state: GameState;
   onUpdateGameState?: (newState: GameState) => void;
+  initialUf?: string;
+  initialMunicipalityId?: string;
+  navTargetKey?: number;
 }
 
 export type MetricViewMode = 'aprovacao' | 'rejeicao' | 'afinidade_gov' | 'aprovacao_gov';
@@ -558,20 +562,24 @@ export const getLocalLeadership = (
 
 export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
   state,
-  onUpdateGameState
+  onUpdateGameState,
+  initialUf,
+  initialMunicipalityId,
+  navTargetKey
 }) => {
-  const [mapLevel, setMapLevel] = useState<'world' | 'country' | 'state'>('world');
+  const [mapLevel, setMapLevel] = useState<'world' | 'country' | 'state'>(initialUf ? 'state' : 'world');
   const [countryZoomScale, setCountryZoomScale] = useState<number>(1);
   const [isWorldZooming, setIsWorldZooming] = useState<boolean>(false);
   const [selectedRegionFilter, setSelectedRegionFilter] = useState<RegionId | 'todos'>('todos');
-  const [selectedStateUf, setSelectedStateUf] = useState<string>('SP');
+  const [selectedStateUf, setSelectedStateUf] = useState<string>(initialUf || 'SP');
   const [hoveredStateUf, setHoveredStateUf] = useState<string | null>(null);
   const [metricMode, setMetricMode] = useState<MetricViewMode>('aprovacao');
   const [viewLayout, setViewLayout] = useState<'mapa' | 'grade' | 'governadores' | 'industrias'>('mapa');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [hoveredCountryId, setHoveredCountryId] = useState<string | null>(null);
-  const [selectedMunicipalityId, setSelectedMunicipalityId] = useState<string | null>(null);
+  const [selectedMunicipalityId, setSelectedMunicipalityId] = useState<string | null>(initialMunicipalityId || null);
+  const [isMuniModalOpen, setIsMuniModalOpen] = useState<boolean>(true);
   const [hoveredMuniId, setHoveredMuniId] = useState<string | null>(null);
   const [localMunicipalApprovals, setLocalMunicipalApprovals] = useState<Record<string, number>>({});
   const [localMunicipalAlignments, setLocalMunicipalAlignments] = useState<Record<string, number>>({});
@@ -740,6 +748,37 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
   }, [stateProjection]);
   const pathGenerator = statePathGenerator;
 
+  React.useEffect(() => {
+    if (initialUf) {
+      setSelectedStateUf(initialUf);
+      setMapLevel('state');
+      setSubdivisionType('municipio');
+    }
+    if (initialMunicipalityId) {
+      setSelectedMunicipalityId(initialMunicipalityId);
+      setIsMuniModalOpen(true);
+      if (stateGeoJson && stateGeoJson.features) {
+        const normTarget = String(initialMunicipalityId).toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const found = stateGeoJson.features.find((f: any) => {
+          const fid = String(f.properties?.id || f.id || f.properties?.codarea || '').trim();
+          const fname = String(f.properties?.name || f.properties?.nome || muniMetadata[fid]?.nome || '').trim();
+          const normName = fname.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          return fid === initialMunicipalityId || normName === normTarget || (normTarget.length >= 3 && (normName.includes(normTarget) || normTarget.includes(normName)));
+        });
+        if (found && statePathGenerator) {
+          const centroid = statePathGenerator.centroid(found);
+          if (centroid && !isNaN(centroid[0]) && !isNaN(centroid[1])) {
+            const targetZoom = Math.max(stateZoom, 2.8);
+            const panX = (400 - centroid[0]) * targetZoom;
+            const panY = (300 - centroid[1]) * targetZoom;
+            setStateZoom(targetZoom);
+            setStatePan({ x: panX, y: panY });
+          }
+        }
+      }
+    }
+  }, [initialUf, initialMunicipalityId, navTargetKey, stateGeoJson]);
+
   // Load World Atlas and Brazil states GeoJSON from CDNs
   useEffect(() => {
     // 1. Fetch World TopoJSON
@@ -785,11 +824,37 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
 
     const cacheKey = `${selectedStateUf}-${subdivisionType}`;
     if (geoMeshCache.current[cacheKey]) {
-      setStateGeoJson(geoMeshCache.current[cacheKey]);
-      if (geoMetaCache.current[cacheKey] || geoMetaCache.current[selectedStateUf]) {
-        setMuniMetadata(geoMetaCache.current[cacheKey] || geoMetaCache.current[selectedStateUf]);
+      const cachedMesh = geoMeshCache.current[cacheKey];
+      setStateGeoJson(cachedMesh);
+      const meta = geoMetaCache.current[cacheKey] || geoMetaCache.current[selectedStateUf];
+      if (meta) {
+        setMuniMetadata(meta);
       }
       setLoadingStateGeo(false);
+
+      if (initialMunicipalityId) {
+        setSelectedMunicipalityId(initialMunicipalityId);
+        setIsMuniModalOpen(true);
+        if (cachedMesh && cachedMesh.features) {
+          const normTarget = String(initialMunicipalityId).toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          const targetFeat = cachedMesh.features.find((f: any) => {
+            const fid = String(f.properties?.id || f.id || f.properties?.codarea || '').trim();
+            const fname = String(f.properties?.name || f.properties?.nome || meta?.[fid]?.nome || '').trim();
+            const normName = fname.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            return fid === initialMunicipalityId || normName === normTarget || (normTarget.length >= 3 && (normName.includes(normTarget) || normTarget.includes(normName)));
+          });
+          if (targetFeat && statePathGenerator) {
+            const centroid = statePathGenerator.centroid(targetFeat);
+            if (centroid && !isNaN(centroid[0]) && !isNaN(centroid[1])) {
+              const targetZoom = Math.max(stateZoom, 2.8);
+              const panX = (400 - centroid[0]) * targetZoom;
+              const panY = (300 - centroid[1]) * targetZoom;
+              setStateZoom(targetZoom);
+              setStatePan({ x: panX, y: panY });
+            }
+          }
+        }
+      }
       return;
     }
 
@@ -894,9 +959,45 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
             ...(metaData || {})
           }));
 
-          // Default select the first municipality
-          const firstId = String(geoData.features[0].properties?.id || geoData.features[0].id || geoData.features[0].properties?.codarea || '0');
-          setSelectedMunicipalityId(firstId);
+          // Match target municipality if provided via initialMunicipalityId or current selection, otherwise default to first
+          const targetId = initialMunicipalityId || selectedMunicipalityId;
+          let targetFeat: any = null;
+
+          if (targetId) {
+            const normTarget = String(targetId).toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            targetFeat = geoData.features.find((f: any) => {
+              const fid = String(f.properties?.id || f.id || f.properties?.codarea || '').trim();
+              const fname = String(f.properties?.name || f.properties?.nome || featureMap[fid]?.nome || '').trim();
+              const normName = fname.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+              return fid === targetId || normName === normTarget || (normTarget.length >= 3 && (normName.includes(normTarget) || normTarget.includes(normName)));
+            });
+          }
+
+          if (targetFeat) {
+            const chosenId = String(targetFeat.properties?.id || targetFeat.id || targetFeat.properties?.codarea || targetId);
+            setSelectedMunicipalityId(chosenId);
+          } else if (targetId) {
+            // Preserva o município explicitamente solicitado pelo jogador mesmo se o polígono não tiver sido mapeado
+            setSelectedMunicipalityId(targetId);
+          } else if (geoData.features.length > 0) {
+            setSelectedMunicipalityId(String(geoData.features[0].properties?.id || geoData.features[0].id || '0'));
+          }
+
+          if (initialMunicipalityId) {
+            setIsMuniModalOpen(true);
+          }
+
+          // Auto-center and zoom into the municipality if coming from navigation or explicit selection
+          if (targetFeat && statePathGenerator && targetId) {
+            const centroid = statePathGenerator.centroid(targetFeat);
+            if (centroid && !isNaN(centroid[0]) && !isNaN(centroid[1])) {
+              const targetZoom = Math.max(stateZoom, 2.8);
+              const panX = (400 - centroid[0]) * targetZoom;
+              const panY = (300 - centroid[1]) * targetZoom;
+              setStateZoom(targetZoom);
+              setStatePan({ x: panX, y: panY });
+            }
+          }
         } else {
           setStateGeoJson(null);
         }
@@ -979,6 +1080,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
       ));
     }
     setSelectedMunicipalityId(muniId);
+    setIsMuniModalOpen(true);
 
     if (targetFeature) {
       const centroid = statePathGenerator.centroid(targetFeature);
@@ -2160,6 +2262,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
               onBackToCountry={() => setMapLevel("country")}
               statePathGenerator={statePathGenerator}
               subdivisionType={subdivisionType}
+              onOpenMuniModal={() => setIsMuniModalOpen(true)}
             />
           </div>
         );
@@ -2892,7 +2995,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
                   queue.map(item => {
                     const ind = INDUSTRY_CATALOG_MAP[item.tipoIndustriaId];
                     const tempoTotal = ind?.tempoConstrucao || 4;
-                    const progresso = Math.max(0, Math.min(100, Math.round(((tempoTotal - item.mesesRestantes) / tempoTotal) * 100)));
+                    const progresso = item.mesesRestantes <= 0 ? 100 : Math.max(0, Math.min(99, Math.round(((tempoTotal - item.mesesRestantes) / tempoTotal) * 100)));
                     const custoMi = (item.custoManutencaoMensal > 1_000_000
                       ? item.custoManutencaoMensal / 1_000_000
                       : item.custoManutencaoMensal * 1000).toFixed(0);
@@ -2900,7 +3003,16 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
                     return (
                       <div
                         key={item.id}
-                        className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-3"
+                        onClick={() => {
+                          sound.playClick();
+                          setIsBuildQueueModalOpen(false);
+                          setSelectedStateUf(item.uf);
+                          setSelectedMunicipalityId(item.municipioId);
+                          setSubdivisionType('municipio');
+                          setIsMuniModalOpen(true);
+                          setMapLevel('state');
+                        }}
+                        className="bg-slate-950/80 border border-slate-800 hover:border-amber-500/80 rounded-xl p-4 space-y-3 cursor-pointer group transition-all"
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2.5">
@@ -2909,7 +3021,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
                             </span>
                             <div>
                               <div className="flex items-center gap-2">
-                                <h4 className="text-xs font-bold text-slate-100">{item.nomeIndustria}</h4>
+                                <h4 className="text-xs font-bold text-slate-100 group-hover:text-amber-300 transition-colors">{item.nomeIndustria}</h4>
                                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
                                   {item.uf}
                                 </span>
@@ -2921,8 +3033,12 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
                           </div>
 
                           <div className="text-right">
-                            <span className="text-xs font-mono font-bold text-amber-300 bg-amber-950/60 px-2 py-1 rounded border border-amber-700/50">
-                              {item.mesesRestantes} {item.mesesRestantes === 1 ? 'mês restante' : 'meses restantes'}
+                            <span className={`text-xs font-mono font-bold px-2 py-1 rounded border ${
+                              item.mesesRestantes <= 0
+                                ? 'text-emerald-300 bg-emerald-950/60 border-emerald-700/50'
+                                : 'text-amber-300 bg-amber-950/60 border-amber-700/50'
+                            }`}>
+                              {item.mesesRestantes <= 0 ? 'Concluída' : `${item.mesesRestantes} ${item.mesesRestantes === 1 ? 'mês restante' : 'meses restantes'}`}
                             </span>
                             <span className="block text-[10px] font-mono text-slate-400 mt-1">
                               R$ {custoMi} Mi/mês
@@ -2945,8 +3061,23 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 pt-2 border-t border-slate-850">
-                          <span>Gera: <strong className="text-emerald-300">{item.produtoFinal}</strong></span>
-                          <span className="text-emerald-400 font-bold">Ao concluir: +15% de aprovação e PIB regional</span>
+                          <span className="text-emerald-400 font-semibold flex items-center gap-1">
+                            🔍 Ir para Fábrica / Ver Produtividade & Mão de Obra
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sound.playClick();
+                              const res = cancelObraById(state, item.id);
+                              if (res.success && onUpdateGameState) {
+                                onUpdateGameState(res.updatedState);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-700/60 font-bold transition-all cursor-pointer"
+                          >
+                            Cancelar Obra
+                          </button>
                         </div>
                       </div>
                     );
@@ -2957,6 +3088,84 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
           </div>
         );
       })()}
+
+      {/* JANELA DO MUNICÍPIO (MODAL DEDICADO) */}
+      {selectedMunicipalityId && isMuniModalOpen && (
+        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fadeIn">
+          <div className="bg-[#050811] border-2 border-[#d4af37]/80 rounded-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto shadow-2xl p-4 sm:p-6 relative font-sans text-slate-100 space-y-4 scrollbar-thin">
+            {/* Header da Janela do Município */}
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3 sticky top-0 bg-[#050811] z-30 pt-1">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-teal-950/90 border border-teal-500/50 text-teal-400">
+                  <Building2 size={22} />
+                </div>
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold font-cinzel text-slate-100 flex items-center gap-2">
+                    Janela do Município
+                    <span className="text-amber-400 text-xs sm:text-sm font-mono font-normal">
+                      ({activeSelectedState.uf})
+                    </span>
+                  </h2>
+                  <p className="text-xs text-slate-400 font-sans">
+                    Habitantes, Aprovação, Rejeição, Status da População e Canteiro de Obras
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setIsMuniModalOpen(false);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                  title="Minimizar Janela e Visualizar Mapa do Estado"
+                >
+                  <MapPin size={14} className="text-emerald-400" />
+                  <span className="hidden sm:inline">Ver no Mapa do Estado</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setIsMuniModalOpen(false);
+                    setSelectedMunicipalityId(null);
+                  }}
+                  className="w-8 h-8 rounded-xl bg-slate-900 hover:bg-rose-950 hover:border-rose-700/60 border border-slate-800 text-slate-400 hover:text-rose-300 flex items-center justify-center transition-all cursor-pointer"
+                  title="Fechar Janela"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {/* Conteúdo da Janela do Município */}
+            <PainelDetalhesRegiao
+              state={state}
+              onUpdateGameState={onUpdateGameState}
+              activeSelectedState={activeSelectedState}
+              selectedMunicipalityId={selectedMunicipalityId}
+              stateGeoJson={stateGeoJson}
+              muniMetadata={muniMetadata}
+              muniSearchTerm={muniSearchTerm}
+              setMuniSearchTerm={setMuniSearchTerm}
+              handleSelectMunicipality={handleSelectMunicipality}
+              localMunicipalApprovals={localMunicipalApprovals}
+              setLocalMunicipalApprovals={setLocalMunicipalApprovals}
+              localMunicipalAlignments={localMunicipalAlignments}
+              setLocalMunicipalAlignments={setLocalMunicipalAlignments}
+              showLocalToast={showLocalToast}
+              onOpenBuildModal={() => setIsBuildModalOpen(true)}
+              onBackToCountry={() => setMapLevel("country")}
+              statePathGenerator={statePathGenerator}
+              subdivisionType={subdivisionType}
+              isModalView={true}
+              onCloseModal={() => setIsMuniModalOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       <PoliticianDossierModal
         isOpen={isDossierOpen}

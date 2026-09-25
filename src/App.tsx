@@ -268,6 +268,9 @@ export default function App() {
   const [isMinisterialManagementOpen, setIsMinisterialManagementOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('gabinete');
   const [targetEconomySegmentId, setTargetEconomySegmentId] = useState<string | undefined>(undefined);
+  const [navTargetUf, setNavTargetUf] = useState<string | undefined>(undefined);
+  const [navTargetMuniId, setNavTargetMuniId] = useState<string | undefined>(undefined);
+  const [navTargetKey, setNavTargetKey] = useState<number>(0);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [activeVotingLaw, setActiveVotingLaw] = useState<LawProject | null>(null);
   const [activeSancaoLaw, setActiveSancaoLaw] = useState<LawProject | null>(null);
@@ -2027,6 +2030,9 @@ export default function App() {
               <FederacaoTab
                 state={gameState}
                 onUpdateGameState={setGameState}
+                initialUf={navTargetUf}
+                initialMunicipalityId={navTargetMuniId}
+                navTargetKey={navTargetKey}
               />
             )}
 
@@ -2039,6 +2045,13 @@ export default function App() {
                 initialTargetSegmentId={targetEconomySegmentId}
                 onUpdateGameState={setGameState}
                 onOpenLoa={() => setIsAnnualBudgetModalOpen(true)}
+                onNavigateToMunicipality={(uf, muniId) => {
+                  setNavTargetUf(uf);
+                  setNavTargetMuniId(muniId);
+                  setNavTargetKey(Date.now());
+                  setActiveTab('federacao');
+                  showToast(`Abrindo Janela do Município...`);
+                }}
               />
             )}
 
