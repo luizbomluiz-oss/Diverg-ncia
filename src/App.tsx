@@ -90,9 +90,17 @@ import { InterferenciaPGRModal } from './components/InterferenciaPGRModal';
 import { ExecutiveEventModal } from './components/ExecutiveEventModal';
 import { iniciarConversaComPGR, executarOpcaoConversaPGR } from './utils/desvioCorrupcaoLogic';
 import { DebugEntityEditorModal } from './components/DebugEntityEditorModal';
+import { DebugTraitEditorModal } from './components/DebugTraitEditorModal';
+import { DebugPhotoLibraryModal } from './components/DebugPhotoLibraryModal';
 import { DebugEventLauncherModal } from './components/DebugEventLauncherModal';
 import { DebugLawEditorModal } from './components/DebugLawEditorModal';
-import { updateEntityInGameState, EditableEntityFields, EntityDebugCategory } from './utils/entityDebugger';
+import { 
+  updateEntityInGameState, 
+  createEntityInGameState, 
+  EditableEntityFields, 
+  EntityDebugCategory 
+} from './utils/entityDebugger';
+import { Trait } from './types/character';
 import { MapaBrasilPopularidade } from './components/MapaBrasilPopularidade';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -270,6 +278,7 @@ export default function App() {
   const [targetEconomySegmentId, setTargetEconomySegmentId] = useState<string | undefined>(undefined);
   const [navTargetUf, setNavTargetUf] = useState<string | undefined>(undefined);
   const [navTargetMuniId, setNavTargetMuniId] = useState<string | undefined>(undefined);
+  const [navTargetMuniNome, setNavTargetMuniNome] = useState<string | undefined>(undefined);
   const [navTargetKey, setNavTargetKey] = useState<number>(0);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [activeVotingLaw, setActiveVotingLaw] = useState<LawProject | null>(null);
@@ -287,6 +296,10 @@ export default function App() {
   const [autoOpenPGR, setAutoOpenPGR] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [debugEditorEntityId, setDebugEditorEntityId] = useState<string | number | null>(null);
+  const [isDebugTraitEditorOpen, setIsDebugTraitEditorOpen] = useState<boolean>(false);
+  const [debugTraitId, setDebugTraitId] = useState<string | null>(null);
+  const [isDebugPhotoLibraryOpen, setIsDebugPhotoLibraryOpen] = useState<boolean>(false);
+  const [debugPhotoSelectCallback, setDebugPhotoSelectCallback] = useState<((url: string) => void) | null>(null);
   const [isDebugEventLauncherOpen, setIsDebugEventLauncherOpen] = useState<boolean>(false);
   const [isDebugLawEditorOpen, setIsDebugLawEditorOpen] = useState<boolean>(false);
 
@@ -306,22 +319,81 @@ export default function App() {
     }
   }, [gameState?.cargoJogavel]);
 
-  // Debug Event Hook: Listen for clicks on entities when debug is active
+  // Debug Event Hook: Listen for clicks on entities, traits, and photo library when debug is active
   useEffect(() => {
     const handleOpenDebugEditor = (e: Event) => {
       const customEvent = e as CustomEvent<{ id: string | number; rawEntity?: any; category?: string }>;
       if (customEvent.detail?.id !== undefined && customEvent.detail?.id !== null) {
         setDebugEditorEntityId(customEvent.detail.id);
+      } else {
+        setDebugEditorEntityId('new');
       }
     };
+
+    const handleOpenDebugTrait = (e: Event) => {
+      const customEvent = e as CustomEvent<{ traitId?: string }>;
+      setDebugTraitId(customEvent.detail?.traitId || null);
+      setIsDebugTraitEditorOpen(true);
+    };
+
+    const handleOpenDebugPhoto = (e: Event) => {
+      const customEvent = e as CustomEvent<{ onSelect?: (url: string) => void }>;
+      setDebugPhotoSelectCallback(() => customEvent.detail?.onSelect || null);
+      setIsDebugPhotoLibraryOpen(true);
+    };
+
     window.addEventListener('open-debug-entity-editor', handleOpenDebugEditor);
-    return () => window.removeEventListener('open-debug-entity-editor', handleOpenDebugEditor);
+    window.addEventListener('open-debug-trait-editor', handleOpenDebugTrait);
+    window.addEventListener('open-debug-photo-library', handleOpenDebugPhoto);
+    return () => {
+      window.removeEventListener('open-debug-entity-editor', handleOpenDebugEditor);
+      window.removeEventListener('open-debug-trait-editor', handleOpenDebugTrait);
+      window.removeEventListener('open-debug-photo-library', handleOpenDebugPhoto);
+    };
   }, []);
 
   const handleSaveDebugEntity = (category: EntityDebugCategory, entityId: string | number, updatedFields: EditableEntityFields) => {
     setGameState(prev => {
       if (!prev) return null;
       const next = updateEntityInGameState(prev, category, entityId, updatedFields);
+      saveGame(next);
+      return next;
+    });
+  };
+
+  const handleCreateDebugEntity = (newEntity: EditableEntityFields, targetRole: { type: any; detail?: string }) => {
+    setGameState(prev => {
+      if (!prev) return null;
+      const next = createEntityInGameState(prev, newEntity, targetRole);
+      saveGame(next);
+      return next;
+    });
+  };
+
+  const handleSaveDebugTrait = (trait: Trait) => {
+    setGameState(prev => {
+      if (!prev) return null;
+      const next: GameState = {
+        ...prev,
+        customTraits: {
+          ...(prev.customTraits || {}),
+          [trait.id]: trait
+        }
+      };
+      saveGame(next);
+      return next;
+    });
+  };
+
+  const handleDeleteDebugTrait = (traitId: string) => {
+    setGameState(prev => {
+      if (!prev || !prev.customTraits) return prev;
+      const nextCustom = { ...prev.customTraits };
+      delete nextCustom[traitId];
+      const next: GameState = {
+        ...prev,
+        customTraits: nextCustom
+      };
       saveGame(next);
       return next;
     });
@@ -1897,7 +1969,7 @@ export default function App() {
   return (
     <div 
       style={{
-        background: 'radial-gradient(circle at 50% 30%, #112818 0%, #030805 100%)',
+        background: 'radial-gradient(ellipse at 50% 20%, #1a100a 0%, #0c0603 60%, #050201 100%)',
       }}
       className="h-screen text-slate-100 flex flex-col overflow-hidden selection:bg-[#d4af37]/30 selection:text-amber-200"
     >
@@ -1914,6 +1986,15 @@ export default function App() {
         onToggleDebugMode={handleToggleDebugMode}
         onOpenDebugEventLauncher={() => setIsDebugEventLauncherOpen(true)}
         onOpenDebugLawEditor={() => setIsDebugLawEditorOpen(true)}
+        onOpenDebugEntityEditor={() => setDebugEditorEntityId('new')}
+        onOpenDebugTraitEditor={() => {
+          setDebugTraitId(null);
+          setIsDebugTraitEditorOpen(true);
+        }}
+        onOpenDebugPhotoLibrary={() => {
+          setDebugPhotoSelectCallback(null);
+          setIsDebugPhotoLibraryOpen(true);
+        }}
       />
 
       {/* Static Compact Square Vertical Navigation Rail on the Right (No Scrollbar) */}
@@ -2032,6 +2113,7 @@ export default function App() {
                 onUpdateGameState={setGameState}
                 initialUf={navTargetUf}
                 initialMunicipalityId={navTargetMuniId}
+                initialMunicipalityNome={navTargetMuniNome}
                 navTargetKey={navTargetKey}
               />
             )}
@@ -2045,12 +2127,13 @@ export default function App() {
                 initialTargetSegmentId={targetEconomySegmentId}
                 onUpdateGameState={setGameState}
                 onOpenLoa={() => setIsAnnualBudgetModalOpen(true)}
-                onNavigateToMunicipality={(uf, muniId) => {
+                onNavigateToMunicipality={(uf, muniId, muniNome) => {
                   setNavTargetUf(uf);
                   setNavTargetMuniId(muniId);
+                  setNavTargetMuniNome(muniNome);
                   setNavTargetKey(Date.now());
                   setActiveTab('federacao');
-                  showToast(`Abrindo Janela do Município...`);
+                  showToast(`Abrindo Janela de ${muniNome || muniId} (${uf})...`);
                 }}
               />
             )}
@@ -2479,6 +2562,35 @@ export default function App() {
           isOpen={debugEditorEntityId !== null}
           onClose={() => setDebugEditorEntityId(null)}
           onSave={handleSaveDebugEntity}
+          onCreateEntity={handleCreateDebugEntity}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Debug Trait Editor Modal */}
+      {gameState && isDebugTraitEditorOpen && (
+        <DebugTraitEditorModal
+          state={gameState}
+          initialTraitId={debugTraitId}
+          isOpen={isDebugTraitEditorOpen}
+          onClose={() => setIsDebugTraitEditorOpen(false)}
+          onSaveTrait={handleSaveDebugTrait}
+          onDeleteTrait={handleDeleteDebugTrait}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Debug Photo Library Modal */}
+      {gameState && isDebugPhotoLibraryOpen && (
+        <DebugPhotoLibraryModal
+          state={gameState}
+          isOpen={isDebugPhotoLibraryOpen}
+          onClose={() => setIsDebugPhotoLibraryOpen(false)}
+          onSelectPhoto={debugPhotoSelectCallback || undefined}
+          onUpdateState={(nextState) => {
+            setGameState(nextState);
+            saveGame(nextState);
+          }}
           onToast={showToast}
         />
       )}

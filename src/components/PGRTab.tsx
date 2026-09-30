@@ -52,11 +52,14 @@ export const PGRTab: React.FC<PGRTabProps> = ({
   const openDossier = (personagem: any) => {
     sound.playClick();
     setDossierPolitician({
+      ...personagem,
+      id: personagem.id || 'pgr',
       characterId: personagem.characterId || 1019,
       nome: personagem.nome,
       foto: personagem.foto,
       partido: 'PGR',
       cargo: personagem.cargo || 'Procurador-Geral da República',
+      funcao: 'Chefe do Ministério Público da União e titular exclusivo da ação penal pública perante o STF.',
       idade: personagem.idade || 63,
       biografia: personagem.biografia || 'Procurador-Geral da República de carreira.',
       traits: personagem.traits || ['magistrate', 'academic_jurist'],

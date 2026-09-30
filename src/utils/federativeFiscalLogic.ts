@@ -1,6 +1,7 @@
 import { GameState, FederativeEntity } from '../types';
 import { BRAZIL_MICROREGIONS_BY_UF, BRAZIL_STATES_LOCATIONS } from '../data/brazilLocationsData';
 import { CIDADES_JOGAVEIS_PREFEITO } from '../data/prefeitosData';
+import { INDUSTRY_CATALOG_MAP } from '../data/industryCatalog';
 
 export function formatMoedaBR(valorBi: number): string {
   if (Math.abs(valorBi) >= 1) {
@@ -626,13 +627,48 @@ export function simulateMonthlyFederativeCashflow(state: GameState): void {
     }
   }
 
+  // 3. ARRECADAÇÃO DIRETA E DINÂMICA DE IMPOSTOS DAS FÁBRICAS OPERACIONAIS
+  // Regra Federativa:
+  // - 70% do imposto pago pela fábrica fica com o MUNICÍPIO onde ela está instalada.
+  // - 30% vai para o ESTADO.
+  // - O ESTADO retém 70% desses 30% (21% do total).
+  // - O ESTADO repassa 30% desse valor restante para a UNIÃO (9% do total).
+  if (state.slotsOcupados && typeof state.slotsOcupados === 'object') {
+    const aliquotaRate = (state.aliquotaImposto || 33.0) / 33.0;
+
+    for (const slot of Object.values(state.slotsOcupados)) {
+      if (!slot) continue;
+      const building = INDUSTRY_CATALOG_MAP[slot.tipoIndustriaId];
+      const lvl = slot.nivel || 1;
+      const multArrecadacao = building?.multiplicadores?.arrecadacao || 1.0;
+
+      // Imposto mensal total gerado pela fábrica operacional (proporcional ao nível)
+      const impostoFabricaTotalBi = Number((0.045 * lvl * multArrecadacao * aliquotaRate).toFixed(4));
+
+      // 1. Parcela do Município (70%)
+      const muniShareBi = Number((impostoFabricaTotalBi * 0.70).toFixed(4));
+      addMunicipalityCash(state, slot.municipioId, muniShareBi, slot.uf);
+
+      // 2. Parcela repassada ao Estado (30%)
+      const estadoTotalChunkBi = impostoFabricaTotalBi * 0.30;
+
+      // Estado retém 70% desses 30% (21% do total da fábrica)
+      const estadoRetidoBi = Number((estadoTotalChunkBi * 0.70).toFixed(4));
+      state.caixaEstadual[slot.uf] = Number(((state.caixaEstadual[slot.uf] || 0) + estadoRetidoBi).toFixed(4));
+
+      // Estado repassa 30% desses 30% para a União (9% do total da fábrica)
+      const uniaoRepasseBi = Number((estadoTotalChunkBi * 0.30).toFixed(4));
+      totalRepasseUniaoBi += uniaoRepasseBi;
+    }
+  }
+
   // Sincroniza Prefeito se ativo
   if (state.jogadorPrefeito && state.jogadorPrefeito.municipioId) {
     const pCash = getMunicipalityCashBi(state, state.jogadorPrefeito.municipioId, state.jogadorPrefeito.uf);
     setMunicipalityCashBi(state, state.jogadorPrefeito.municipioId, pCash, state.jogadorPrefeito.uf);
   }
 
-  // 3. Injeta o Repasse da União no Orçamento Federativo Livre & constrói Ente União
+  // 4. Injeta o Repasse da União no Orçamento Federativo Livre & constrói Ente União
   if (state.economia) {
     state.economia.orcamentoLivre = Number(((state.economia.orcamentoLivre || 0) + totalRepasseUniaoBi).toFixed(3));
   }

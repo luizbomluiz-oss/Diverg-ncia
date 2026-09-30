@@ -37,7 +37,8 @@ import {
   ChevronLeft, 
   Filter, 
   Info,
-  RefreshCw
+  RefreshCw,
+  Coins
 } from 'lucide-react';
 
 interface FunilConstrucaoModalProps {
@@ -70,6 +71,10 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
   const [regionFilter, setRegionFilter] = useState<'todas' | 'sudeste' | 'sul' | 'nordeste' | 'centro_oeste' | 'norte'>('todas');
 
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [selectedEsfera, setSelectedEsfera] = useState<'federal' | 'estadual' | 'municipal'>(
+    state.cargoJogavel === 'GOVERNADOR' ? 'estadual' :
+    state.cargoJogavel === 'PREFEITO' ? 'municipal' : 'federal'
+  );
 
   // Expansão Otimizada Automática (Construção em Lote)
   const [autoQty, setAutoQty] = useState<number>(5);
@@ -134,7 +139,8 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
       tipoIndustriaId: selectedProduct.id,
       nomeMunicipio: muniNome,
       microrregiaoNome: selectedMicroItem.microregion.nome,
-      totalMunicipiosInMicrorregiao: selectedMicroItem.capacidadeTotal
+      totalMunicipiosInMicrorregiao: selectedMicroItem.capacidadeTotal,
+      esfera: selectedEsfera
     });
 
     if (res.success) {
@@ -160,7 +166,8 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
       tipoIndustriaId: selectedProduct.id,
       nomeMunicipio: muniNome,
       microrregiaoNome: selectedMicroItem.microregion.nome,
-      totalMunicipiosInMicrorregiao: selectedMicroItem.capacidadeTotal
+      totalMunicipiosInMicrorregiao: selectedMicroItem.capacidadeTotal,
+      esfera: selectedEsfera
     });
 
     if (res.success) {
@@ -1012,11 +1019,76 @@ export const FunilConstrucaoModal: React.FC<FunilConstrucaoModalProps> = ({
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     onClick={() => setStep(3)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 font-medium transition-colors"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 font-medium transition-colors cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     Trocar Microrregião
                   </button>
+                </div>
+              </div>
+
+              {/* SELETOR DE ESFERA DE FINANCIAMENTO NO FUNIL */}
+              <div className="px-2 pt-2 pb-1">
+                <div className="bg-slate-950 p-2 rounded-xl border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono font-bold text-slate-300 uppercase flex items-center gap-1.5 shrink-0">
+                    <Coins size={14} className="text-amber-400" />
+                    Financiado por:
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5 w-full sm:w-auto text-xs font-mono">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setSelectedEsfera('federal');
+                      }}
+                      className={`px-3 py-1.5 rounded-lg font-bold border transition-all text-center cursor-pointer ${
+                        selectedEsfera === 'federal'
+                          ? 'bg-amber-500/25 text-amber-300 border-amber-500/60 shadow'
+                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-850'
+                      }`}
+                    >
+                      <div>🏛️ PAC Federal</div>
+                      <span className="text-[10px] text-amber-400/80 block font-normal">
+                        R$ {(state.economia?.orcamentoLivre ?? 0).toFixed(1)} Bi
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setSelectedEsfera('estadual');
+                      }}
+                      className={`px-3 py-1.5 rounded-lg font-bold border transition-all text-center cursor-pointer ${
+                        selectedEsfera === 'estadual'
+                          ? 'bg-sky-500/25 text-sky-300 border-sky-500/60 shadow'
+                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-850'
+                      }`}
+                    >
+                      <div>🏢 Governo ({selectedUf || 'UF'})</div>
+                      <span className="text-[10px] text-sky-400/80 block font-normal">
+                        R$ {(state.caixaEstadual?.[selectedUf] ?? 10.0).toFixed(1)} Bi
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playClick();
+                        setSelectedEsfera('municipal');
+                      }}
+                      className={`px-3 py-1.5 rounded-lg font-bold border transition-all text-center cursor-pointer ${
+                        selectedEsfera === 'municipal'
+                          ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/60 shadow'
+                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-850'
+                      }`}
+                    >
+                      <div>🏘️ Prefeituras</div>
+                      <span className="text-[10px] text-emerald-400/80 block font-normal">
+                        Caixa Local
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </div>
 

@@ -125,6 +125,7 @@ interface MapaBrasilPopularidadeProps {
   onUpdateGameState?: (newState: GameState) => void;
   initialUf?: string;
   initialMunicipalityId?: string;
+  initialMunicipalityNome?: string;
   navTargetKey?: number;
 }
 
@@ -565,6 +566,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
   onUpdateGameState,
   initialUf,
   initialMunicipalityId,
+  initialMunicipalityNome,
   navTargetKey
 }) => {
   const [mapLevel, setMapLevel] = useState<'world' | 'country' | 'state'>(initialUf ? 'state' : 'world');
@@ -754,30 +756,39 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
       setMapLevel('state');
       setSubdivisionType('municipio');
     }
-    if (initialMunicipalityId) {
-      setSelectedMunicipalityId(initialMunicipalityId);
+    if (initialMunicipalityId || initialMunicipalityNome) {
+      if (initialMunicipalityId) setSelectedMunicipalityId(initialMunicipalityId);
       setIsMuniModalOpen(true);
       if (stateGeoJson && stateGeoJson.features) {
-        const normTarget = String(initialMunicipalityId).toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const normTarget = String(initialMunicipalityId || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const normNome = String(initialMunicipalityNome || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         const found = stateGeoJson.features.find((f: any) => {
           const fid = String(f.properties?.id || f.id || f.properties?.codarea || '').trim();
           const fname = String(f.properties?.name || f.properties?.nome || muniMetadata[fid]?.nome || '').trim();
           const normName = fname.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-          return fid === initialMunicipalityId || normName === normTarget || (normTarget.length >= 3 && (normName.includes(normTarget) || normTarget.includes(normName)));
+          if (normNome && normName === normNome) return true;
+          if (initialMunicipalityId && fid === initialMunicipalityId) return true;
+          if (normTarget && normName === normTarget) return true;
+          if (normNome && normNome.length >= 4 && normName.startsWith(normNome)) return true;
+          return false;
         });
-        if (found && statePathGenerator) {
-          const centroid = statePathGenerator.centroid(found);
-          if (centroid && !isNaN(centroid[0]) && !isNaN(centroid[1])) {
-            const targetZoom = Math.max(stateZoom, 2.8);
-            const panX = (400 - centroid[0]) * targetZoom;
-            const panY = (300 - centroid[1]) * targetZoom;
-            setStateZoom(targetZoom);
-            setStatePan({ x: panX, y: panY });
+        if (found) {
+          const chosenId = String(found.properties?.id || found.id || found.properties?.codarea || initialMunicipalityId);
+          setSelectedMunicipalityId(chosenId);
+          if (statePathGenerator) {
+            const centroid = statePathGenerator.centroid(found);
+            if (centroid && !isNaN(centroid[0]) && !isNaN(centroid[1])) {
+              const targetZoom = Math.max(stateZoom, 2.8);
+              const panX = (400 - centroid[0]) * targetZoom;
+              const panY = (300 - centroid[1]) * targetZoom;
+              setStateZoom(targetZoom);
+              setStatePan({ x: panX, y: panY });
+            }
           }
         }
       }
     }
-  }, [initialUf, initialMunicipalityId, navTargetKey, stateGeoJson]);
+  }, [initialUf, initialMunicipalityId, initialMunicipalityNome, navTargetKey, stateGeoJson]);
 
   // Load World Atlas and Brazil states GeoJSON from CDNs
   useEffect(() => {
@@ -959,17 +970,22 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
             ...(metaData || {})
           }));
 
-          // Match target municipality if provided via initialMunicipalityId or current selection, otherwise default to first
+          // Match target municipality if provided via initialMunicipalityId, initialMunicipalityNome or current selection, otherwise default to first
           const targetId = initialMunicipalityId || selectedMunicipalityId;
           let targetFeat: any = null;
 
-          if (targetId) {
-            const normTarget = String(targetId).toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          if (targetId || initialMunicipalityNome) {
+            const normTarget = String(targetId || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const normNome = String(initialMunicipalityNome || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
             targetFeat = geoData.features.find((f: any) => {
               const fid = String(f.properties?.id || f.id || f.properties?.codarea || '').trim();
               const fname = String(f.properties?.name || f.properties?.nome || featureMap[fid]?.nome || '').trim();
               const normName = fname.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-              return fid === targetId || normName === normTarget || (normTarget.length >= 3 && (normName.includes(normTarget) || normTarget.includes(normName)));
+              if (normNome && normName === normNome) return true;
+              if (targetId && fid === targetId) return true;
+              if (normTarget && normName === normTarget) return true;
+              if (normNome && normNome.length >= 4 && normName.startsWith(normNome)) return true;
+              return false;
             });
           }
 
@@ -3173,6 +3189,14 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
         state={state}
         politician={dossierPolitician}
       />
+
+      {/* Toast Feedback Notification */}
+      {localToast && (
+        <div className="fixed bottom-6 right-6 z-[100] max-w-md bg-slate-950/95 border border-amber-500/80 text-amber-200 px-4 py-3 rounded-xl shadow-2xl backdrop-blur-md font-mono text-xs animate-bounce flex items-center gap-2.5">
+          <span className="text-base shrink-0">🔔</span>
+          <span className="flex-1 leading-snug">{localToast}</span>
+        </div>
+      )}
     </div>
   );
 };

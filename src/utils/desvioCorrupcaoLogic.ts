@@ -1,6 +1,11 @@
 import { GameState, InqueritoMPF, Minister, Deputado, PoliticalParty, DelacaoPremiadaData, MonthlyDecision } from '../types';
 import { BANCO_SUPLENTES_DATABASE, buscarEEmpossarSuplente } from '../data/bancoSuplentes';
 import { getPoliticianEffectiveStats, getAttributeModifier } from './politicianEvaluator';
+import {
+  syncPartyPresidenciesByWealth,
+  syncCongressPresidenciesByWealth,
+  distributeCommissionsByWealthRank
+} from './politicalWealthLogic';
 
 const NOMES_SUPLENTES = [
   'Carlos Albuquerque', 'Mariana Vasconcelos', 'Roberto Silveira', 'Patrícia Guimarães',
@@ -222,6 +227,11 @@ export function simularDesviosMensais(state: GameState): {
       }
     }
   });
+
+  // Atualiza as presidências de partido e comissões se houver enriquecimento por esquemas
+  syncPartyPresidenciesByWealth(next);
+  syncCongressPresidenciesByWealth(next);
+  distributeCommissionsByWealthRank(next);
 
   return { updatedState: next, noticias };
 }

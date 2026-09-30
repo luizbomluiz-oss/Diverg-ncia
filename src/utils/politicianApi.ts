@@ -95,6 +95,7 @@ export const EXPLICIT_PORTRAITS: Record<string, string> = {
   jur_paulo_gonet: "/photos/paulo_gonet.jpg",
   pgr_fora_1: "/photos/paulo_gonet.jpg",
   "Paulo Gonet Branco": "/photos/paulo_gonet.jpg",
+  "Dr. Paulo Gustavo Gonet Branco": "/photos/paulo_gonet.jpg",
   "Arthur Lira": "/photos/arthur_lira.jpg",
   "1016": "/photos/arthur_lira.jpg",
   "dep_160541": "/photos/arthur_lira.jpg",
@@ -104,6 +105,31 @@ export const EXPLICIT_PORTRAITS: Record<string, string> = {
   "sen_5558": "/photos/rodrigo_pacheco.jpg",
   "5558": "/photos/rodrigo_pacheco.jpg",
   "2001": "/photos/rodrigo_pacheco.jpg",
+
+  // Autoridades do Ministério Público Federal & Candidatos PGR
+  pgr_anpr_1: "/photos/luiza_frischeisen.jpg",
+  "Luiza Cristina Fonseca Frischeisen": "/photos/luiza_frischeisen.jpg",
+  "Dra. Luiza Cristina Fonseca Frischeisen": "/photos/luiza_frischeisen.jpg",
+
+  pgr_anpr_2: "/photos/mario_bonsaglia.jpg",
+  "Mário Luiz Bonsaglia": "/photos/mario_bonsaglia.jpg",
+  "Dr. Mário Luiz Bonsaglia": "/photos/mario_bonsaglia.jpg",
+
+  pgr_anpr_3: "/photos/nicolao_dino.jpg",
+  "Nicolao Dino": "/photos/nicolao_dino.jpg",
+  "Dr. Nicolao Dino de Castro e Costa Neto": "/photos/nicolao_dino.jpg",
+
+  pgr_fora_2: "/photos/augusto_aras.jpg",
+  "Augusto Aras": "/photos/augusto_aras.jpg",
+  "Dr. Antônio Augusto Brandão de Aras": "/photos/augusto_aras.jpg",
+
+  pgr_fora_3: "/photos/carlos_frederico.jpg",
+  "Carlos Frederico Santos": "/photos/carlos_frederico.jpg",
+  "Dr. Carlos Frederico Santos": "/photos/carlos_frederico.jpg",
+
+  pgr_fora_4: "/photos/elizeta_ramos.jpg",
+  "Elizeta Maria de Paiva Ramos": "/photos/elizeta_ramos.jpg",
+  "Dra. Elizeta Maria de Paiva Ramos": "/photos/elizeta_ramos.jpg",
 
   // Governadores (UFs, IDs canônicos, CharacterIds e Nomes completos)
   SP: "/photos/tarcisio_freitas.jpg",
@@ -281,8 +307,8 @@ export async function fetchPoliticianPortrait(keyOrName: string | number | undef
         return data.thumbnail.source;
       }
     }
-  } catch (err) {
-    console.error('Failed to fetch Wikipedia thumbnail for', searchName, err);
+  } catch (_err) {
+    // Wikipedia fetch falhou de forma controlada; recorre aos retratos locais / fallbacks
   }
 
   // Fallback to UI Avatars if wikipedia fails

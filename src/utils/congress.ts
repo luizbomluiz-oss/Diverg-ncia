@@ -6,6 +6,11 @@
 import { GameState, LawProject, Deputado } from '../types';
 import { OfficeSlot, PRESET_CHARACTER_IDS } from '../types/politician';
 import { resolveNumericCharacterId } from './politicianGenerator';
+import {
+  syncCongressPresidenciesByWealth,
+  distributeCommissionsByWealthRank,
+  syncPartyPresidenciesByWealth
+} from './politicalWealthLogic';
 
 /**
  * Inicializa ou sincroniza os slots de cargos institucionais com seus respectivos ocupantes numéricos
@@ -208,18 +213,13 @@ export function ensureActiveCongressionalLeadership(state: GameState): void {
   const isCamaraCassado = camaraDep?.cassadoPeloSTF || state.politicosCassados?.some(c => c.id === camaraDep?.id || c.nome === camaraDep?.nome || c.nome === state.congresso.presidenteCamaraNome);
 
   if (isCamaraCassado || !camaraDep || camaraDep.cassadoPeloSTF) {
-    const novoDep = state.deputados.find(d => !d.cassadoPeloSTF && d.characterId !== PRESET_CHARACTER_IDS.LIRA) || state.deputados.find(d => !d.cassadoPeloSTF) || state.deputados[0];
-    if (novoDep) {
-      novoDep.characterId = novoDep.characterId ?? resolveNumericCharacterId(novoDep);
-      state.congresso.presidenteCamaraOccupantId = novoDep.characterId;
-      state.congresso.presidenteCamaraNome = novoDep.nome;
-      if (!state.noticiasRecentes) state.noticiasRecentes = [];
-      state.noticiasRecentes.unshift({
-        manchete: `⚡ SUCESSÃO NA CÂMARA: Com a cassação de ${camaraDep?.nome || 'ex-presidente'}, a Mesa Diretora empossa o deputado ${novoDep.nome} (${novoDep.partidoId?.toUpperCase()}) como novo Presidente da Câmara dos Deputados.`,
-        jornal: 'Agência Câmara & Situation Room',
-        tipo: 'neutra'
-      });
-    }
+    const { camara } = syncCongressPresidenciesByWealth(state);
+    if (!state.noticiasRecentes) state.noticiasRecentes = [];
+    state.noticiasRecentes.unshift({
+      manchete: `⚡ SUCESSÃO NA CÂMARA: Com a vacância da presidência, a Mesa Diretora empossa o deputado ${camara.nome} (${camara.partySigla}), apoiado por robusto caixa pessoal de R$ ${camara.caixa.toFixed(1)} Mi, como novo Presidente da Câmara dos Deputados.`,
+      jornal: 'Agência Câmara & Situation Room',
+      tipo: 'neutra'
+    });
   }
 
   // Verifica se o presidente do Senado atual foi cassado
@@ -228,18 +228,18 @@ export function ensureActiveCongressionalLeadership(state: GameState): void {
   const isSenadoCassado = senadoSen?.cassadoPeloSTF || state.politicosCassados?.some(c => c.id === senadoSen?.id || c.nome === senadoSen?.nome || c.nome === state.congresso.presidenteSenadoNome);
 
   if (isSenadoCassado || !senadoSen || senadoSen.cassadoPeloSTF) {
-    const novoSen = state.senadores.find((s: any) => !s.cassadoPeloSTF && s.characterId !== PRESET_CHARACTER_IDS.PACHECO) || state.senadores.find((s: any) => !s.cassadoPeloSTF) || state.senadores[0];
-    if (novoSen) {
-      novoSen.characterId = novoSen.characterId ?? resolveNumericCharacterId(novoSen);
-      state.congresso.presidenteSenadoOccupantId = novoSen.characterId;
-      state.congresso.presidenteSenadoNome = novoSen.nome;
-      if (!state.noticiasRecentes) state.noticiasRecentes = [];
-      state.noticiasRecentes.unshift({
-        manchete: `⚡ SUCESSÃO NO SENADO: Com a vacância da presidência anterior, o senador ${novoSen.nome} assume a Presidência do Senado Federal.`,
-        jornal: 'Agência Senado',
-        tipo: 'neutra'
-      });
-    }
+    const { senado } = syncCongressPresidenciesByWealth(state);
+    if (!state.noticiasRecentes) state.noticiasRecentes = [];
+    state.noticiasRecentes.unshift({
+      manchete: `⚡ SUCESSÃO NO SENADO: Com a vacância da presidência anterior, o senador ${senado.nome} (${senado.partySigla}), com patrimônio pessoal de R$ ${senado.caixa.toFixed(1)} Mi, assume a Presidência do Senado Federal.`,
+      jornal: 'Agência Senado',
+      tipo: 'neutra'
+    });
+  }
+
+  // Garante que as comissões permanentes estão distribuídas na ordem de riqueza
+  if (!state.comissoesPermanentes || state.comissoesPermanentes.length === 0) {
+    distributeCommissionsByWealthRank(state);
   }
 }
 

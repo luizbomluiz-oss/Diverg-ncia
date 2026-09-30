@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { PresetScenario } from '../data/scenarios';
 import { Ideology } from '../types';
 import { CharacterStats } from '../types/character';
@@ -36,6 +36,7 @@ export const CandidateHoverDossier: React.FC<CandidateHoverDossierProps> = ({ ca
   const foto = presidente.foto || candidate.foto;
   const dna = presidente.dna || candidate.dna;
   const subtitulo = candidate.subtitulo || candidate.slogan || presidente.slogan || 'Candidato Presidencial';
+  const candidateAge = (presidente as any)?.idade || candidate?.idade || 50;
 
   // Carrega cálculo de competências e traços ativos
   const politicianData = useMemo(() => {
@@ -45,13 +46,14 @@ export const CandidateHoverDossier: React.FC<CandidateHoverDossierProps> = ({ ca
       cargo: 'Presidente da República',
       partido,
       foto,
-      traits: presidente.traits || candidate.traits
+      traits: presidente.traits || candidate.traits,
+      idade: candidateAge
     };
-  }, [presidente, candidate, fullName, partido, foto]);
+  }, [presidente, candidate, fullName, partido, foto, candidateAge]);
 
   const baseStats = useMemo(() => {
-    return getPoliticianSkills(politicianData);
-  }, [politicianData]);
+    return getPoliticianSkills(politicianData, candidateAge);
+  }, [politicianData, candidateAge]);
 
   const defaultTraits = useMemo(() => {
     return getPoliticianDefaultTraits(politicianData);
@@ -75,6 +77,16 @@ export const CandidateHoverDossier: React.FC<CandidateHoverDossierProps> = ({ ca
       return true;
     });
   }, [traitEvaluation]);
+
+  // Tooltip interativo para competências
+  const [hoveredStat, setHoveredStat] = useState<{
+    statKey: keyof CharacterStats;
+    label: string;
+    finalVal: number;
+    baseVal: number;
+    buffs: Array<{ name: string; val: number; icon: string }>;
+    debuffs: Array<{ name: string; val: number; icon: string }>;
+  } | null>(null);
 
   // Lista de 6 competências formatadas
   const statsKeys: (keyof CharacterStats)[] = [
@@ -159,13 +171,24 @@ export const CandidateHoverDossier: React.FC<CandidateHoverDossierProps> = ({ ca
           <span className="text-slate-400 font-normal">Escala (0-20)</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 relative">
           {statsKeys.map(statKey => {
             const mod = traitEvaluation.aggregatedStatModifiers[statKey] || 0;
             const baseVal = baseStats[statKey] || 10;
             const finalVal = Math.max(0, baseVal + mod);
             const label = formatModifierLabel(statKey);
             
+            const buffs: Array<{ name: string; val: number; icon: string }> = [];
+            const debuffs: Array<{ name: string; val: number; icon: string }> = [];
+
+            (traitEvaluation.activeTraits || []).forEach(trait => {
+              const m = trait.statModifiers?.[statKey];
+              if (typeof m === 'number' && m !== 0) {
+                if (m > 0) buffs.push({ name: trait.name, val: m, icon: trait.icone || '✨' });
+                else debuffs.push({ name: trait.name, val: m, icon: trait.icone || '⚠️' });
+              }
+            });
+
             // Cor do valor
             const valueColor = finalVal > 10 
               ? 'text-emerald-400' 
@@ -182,7 +205,12 @@ export const CandidateHoverDossier: React.FC<CandidateHoverDossierProps> = ({ ca
             const barPercent = Math.min(100, Math.max(5, (finalVal / 20) * 100));
 
             return (
-              <div key={statKey} className="space-y-0.5">
+              <div 
+                key={statKey} 
+                className="space-y-0.5 p-1 rounded hover:bg-slate-800/60 transition-colors cursor-help"
+                onMouseEnter={() => setHoveredStat({ statKey, label, finalVal, baseVal, buffs, debuffs })}
+                onMouseLeave={() => setHoveredStat(null)}
+              >
                 <div className="flex items-center justify-between text-[10px]">
                   <span className="text-slate-300 font-medium truncate">{label}</span>
                   <span className={`font-mono font-bold ${valueColor}`}>
@@ -199,6 +227,65 @@ export const CandidateHoverDossier: React.FC<CandidateHoverDossierProps> = ({ ca
             );
           })}
         </div>
+
+        {/* Floating Breakdown Tooltip */}
+        {hoveredStat && (
+          <div className="mt-2 bg-[#0c101d] border border-amber-500/40 rounded p-2 text-xs space-y-1.5 shadow-xl animate-in fade-in duration-150">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-1">
+              <span className="font-bold text-amber-300 text-[11px] flex items-center gap-1">
+                <span>📊</span>
+                <span>{hoveredStat.label}</span>
+              </span>
+              <span className={`font-mono text-[11px] font-black px-1.5 py-0.2 rounded ${
+                hoveredStat.finalVal > 10 ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' :
+                hoveredStat.finalVal < 10 ? 'bg-rose-950 text-rose-400 border border-rose-800' :
+                'bg-slate-800 text-slate-300'
+              }`}>
+                {hoveredStat.finalVal} pts
+              </span>
+            </div>
+
+            <div className="space-y-1 text-[10px]">
+              <div className="flex items-center justify-between text-slate-400">
+                <span>Base Fixa Universal:</span>
+                <span className="font-mono font-bold text-slate-200">10 pts</span>
+              </div>
+              {hoveredStat.baseVal > 10 && (
+                <div className="flex items-center justify-between text-amber-300 bg-amber-950/40 px-1 py-0.5 rounded border border-amber-800/40">
+                  <span className="flex items-center gap-1">
+                    <span>🎂</span>
+                    <span>Maturidade por Idade ({candidateAge} anos):</span>
+                  </span>
+                  <strong className="font-mono text-amber-300">+{hoveredStat.baseVal - 10} {hoveredStat.baseVal - 10 === 1 ? 'pt' : 'pts'}</strong>
+                </div>
+              )}
+
+              {hoveredStat.buffs.length > 0 && (
+                <div className="space-y-0.5 pt-0.5">
+                  <span className="text-[9px] uppercase tracking-wider text-emerald-400 font-bold block">Buffs:</span>
+                  {hoveredStat.buffs.map((b, i) => (
+                    <div key={`c-buff-${i}`} className="flex items-center justify-between text-emerald-300 bg-emerald-950/30 px-1 py-0.2 rounded">
+                      <span className="truncate max-w-[170px]">{b.icon} {b.name}</span>
+                      <strong className="font-mono font-bold">+{b.val}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {hoveredStat.debuffs.length > 0 && (
+                <div className="space-y-0.5 pt-0.5">
+                  <span className="text-[9px] uppercase tracking-wider text-rose-400 font-bold block">Debuffs:</span>
+                  {hoveredStat.debuffs.map((d, i) => (
+                    <div key={`c-deb-${i}`} className="flex items-center justify-between text-rose-300 bg-rose-950/30 px-1 py-0.2 rounded">
+                      <span className="truncate max-w-[170px]">{d.icon} {d.name}</span>
+                      <strong className="font-mono font-bold">{d.val}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Active Traits Badges */}

@@ -7,15 +7,14 @@ export type { IndustryBuilding, IndustryCategory };
 export const MAX_FACTORY_LEVEL = 20;
 
 /**
- * Quantidade mensal de itens produzidos por nível (dobra a cada nível: x2 por nível, máx 20).
+ * Quantidade mensal de itens produzidos por nível (+65% por nível adicional, máx 20).
  * Nível 1 = 2 unidades/mês
- * Nível 2 = 4 unidades/mês
- * Nível 3 = 8 unidades/mês
- * Nível N = 2 * 2^(N - 1)
+ * Nível 2 = 3 unidades/mês
+ * Nível 3 = 5 unidades/mês
  */
 export function calculateFactoryProductionByLevel(nivel: number = 1): number {
   const lvl = Math.max(1, Math.min(MAX_FACTORY_LEVEL, Math.round(nivel)));
-  return Math.round(2 * Math.pow(2, lvl - 1));
+  return Math.round(2 * (1 + 0.65 * (lvl - 1)));
 }
 
 /**
@@ -31,13 +30,13 @@ export function calculateFactoryInputConsumptionMultiplier(nivel: number = 1): n
 }
 
 /**
- * Custo de construção e upgrade por nível (dobra a cada nível: x2 por nível).
+ * Custo de construção e upgrade por nível (+35% por nível adicional).
  * Nível 1 = custoBase
- * Nível N = custoBase * 2^(N - 1)
+ * Nível N = custoBase * (1 + 0.35 * (N - 1))
  */
 export function calculateFactoryCostByLevel(custoBaseBi: number, nivel: number = 1): number {
   const lvl = Math.max(1, Math.min(MAX_FACTORY_LEVEL, Math.round(nivel)));
-  return Number((custoBaseBi * Math.pow(2, lvl - 1)).toFixed(2));
+  return Number((custoBaseBi * (1 + 0.35 * (lvl - 1))).toFixed(2));
 }
 
 /**

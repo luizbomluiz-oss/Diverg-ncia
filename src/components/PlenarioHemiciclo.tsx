@@ -12,6 +12,7 @@ import { PRESET_CHARACTER_IDS } from '../types/politician';
 import { getCachedPoliticianPortrait, fetchPoliticianPortrait, EXPLICIT_PORTRAITS } from '../utils/politicianApi';
 import { getOpenPeepsAvatarUrl } from '../utils/portraitGenerator';
 import { PoliticianDossierModal } from './PoliticianDossierModal';
+import { getPoliticianDynamicAge } from '../utils/politicianEvaluator';
 
 /**
  * Utilitário de Resolução Estrita de Foto por ID e Entidade
@@ -864,8 +865,13 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
                 className="cursor-pointer group"
                 onClick={() => {
                   if (currentPresident) {
+                    const gYear = 2026 + (state?.ano ? state.ano - 1 : 0);
+                    const gMonth = ((Math.max(1, state?.mes || 1) - 1) % 12) + 1;
+                    const dynamicAge = getPoliticianDynamicAge(currentPresident, gYear, gMonth);
+
                     const fakeDep = {
                       id: currentPresident.id,
+                      characterId: currentPresident.characterId,
                       nome: currentPresident.nome,
                       partidoId: currentPresident.partidoId,
                       partido: currentPresident.partido,
@@ -874,7 +880,7 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
                       foto: currentPresident.foto,
                       dna: currentPresident.dna,
                       cargo: currentPresident.cargo,
-                      idade: 55,
+                      idade: dynamicAge,
                       competencia: 85,
                       cadeirasControle: 1,
                       custoApoio: 60,

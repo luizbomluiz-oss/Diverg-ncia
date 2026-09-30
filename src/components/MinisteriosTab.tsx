@@ -8,6 +8,7 @@ import { Avatar } from './Avatar';
 import { DebugBadge } from './DebugBadge';
 import { PoliticianDossierModal } from './PoliticianDossierModal';
 import { TITLE_IDS } from '../types/office';
+import { resolveNumericCharacterId } from '../utils/politicianGenerator';
 import { 
   Briefcase, 
   UserCheck, 
@@ -120,12 +121,14 @@ export const MinisteriosTab: React.FC<MinisteriosTabProps> = ({
                   onClick={() => {
                     sound.playClick();
                     setSelectedDossierPolitician({
+                      ...m,
                       id: m.politicianId || m.id,
-                      characterId: m.characterId || 600000,
+                      characterId: m.characterId || resolveNumericCharacterId(m, m.nome),
                       titleId: TITLE_IDS.TITLE_MINISTER,
                       nome: m.nome,
-                      partido: m.partidoSigla || 'IND',
+                      partido: m.partidoSigla || (m as any).partido || 'IND',
                       cargo: `Ministro - ${m.pasta}`,
+                      funcao: `Titular responsável pela condução e formulação das políticas públicas do Ministério (${m.pasta}).`,
                       foto: m.foto,
                       dna: (m as any).dna,
                       traits: (m as any).traits || [m.perfil === 'tecnico' ? 'tecnico' : 'centrao'],

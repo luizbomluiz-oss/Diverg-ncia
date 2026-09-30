@@ -13,10 +13,19 @@ import { syncAllNumericCharacterIds } from './politicianGenerator';
 import { initializeCongressOfficeSlots } from './congress';
 import { INITIAL_TRAITS } from '../data/traitsData';
 import { ensureSTFJusticeTraits } from './stfLogic';
-import { normalizeTraitId, getTraitDefinition } from './traitEvaluator';
+import { normalizeTraitId, getTraitDefinition, getPoliticianSkills } from './traitEvaluator';
 import { rehydratePresetTraitsInState } from '../data/presetPoliticians';
-import { getPoliticianDynamicAge, getPoliticianDynamicHealth } from './politicianEvaluator';
+import { getPoliticianDynamicAge, getPoliticianDynamicHealth, resolveCanonicalPoliticianBirth } from './politicianEvaluator';
+import { gerarBancoDeputados } from '../data/deputados';
 import { getMayorStaticDna, getMayorCanonicalId } from './portraitGenerator';
+import {
+  syncAllEntitiesCaixaPessoal,
+  syncPartyPresidenciesByWealth,
+  syncCongressPresidenciesByWealth,
+  distributeCommissionsByWealthRank
+} from './politicalWealthLogic';
+import { syncAllPartiesFinances } from './partyWealthLogic';
+import { INITIAL_PARTIES } from '../data/parties';
 
 const STORAGE_KEY = 'planalto_saves';
 const MAX_SAVES = 5;
@@ -58,8 +67,8 @@ function sanitizeGameState(state: GameState): GameState {
     if (!Array.isArray(traits)) return ['technocrat', 'pragmatic'];
     return traits.map(t => {
       const key = typeof t === 'string' ? t : (t?.id ? String(t.id) : String(t || ''));
-      const def = getTraitDefinition(key);
-      return def?.id || 'technocrat';
+      const def = getTraitDefinition(key, state);
+      return def?.id || key || 'technocrat';
     });
   };
 
@@ -163,18 +172,57 @@ function sanitizeGameState(state: GameState): GameState {
 
   // Sanitiza e sincroniza Idade e Saúde dinâmicas em todos os atores políticos
   const currentYear = 2026 + (state.ano ? state.ano - 1 : 0);
-  const currentMonth = state.mes || 1;
+  const currentMonth = ((Math.max(1, state.mes || 1) - 1) % 12) + 1;
+  const canonicalDeputadosList = gerarBancoDeputados();
+  const canonicalDepMap = new Map<string, number>();
+  canonicalDeputadosList.forEach(d => {
+    if (d.id) canonicalDepMap.set(d.id, d.idade);
+    const norm = (d.nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (norm) canonicalDepMap.set(norm, d.idade);
+  });
+
   const updateEntityAgeAndHealth = (entity: any) => {
     if (!entity) return;
+
+    // 1. Reconciliação biográfica estrita para figuras reais / canônicas
+    const canonicalBirth = resolveCanonicalPoliticianBirth(entity);
+    if (canonicalBirth) {
+      entity.anoNascimento = canonicalBirth.birthYear;
+      entity.mesNascimento = canonicalBirth.birthMonth || 1;
+      entity.idadeInicial = 2026 - canonicalBirth.birthYear;
+      if (entity.dataNascimento) {
+        entity.dataNascimento.ano = canonicalBirth.birthYear;
+        entity.dataNascimento.mes = canonicalBirth.birthMonth || 1;
+      }
+      if (entity.nascimento) {
+        entity.nascimento.ano = canonicalBirth.birthYear;
+        entity.nascimento.mes = canonicalBirth.birthMonth || 1;
+      }
+    } else {
+      // 2. Se for deputado ou parlamentar da base, reconcilia com o banco canônico
+      const normName = (entity.nome || entity.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const canAge = (entity.id && canonicalDepMap.get(entity.id)) || (normName && canonicalDepMap.get(normName));
+      if (typeof canAge === 'number') {
+        entity.idadeInicial = canAge;
+        entity.anoNascimento = 2026 - canAge;
+      } else if (entity.idade > 78 && (!entity.anoNascimento || entity.anoNascimento > 1955)) {
+        // Se a idade for inflada por bugs de saves legados (>78 anos sem ser figura histórica octogenária)
+        const fixedBaseAge = 48;
+        entity.idadeInicial = fixedBaseAge;
+        entity.anoNascimento = 2026 - fixedBaseAge;
+      }
+    }
+
     entity.idade = getPoliticianDynamicAge(entity, currentYear, currentMonth);
     entity.saude = getPoliticianDynamicHealth(entity, state);
+    entity.stats = getPoliticianSkills(entity);
   };
 
   if (!state.senadores || !Array.isArray(state.senadores) || state.senadores.length !== 81) {
     state.senadores = gerarBancoSenadores();
   }
 
-  // Normalização estrita de fotos de autoridades por ID
+  // Normalização estrita de fotos e IDs de autoridades por ID
   if (Array.isArray(state.deputados)) {
     const lira = state.deputados.find(d => d.id === 'dep_160541' || d.characterId === 1016 || d.nome === 'Arthur Lira');
     if (lira) {
@@ -201,9 +249,14 @@ function sanitizeGameState(state: GameState): GameState {
   if (state.pgr) updateEntityAgeAndHealth(state.pgr);
   if (Array.isArray(state.deputados)) state.deputados.forEach(updateEntityAgeAndHealth);
   if (Array.isArray(state.senadores)) state.senadores.forEach(updateEntityAgeAndHealth);
+  if (Array.isArray(state.deputadosLicenciados)) state.deputadosLicenciados.forEach(updateEntityAgeAndHealth);
   if (Array.isArray(state.ministros)) state.ministros.forEach(updateEntityAgeAndHealth);
   if (Array.isArray(state.governadores)) state.governadores.forEach(updateEntityAgeAndHealth);
   if (Array.isArray(state.bancoSuplentes)) state.bancoSuplentes.forEach(updateEntityAgeAndHealth);
+  if (Array.isArray(state.bancoJuristas)) state.bancoJuristas.forEach(updateEntityAgeAndHealth);
+  if (state.prefeitos && typeof state.prefeitos === 'object') {
+    Object.values(state.prefeitos).forEach(updateEntityAgeAndHealth);
+  }
 
   if (state.stf) {
     if (Array.isArray(state.stf.ministros)) {
@@ -507,6 +560,47 @@ function sanitizeGameState(state: GameState): GameState {
   // Sincroniza IDs Numéricos de Personagens e Slots Institucionais de Cargos
   syncAllNumericCharacterIds(state);
   initializeCongressOfficeSlots(state);
+
+  // Sincroniza Caixa Pessoal, Presidências Partidárias, Presidência das Casas e Distribuição de Comissões por Riqueza
+  syncAllEntitiesCaixaPessoal(state);
+  syncPartyPresidenciesByWealth(state);
+  syncCongressPresidenciesByWealth(state);
+  distributeCommissionsByWealthRank(state);
+
+  // Sincroniza Dossiês Partidários e Caixa do Partido
+  if (Array.isArray(state.partidos)) {
+    state.partidos.forEach(p => {
+      const canonical = INITIAL_PARTIES.find(ip => ip.id === p.id || ip.sigla.toUpperCase() === p.sigla.toUpperCase());
+      if (canonical) {
+        p.numeroEleitoral = p.numeroEleitoral || canonical.numeroEleitoral;
+        p.fundacaoAno = p.fundacaoAno || canonical.fundacaoAno;
+        p.sedeNacional = p.sedeNacional || canonical.sedeNacional;
+        p.membrosFiliadosAprox = p.membrosFiliadosAprox || canonical.membrosFiliadosAprox;
+        p.governadoresCount = p.governadoresCount || canonical.governadoresCount;
+        p.prefeitosCount = p.prefeitosCount || canonical.prefeitosCount;
+        p.faccoesInternas = p.faccoesInternas || canonical.faccoesInternas;
+        p.escandalosHistoricos = p.escandalosHistoricos || canonical.escandalosHistoricos;
+        p.historiaResumo = p.historiaResumo || canonical.historiaResumo;
+      }
+    });
+    syncAllPartiesFinances(state);
+  }
+
+  // Preservação e integridade do Banco de Fotos e Customizações do Modo Debug
+  if (state.photoLibrary && !Array.isArray(state.photoLibrary)) {
+    state.photoLibrary = [];
+  }
+  if (state.customTraits && typeof state.customTraits !== 'object') {
+    state.customTraits = {};
+  }
+  if (state.customEntities && !Array.isArray(state.customEntities)) {
+    state.customEntities = [];
+  }
+  if (state.bancoDeputados && !Array.isArray(state.bancoDeputados)) state.bancoDeputados = [];
+  if (state.bancoSenadores && !Array.isArray(state.bancoSenadores)) state.bancoSenadores = [];
+  if (state.bancoGovernadores && !Array.isArray(state.bancoGovernadores)) state.bancoGovernadores = [];
+  if (state.bancoPrefeitos && !Array.isArray(state.bancoPrefeitos)) state.bancoPrefeitos = [];
+  if (state.bancoMinistraveis && !Array.isArray(state.bancoMinistraveis)) state.bancoMinistraveis = [];
 
   if (state.eventoDelacaoPremiadaAtivo === undefined) {
     state.eventoDelacaoPremiadaAtivo = null;

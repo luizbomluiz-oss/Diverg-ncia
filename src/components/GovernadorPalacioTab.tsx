@@ -458,12 +458,15 @@ export const GovernadorPalacioTab: React.FC<GovernadorPalacioTabProps> = ({
           state={state}
           onUpdateState={onUpdateState}
           politician={{
+            ...gov,
+            id: gov.id,
             characterId: gov.characterId || 6001,
             titleId: TITLE_IDS.TITLE_GOVERNOR,
             nome: gov.nome,
             sobrenome: gov.sobrenome,
             partido: gov.partido,
             cargo: `Governador do Estado de ${gov.estado}`,
+            funcao: `Chefia do Poder Executivo Estadual de ${gov.estado}, com foco em fazenda pública, saúde e segurança integrada.`,
             estado: gov.uf,
             foto: gov.foto,
             dna: gov.dna,

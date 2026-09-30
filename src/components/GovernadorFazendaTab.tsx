@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { GameState } from '../types';
 import { sound } from '../utils/audio';
+import { INDUSTRY_CATALOG_MAP } from '../data/industryCatalog';
+import { decreaseOrCancelIndustryLevel, queueIndustryConstruction } from '../utils/industrySlotLogic';
 import { 
   DollarSign, 
   TrendingUp, 
@@ -10,7 +12,11 @@ import {
   ShieldCheck, 
   Zap, 
   CheckCircle2, 
-  AlertTriangle 
+  AlertTriangle,
+  HardHat,
+  Plus,
+  Minus,
+  MapPin
 } from 'lucide-react';
 
 interface GovernadorFazendaTabProps {
@@ -176,6 +182,131 @@ export const GovernadorFazendaTab: React.FC<GovernadorFazendaTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Fila de Obras e Construções do Estado */}
+      {(() => {
+        const obrasEstaduais = (state.construcoesEmAndamento || []).filter(
+          o => o.uf === gov.estado && (o.esfera === 'estadual' || o.financiamento === 'local')
+        );
+
+        return (
+          <div className="bg-[#0c101d] border border-slate-800 p-5 rounded-sm space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3 flex-wrap gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded bg-sky-950 border border-sky-600/40 text-sky-400">
+                  <HardHat size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-100 uppercase tracking-wider font-mono">
+                    🏢 Fila de Obras Estaduais ({gov.estado})
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Obras e ampliações financiadas com recursos do Tesouro Estadual de {gov.estado}.
+                  </p>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded bg-sky-950 border border-sky-600/50 text-sky-300 font-mono text-xs font-bold">
+                {obrasEstaduais.length} obras ativas no Estado
+              </span>
+            </div>
+
+            {obrasEstaduais.length === 0 ? (
+              <div className="p-6 text-center bg-[#060911] border border-dashed border-slate-800 rounded space-y-2">
+                <p className="text-xs text-slate-400 font-mono">
+                  Nenhuma obra estadual em andamento no Estado de {gov.estado}.
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Utilize o Canteiro de Obras nos Municípios ou o Funil de Construção para autorizar licitações estaduais.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {obrasEstaduais.map(obra => {
+                  const ind = INDUSTRY_CATALOG_MAP[obra.tipoIndustriaId];
+                  const tempoTotal = ind?.tempoConstrucao || 4;
+                  const progresso = Math.max(0, Math.min(100, Math.round(((tempoTotal - obra.mesesRestantes) / tempoTotal) * 100)));
+                  const custoMi = (obra.custoManutencaoMensal > 1_000_000
+                    ? obra.custoManutencaoMensal / 1_000_000
+                    : obra.custoManutencaoMensal * 1000).toFixed(0);
+
+                  return (
+                    <div
+                      key={obra.id}
+                      className="p-3 bg-[#060911] border border-sky-500/30 rounded space-y-2 relative"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h4 className="text-xs font-bold text-sky-200">
+                            {obra.nomeIndustria || ind?.nome}
+                          </h4>
+                          <div className="flex items-center gap-1 text-[10px] text-slate-400 mt-0.5">
+                            <MapPin size={11} className="text-slate-500" />
+                            <span>{obra.nomeMunicipio || obra.municipioId}</span>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700/50 font-bold whitespace-nowrap">
+                          {obra.mesesRestantes}m restantes
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[10px] font-mono text-slate-400">
+                          <span>{obra.status === 'em_obras' ? '⚡ Em Execução' : '⏳ Na Fila'}</span>
+                          <strong className="text-sky-300">{progresso}%</strong>
+                        </div>
+                        <div className="w-full bg-slate-900 h-1.5 rounded overflow-hidden border border-slate-800">
+                          <div className="bg-sky-400 h-full transition-all" style={{ width: `${progresso}%` }} />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[10px] font-mono pt-1 border-t border-slate-800">
+                        <span className="text-slate-400">R$ {custoMi} Mi/mês</span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            title="Diminuir nível ou cancelar obra"
+                            onClick={() => {
+                              sound.playClick();
+                              const res = decreaseOrCancelIndustryLevel(state, obra.municipioId);
+                              if (res.success) onUpdateState(res.updatedState);
+                            }}
+                            className="w-5 h-5 rounded bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-700/60 font-black flex items-center justify-center cursor-pointer active:scale-95"
+                          >
+                            <Minus size={11} />
+                          </button>
+                          <span className="text-slate-300 font-bold px-1">
+                            Nível {obra.nivel || 1}
+                          </span>
+                          <button
+                            type="button"
+                            title="Aumentar +1 Nível"
+                            onClick={() => {
+                              sound.playClick();
+                              const res = queueIndustryConstruction(state, {
+                                uf: obra.uf,
+                                microrregiaoId: obra.microrregiaoId,
+                                municipioId: obra.municipioId,
+                                tipoIndustriaId: obra.tipoIndustriaId,
+                                nomeMunicipio: obra.nomeMunicipio,
+                                microrregiaoNome: obra.microrregiaoNome,
+                                esfera: 'estadual'
+                              });
+                              if (res.success) onUpdateState(res.updatedState);
+                            }}
+                            className="w-5 h-5 rounded bg-sky-950/80 hover:bg-sky-900 text-sky-300 border border-sky-700/60 font-black flex items-center justify-center cursor-pointer active:scale-95"
+                          >
+                            <Plus size={11} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

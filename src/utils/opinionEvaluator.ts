@@ -405,18 +405,7 @@ export function calculateOpinion(
     }
   }
 
-  // Traço Especial: Dedo-duro (-50 de Opinião Geral)
-  if (hasTraitOrAlias(traitsA, 'dedo_duro', ['dedoduro', 'delator', 'dedo-duro'])) {
-    traitSynergyTotal -= 50;
-    factors.push({
-      id: 'trait_dedo_duro',
-      label: 'Traço: Dedo-duro (Delator da PGR)',
-      shortTag: '[-] Dedo-duro (-50)',
-      value: -50,
-      description: 'Firmou acordo de delação premiada entregando antigos aliados em troca de imunidade penal. Rejeitado e isolado por toda a classe política (-50 de Opinião Geral).',
-      type: 'trait'
-    });
-  }
+
 
   // ==========================================
   // 3. Histórico Financeiro / Fisiologismo (0 a +30)

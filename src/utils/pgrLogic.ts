@@ -22,48 +22,63 @@ export function createPGRNomination(
     };
   }
 
-  // Selecionar 3 a 4 perguntas da sabatina
-  const shuffled = [...PGR_SABATINA_PERGUNTAS_POOL].sort(() => 0.5 - Math.random());
-  const selectedQuestions: PGRSabatinaPergunta[] = shuffled.slice(0, 3).map((q, idx) => ({
-    id: `pgr_sab_q_${idx + 1}`,
-    senadorNome: q.senadorNome,
-    senadorPartido: q.senadorPartido,
-    posicaoSenador: q.posicaoSenador,
-    foto: q.foto,
-    tema: q.tema,
-    pergunta: q.pergunta,
-    opcoesResposta: q.opcoesResposta.map(o => ({ ...o }))
-  }));
+  const next = JSON.parse(JSON.stringify(actionRes.state)) as GameState;
 
   // Score inicial baseado na legitimidade corporativa e prestígio
   let initialScore = 55;
   if (tipoEscolha === 'lista_triplice_1') {
-    initialScore += 15; // 1º da Lista Tríplice da ANPR tem altíssimo prestígio no Senado
+    initialScore += 15;
   } else if (tipoEscolha === 'lista_triplice_2' || tipoEscolha === 'lista_triplice_3') {
     initialScore += 8;
   } else if (tipoEscolha === 'reconducao') {
-    initialScore += state.pgr.alinhamentoGoverno >= 60 ? 10 : -5;
+    initialScore += (next.pgr.alinhamentoGoverno || 60) >= 60 ? 10 : -5;
   } else if (tipoEscolha === 'fora_da_lista') {
-    initialScore -= 10; // Fora da lista gera resistência corporativa e maior escrutínio
+    initialScore -= 10;
   }
+
+  const scoreCCJ = Math.min(95, Math.max(30, initialScore + Math.round(((next.congresso.relacaoPresidenteSenado || 50) - 50) / 5)));
+  const totalSenadoresCCJ = 27;
+  const baseRatio = (next.congresso.senadoresBase || 35) / 81;
+  const chanceApoio = (baseRatio * 0.45) + ((scoreCCJ / 100) * 0.45) + ((next.congresso.relacaoPresidenteSenado || 50) / 100 * 0.10);
+
+  let votosSim = 0;
+  for (let i = 0; i < totalSenadoresCCJ; i++) {
+    if (Math.random() < Math.max(0.25, Math.min(0.95, chanceApoio))) votosSim++;
+  }
+  if (scoreCCJ >= 75) votosSim = Math.max(votosSim, 16);
+  const votosNao = totalSenadoresCCJ - votosSim;
+  const aprovado = votosSim >= 14;
 
   const nomination: PGRNominationProcess = {
     id: `pgr_nom_${Date.now()}`,
     candidato: candidate,
     tipoEscolha,
-    etapaAtual: 'sabatina_ccj',
-    perguntasSabatina: selectedQuestions,
+    etapaAtual: 'articulacao_plenario',
+    perguntasSabatina: [],
     perguntasRespondidasCount: 0,
-    scoreCCJ: Math.min(95, Math.max(30, initialScore))
+    scoreCCJ,
+    resultadoCCJ: {
+      votosSim,
+      votosNao,
+      aprovado,
+      relato: aprovado
+        ? `Sabatina do PGR na CCJ concluída automaticamente! Perfil ${candidate.perfil}. Parecer favorável aprovado por ${votosSim} votos a ${votosNao}. A indicação segue para votação em Plenário no Senado.`
+        : `Sabatina do PGR na CCJ com forte oposição. Parecer rejeitado por ${votosNao} votos a ${votosSim}. A indicação segue para o Plenário com parecer desfavorável.`
+    },
+    articulacao: {
+      emendasBi: 0,
+      reuniaoLideres: false,
+      pronunciamentoPublico: false,
+      custoAcoes: 0
+    }
   };
 
-  const next = JSON.parse(JSON.stringify(actionRes.state)) as GameState;
   next.pgr.processoIndicacao = nomination;
 
   return {
     success: true,
     state: next,
-    message: `Mensagem Presidencial enviada ao Senado Federal! Indicação de ${candidate.nome} para a Procuradoria-Geral da República encaminhada para a CCJ.`
+    message: `Mensagem Presidencial enviada! Sabatina do PGR na CCJ realizada automaticamente (${votosSim} votos favoráveis). O processo está pronto para Articulação e Votação no Plenário do Senado.`
   };
 }
 

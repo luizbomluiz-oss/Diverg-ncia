@@ -7,6 +7,7 @@ interface FederacaoTabProps {
   onUpdateGameState?: (newState: GameState) => void;
   initialUf?: string;
   initialMunicipalityId?: string;
+  initialMunicipalityNome?: string;
   navTargetKey?: number;
 }
 
@@ -15,6 +16,7 @@ export const FederacaoTab: React.FC<FederacaoTabProps> = ({
   onUpdateGameState,
   initialUf,
   initialMunicipalityId,
+  initialMunicipalityNome,
   navTargetKey
 }) => {
   return (
@@ -24,6 +26,7 @@ export const FederacaoTab: React.FC<FederacaoTabProps> = ({
         onUpdateGameState={onUpdateGameState}
         initialUf={initialUf}
         initialMunicipalityId={initialMunicipalityId}
+        initialMunicipalityNome={initialMunicipalityNome}
         navTargetKey={navTargetKey}
       />
     </div>

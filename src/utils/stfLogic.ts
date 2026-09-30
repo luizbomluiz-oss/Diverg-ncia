@@ -841,7 +841,7 @@ export function checkSTFRetirements(
   }
 
   const currentYear = 2026 + (next.ano ? next.ano - 1 : 0);
-  const currentMonth = next.mes || 1;
+  const currentMonth = ((Math.max(1, next.mes || 1) - 1) % 12) + 1;
 
   // 1. Atualização dinâmica e determinística de idade para todos os ministros do STF
   next.stf.ministros.forEach(m => {
@@ -1049,15 +1049,34 @@ export function startSTFNomination(
   }
 
   const next = consumed.state;
-  const perguntas = generateSabatinaQuestionsForJurist(jurist);
+  const scoreCCJ = 55 + Math.round((jurist.competencia + jurist.reputacao) / 4) + Math.round(((next.congresso.relacaoPresidenteSenado || 50) - 50) / 5);
+
+  const scoreCCJNormalized = scoreCCJ / 100;
+  const baseFraction = (next.congresso.senadoresBase || 35) / 81;
+  const chanceApoio = (baseFraction * 0.45) + (scoreCCJNormalized * 0.45) + ((next.congresso.relacaoPresidenteSenado || 50) / 100 * 0.10);
+  let votosSim = 0;
+  for (let i = 0; i < 27; i++) {
+    if (Math.random() < Math.max(0.25, Math.min(0.95, chanceApoio))) votosSim++;
+  }
+  if (scoreCCJ >= 75) votosSim = Math.max(votosSim, 18);
+  const votosNao = 27 - votosSim;
+  const aprovado = votosSim >= 14;
 
   const nomination: STFNominationProcess = {
     id: `nom_${Date.now()}`,
     jurista: jurist,
-    etapaAtual: 'sabatina_ccj',
-    perguntasSabatina: perguntas,
+    etapaAtual: 'articulacao_plenario',
+    perguntasSabatina: [],
     perguntasRespondidasCount: 0,
-    scoreCCJ: 50 + Math.round((jurist.competencia + jurist.reputacao) / 10),
+    scoreCCJ,
+    resultadoCCJ: {
+      votosSim,
+      votosNao,
+      aprovado,
+      relato: aprovado
+        ? `Sabatina Constitucional na CCJ concluída com sucesso! O perfil ${jurist.perfil} de ${jurist.nome} foi debatido e aprovado na comissão por ${votosSim} votos a ${votosNao}. A indicação segue para apreciação final no Plenário do Senado.`
+        : `Sabatina tensa na CCJ. O perfil de ${jurist.nome} enfrentou forte resistência da oposição. Parecer rejeitado por ${votosNao} votos a ${votosSim}. A indicação segue para o Plenário com parecer desfavorável.`
+    },
     articulacao: {
       emendasBi: 0,
       reuniaoLideres: false,
@@ -1070,14 +1089,14 @@ export function startSTFNomination(
 
   if (!next.noticiasRecentes) next.noticiasRecentes = [];
   next.noticiasRecentes.unshift({
-    manchete: `📜 INDICAÇÃO AO STF: Presidente da República envia ao Senado Federal a indicação de ${jurist.nome} (${jurist.cargoAtual}) para a vaga de Ministro da Suprema Corte. Inicia-se o rito na CCJ!`,
+    manchete: `📜 INDICAÇÃO AO STF: Presidente da República encaminha indicação de ${jurist.nome}. Sabatina na CCJ concluída (${votosSim}x${votosNao}). Indicação segue para o Plenário do Senado!`,
     jornal: 'Agência Senado',
     tipo: 'boa'
   });
 
   return {
     success: true,
-    message: `Indicação de ${jurist.nome} formalizada perante o Senado Federal nos termos do Art. 101 da CRFB/88! O processo segue para a Sabatina na Comissão de Constituição e Justiça (CCJ).`,
+    message: `Indicação de ${jurist.nome} formalizada! Sabatina na CCJ realizada automaticamente (${votosSim} votos favoráveis). O processo está pronto para Articulação e Votação no Plenário do Senado.`,
     state: next
   };
 }

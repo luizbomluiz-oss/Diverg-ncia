@@ -9,14 +9,16 @@ import {
   HeartHandshake,
   GripHorizontal
 } from 'lucide-react';
-import { GameState, PoliticianDNA } from '../types';
+import { GameState, PoliticianDNA, PoliticalParty } from '../types';
 import { Avatar } from './Avatar';
 import { DebugBadge } from './DebugBadge';
 import { openDebugEntityEditor } from '../utils/entityDebugger';
+import { PartyDossierModal } from './PartyDossierModal';
 import { 
   TITLE_IDS, 
   getTitleDefinition 
 } from '../types/office';
+import { resolveEntityData } from '../utils/entityResolver';
 import { 
   getCharacterActiveTraits, 
   getTraitDefinition,
@@ -47,6 +49,7 @@ import {
 import { sound } from '../utils/audio';
 import { calculateInitialOpinionTowardsPresident } from '../utils/relationshipEngine';
 import { shouldPGRInvestigate } from '../data/justiceSystem';
+import { getOrSeedPoliticianCaixaPessoal } from '../utils/politicalWealthLogic';
 
 export interface PoliticianDossierData {
   characterId: number;
@@ -60,11 +63,19 @@ export interface PoliticianDossierData {
   titleId?: number;
   traits?: string[];
   idade?: number;
+  anoNascimento?: number;
+  idadeInicial?: number;
   biografia?: string;
   competencia?: number;
   lealdade?: number;
+  alinhamento?: number;
+  perfil?: string;
+  indicadoPor?: string;
+  aposentado?: boolean;
   partyLoyalty?: number;
   personalAffinities?: Record<string, number>;
+  caixaPessoal?: number;
+  patrimonioDeclarado?: number;
   isPlayer?: boolean;
 }
 
@@ -80,10 +91,21 @@ interface PoliticianDossierModalProps {
 type ActiveTooltip = 
   | { type: 'trait'; trait: any; targetRect: DOMRect }
   | { type: 'opinion'; targetRect: DOMRect }
-  | { type: 'competence'; stat: string; finalVal: number; statLabel: string; stateDesc: string; targetRect: DOMRect }
+  | { 
+      type: 'competence'; 
+      stat: string; 
+      finalVal: number; 
+      baseVal: number; 
+      buffs: Array<{ name: string; val: number; icon: string; category?: string }>; 
+      debuffs: Array<{ name: string; val: number; icon: string; category?: string }>; 
+      statLabel: string; 
+      stateDesc: string; 
+      targetRect: DOMRect 
+    }
   | { type: 'title'; name: string; description: string; targetRect: DOMRect }
   | { type: 'health'; label: string; desc: string; targetRect: DOMRect }
   | { type: 'age'; age: number; targetRect: DOMRect }
+  | { type: 'caixa'; valor: number; targetRect: DOMRect }
   | null;
 
 export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
@@ -104,6 +126,7 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
 
   const [activeTooltip, setActiveTooltip] = useState<ActiveTooltip>(null);
   const [showAffinitiesNetwork, setShowAffinitiesNetwork] = useState<boolean>(false);
+  const [selectedPartyForDossier, setSelectedPartyForDossier] = useState<PoliticalParty | null>(null);
 
   const resolvePoliticianInfo = (pid: string) => {
     const foundDep = (state.deputados || []).find(d => d.id === pid || String(d.characterId) === String(pid));
@@ -133,20 +156,36 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
 
   useEffect(() => {
     if (initialPolitician) {
+      // Carrega os dados reais completos da autoridade pela Entidade vinculada ao Cargo
+      const resolved = resolveEntityData(initialPolitician, state);
+
       // Garantir dados de relação inicializados se ausentes
       let relations = {
-        partyLoyalty: initialPolitician.partyLoyalty ?? initialPolitician.lealdade ?? 75,
+        partyLoyalty: initialPolitician.partyLoyalty ?? initialPolitician.lealdade ?? resolved.lealdade ?? 75,
         personalAffinities: initialPolitician.personalAffinities
       };
       if (!relations.personalAffinities || Object.keys(relations.personalAffinities).length === 0) {
         const allPids = (state.deputados || []).map(d => d.id || d.characterId);
-        const initRel = initializeDeputyRelations(initialPolitician.characterId || 100, initialPolitician.partido || 'IND', allPids, initialPolitician.nome);
+        const initRel = initializeDeputyRelations(resolved.characterId || 100, resolved.partido || 'IND', allPids, resolved.nome);
         relations.partyLoyalty = relations.partyLoyalty || initRel.partyLoyalty;
         relations.personalAffinities = initRel.personalAffinities;
       }
 
       setCurrentPolitician({
         ...initialPolitician,
+        ...(resolved.raw || {}),
+        characterId: resolved.characterId,
+        titleId: resolved.titleId,
+        cargo: resolved.cargo,
+        funcao: resolved.funcao,
+        nome: resolved.nome,
+        sobrenome: resolved.sobrenome,
+        partido: resolved.partido,
+        foto: resolved.foto,
+        dna: resolved.dna || initialPolitician.dna,
+        traits: resolved.traits,
+        idade: resolved.idade,
+        skills: resolved.skills,
         partyLoyalty: relations.partyLoyalty,
         personalAffinities: relations.personalAffinities
       });
@@ -162,7 +201,7 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
         initialY: -45
       };
     }
-  }, [initialPolitician, isOpen]);
+  }, [initialPolitician, isOpen, state]);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     // Não iniciar arraste se o usuário clicar no botão fechar ou badge
@@ -295,6 +334,20 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
     );
   }, [currentPolitician, defaultTitleId, fallbackTraits, state]);
 
+  const activeTitleDef = getTitleDefinition(defaultTitleId);
+
+  const isJustice = defaultTitleId === TITLE_IDS.TITLE_STF_JUSTICE || 
+                    defaultTitleId === TITLE_IDS.TITLE_STF_PRESIDENT ||
+                    (currentPolitician?.cargo && (currentPolitician.cargo.toLowerCase().includes('stf') || currentPolitician.cargo.toLowerCase().includes('supremo tribunal')));
+  const isPGR = defaultTitleId === TITLE_IDS.TITLE_PGR ||
+                (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('pgr'));
+  const isMinister = (defaultTitleId === TITLE_IDS.TITLE_MINISTER || 
+                     (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('ministro'))) && !isJustice;
+  const isDeputy = defaultTitleId === TITLE_IDS.TITLE_DEPUTY || defaultTitleId === TITLE_IDS.TITLE_CHAMBER_PRESIDENT;
+  const isSenator = defaultTitleId === TITLE_IDS.TITLE_SENATOR || defaultTitleId === TITLE_IDS.TITLE_SENATE_PRESIDENT;
+  const isGovernor = defaultTitleId === TITLE_IDS.TITLE_GOVERNOR;
+  const isMayor = defaultTitleId === TITLE_IDS.TITLE_MAYOR;
+
   const opinion = useMemo(() => {
     if (!currentPolitician) {
       return {
@@ -308,38 +361,44 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
         topFactors: []
       };
     }
+    // Para Ministros do STF, utilizar o alinhamento institucional oficial da Suprema Corte
+    if (isJustice && typeof (currentPolitician.alinhamento ?? currentPolitician.lealdade) === 'number') {
+      const align = (currentPolitician.alinhamento ?? currentPolitician.lealdade) as number;
+      const isPos = align >= 60;
+      const isNeg = align < 45;
+      return {
+        score: align,
+        formattedScore: `${align}%`,
+        category: (isPos ? 'governista' : isNeg ? 'oposicao' : 'neutro') as OpinionCategory,
+        categoryLabel: isPos ? 'Alinhamento Favorável' : isNeg ? 'Tensão Jurisdicional' : 'Equilíbrio Constitucional',
+        categoryBadgeClass: isPos ? 'bg-emerald-950/20 text-emerald-800 border-emerald-600/40' : isNeg ? 'bg-red-950/20 text-red-800 border-red-600/40' : 'bg-amber-950/20 text-amber-800 border-amber-600/40',
+        statusEmoji: isPos ? '🟢' : isNeg ? '🔴' : '🟡',
+        factors: [
+          { label: 'Indicação Presidencial', value: align >= 60 ? 20 : 0, description: currentPolitician.indicadoPor ? `Indicado por ${currentPolitician.indicadoPor}` : 'Magistratura de carreira' },
+          { label: 'Harmonia entre Poderes', value: align, description: 'Índice de alinhamento com a agenda e estabilidade constitucional do governo' }
+        ],
+        topFactors: []
+      };
+    }
     return evaluatePoliticianOpinion(currentPolitician, state);
-  }, [currentPolitician, state]);
-
-  const baseStats = useMemo(() => {
-    if (!currentPolitician) return { eloquence: 10, articulation: 10, strategy: 10, management: 10, law: 10 };
-    return getPoliticianSkills(currentPolitician);
-  }, [currentPolitician]);
+  }, [currentPolitician, state, isJustice]);
 
   const currentAge = useMemo(() => {
     if (!currentPolitician) return 50;
     const gameYear = 2026 + (state?.ano ? state.ano - 1 : 0);
-    const gameMonth = state?.mes || 1;
+    const gameMonth = ((Math.max(1, state?.mes || 1) - 1) % 12) + 1;
     return getPoliticianDynamicAge(currentPolitician, gameYear, gameMonth);
   }, [currentPolitician, state?.ano, state?.mes]);
+
+  const baseStats = useMemo(() => {
+    if (!currentPolitician) return { articulation: 10, management: 10, charisma: 10, integrity: 10, strategy: 10, pragmatism: 10 };
+    return getPoliticianSkills(currentPolitician, currentAge);
+  }, [currentPolitician, currentAge]);
 
   const healthStatus = useMemo(() => {
     if (!currentPolitician) return { label: 'Estável', desc: 'Saúde preservada.', color: 'text-stone-300' };
     return getPoliticianQualitativeHealth(currentPolitician, state);
   }, [currentPolitician, state]);
-
-  const activeTitleDef = getTitleDefinition(defaultTitleId);
-
-  const isDeputy = defaultTitleId === TITLE_IDS.TITLE_DEPUTY || 
-                   (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('deputad'));
-  const isGovernor = defaultTitleId === TITLE_IDS.TITLE_GOVERNOR || 
-                     (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('governador'));
-  const isMayor = defaultTitleId === TITLE_IDS.TITLE_MAYOR || 
-                  (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('prefeito'));
-  const isMinister = defaultTitleId === TITLE_IDS.TITLE_MINISTER || 
-                     (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('ministro'));
-  const isJustice = defaultTitleId === TITLE_IDS.TITLE_STF_JUSTICE || 
-                    (currentPolitician?.cargo && currentPolitician.cargo.toLowerCase().includes('stf'));
 
   const handleTurnoverAction = (reason: TurnoverReason) => {
     try {
@@ -385,7 +444,7 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
     if (!activeTooltip || isDragging) return null;
 
     const { targetRect } = activeTooltip;
-    const tooltipWidth = activeTooltip.type === 'competence' ? 260 : 320;
+    const tooltipWidth = activeTooltip.type === 'competence' ? 310 : 320;
     
     // Posicionamento horizontal centralizado no elemento alvo, clamped dentro dos limites da viewport
     let left = targetRect.left + (targetRect.width / 2) - (tooltipWidth / 2);
@@ -592,33 +651,137 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
           </div>
         )}
 
-        {activeTooltip.type === 'competence' && (
-          <div className="bg-[#f4ebd0] text-[#2c1d0c] border-2 border-[#4a3b32] rounded-lg p-2.5 shadow-2xl text-xs">
-            <div className="font-serif font-bold text-xs text-[#1c1613] border-b border-[#c5a059] pb-1 mb-1.5 flex items-center justify-between">
-              <span className="font-bold">{activeTooltip.statLabel}</span>
-              <span className={`font-mono text-[10px] px-1.5 py-0.5 rounded font-bold ${
-                activeTooltip.finalVal > 10 ? 'bg-emerald-900/20 text-emerald-800 border border-emerald-600/40' :
-                activeTooltip.finalVal < 10 ? 'bg-red-900/20 text-red-800 border border-red-600/40' :
-                'bg-stone-800/10 text-stone-800 border border-stone-400'
-              }`}>
-                {activeTooltip.finalVal} pts
-              </span>
+        {activeTooltip.type === 'competence' && (() => {
+          const statIcons: Record<string, string> = {
+            articulation: '🤝',
+            management: '📋',
+            charisma: '🌟',
+            integrity: '⚖️',
+            strategy: '🎯',
+            pragmatism: '♟️'
+          };
+          const icon = statIcons[activeTooltip.stat] || '📊';
+          const totalBuffs = activeTooltip.buffs.reduce((acc, b) => acc + b.val, 0);
+          const totalDebuffs = activeTooltip.debuffs.reduce((acc, d) => acc + d.val, 0);
+
+          return (
+            <div className="bg-[#f4ebd0] text-[#2c1d0c] border-2 border-[#4a3b32] rounded-lg p-3 shadow-2xl text-xs space-y-2 font-sans">
+              {/* Header */}
+              <div className="font-serif font-bold text-xs text-[#1c1613] border-b border-[#c5a059] pb-1.5 flex items-center justify-between">
+                <span className="font-bold flex items-center gap-1.5 text-xs">
+                  <span>{icon}</span>
+                  <span>{activeTooltip.statLabel}</span>
+                </span>
+                <span className={`font-mono text-xs px-2 py-0.5 rounded font-black ${
+                  activeTooltip.finalVal > 10 ? 'bg-emerald-900/20 text-emerald-800 border border-emerald-600/40' :
+                  activeTooltip.finalVal < 10 ? 'bg-red-900/20 text-red-800 border border-red-600/40' :
+                  'bg-stone-800/10 text-stone-800 border border-stone-400'
+                }`}>
+                  {activeTooltip.finalVal} pts
+                </span>
+              </div>
+
+              {/* Qualitative Status */}
+              <p className="text-[10.5px] leading-relaxed text-[#5c4428] italic bg-[#ede3c9]/80 p-2 rounded border border-[#c5a059]/40">
+                "{activeTooltip.stateDesc}"
+              </p>
+
+              {/* Base & Breakdown */}
+              <div className="space-y-1.5 text-[11px]">
+                <div className="space-y-1 text-[#705325] pb-1.5 border-b border-[#c5a059]/30">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold">Base Fixa Universal:</span>
+                    <span className="font-mono font-bold">10 pts</span>
+                  </div>
+                  {activeTooltip.baseVal > 10 && (
+                    <div className="flex items-center justify-between text-amber-900 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-600/30">
+                      <span className="flex items-center gap-1 font-medium">
+                        <span>🎂</span>
+                        <span>Maturidade por Idade ({currentAge} anos):</span>
+                      </span>
+                      <strong className="font-mono font-bold text-amber-800 shrink-0">+{activeTooltip.baseVal - 10} {activeTooltip.baseVal - 10 === 1 ? 'pt' : 'pts'}</strong>
+                    </div>
+                  )}
+                </div>
+
+                {/* Buffs */}
+                <div className="space-y-1">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1">
+                    <span>✨</span>
+                    <span>Buffs & Bônus de Traços ({activeTooltip.buffs.length})</span>
+                  </div>
+                  {activeTooltip.buffs.length > 0 ? (
+                    <div className="space-y-1 pl-1">
+                      {activeTooltip.buffs.map((b, idx) => (
+                        <div key={`buff-${idx}`} className="flex items-center justify-between text-[10px] bg-emerald-950/10 px-2 py-0.5 rounded border border-emerald-700/30">
+                          <span className="flex items-center gap-1 text-emerald-950 truncate max-w-[200px]">
+                            <span>{b.icon}</span>
+                            <span className="font-medium truncate">{b.name}</span>
+                          </span>
+                          <strong className="font-mono text-emerald-700 font-bold shrink-0">+{b.val}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-[10px] text-[#8c7353] italic pl-2">Nenhum bônus positivo ativo</div>
+                  )}
+                </div>
+
+                {/* Debuffs */}
+                <div className="space-y-1 pt-0.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-rose-800 flex items-center gap-1">
+                    <span>⚠️</span>
+                    <span>Debuffs & Penalidades de Traços ({activeTooltip.debuffs.length})</span>
+                  </div>
+                  {activeTooltip.debuffs.length > 0 ? (
+                    <div className="space-y-1 pl-1">
+                      {activeTooltip.debuffs.map((d, idx) => (
+                        <div key={`debuff-${idx}`} className="flex items-center justify-between text-[10px] bg-rose-950/10 px-2 py-0.5 rounded border border-rose-700/30">
+                          <span className="flex items-center gap-1 text-rose-950 truncate max-w-[200px]">
+                            <span>{d.icon}</span>
+                            <span className="font-medium truncate">{d.name}</span>
+                          </span>
+                          <strong className="font-mono text-rose-700 font-bold shrink-0">{d.val}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-[10px] text-[#8c7353] italic pl-2">Nenhuma penalidade negativa ativa</div>
+                  )}
+                </div>
+              </div>
+
+              {/* Final Formula Summary */}
+              <div className="pt-1.5 border-t border-[#c5a059] flex items-center justify-between text-[10px] text-[#5c4428] font-mono">
+                <span>Cálculo:</span>
+                <span className="font-semibold">
+                  10 {activeTooltip.baseVal > 10 ? `+ ${activeTooltip.baseVal - 10} (Idade)` : ''} {totalBuffs > 0 ? `+ ${totalBuffs} (Buffs)` : ''} {totalDebuffs < 0 ? `- ${Math.abs(totalDebuffs)} (Debuffs)` : ''} = <strong className="text-[#1c1613] font-black">{activeTooltip.finalVal} pts</strong>
+                </span>
+              </div>
             </div>
-            <p className="text-[11px] leading-relaxed text-[#5c4428] italic">
-              "{activeTooltip.stateDesc}"
-            </p>
-          </div>
-        )}
+          );
+        })()}
 
         {activeTooltip.type === 'title' && (
-          <div className="bg-[#f4ebd0] text-[#2c1d0c] border-2 border-[#4a3b32] rounded-lg p-2.5 shadow-2xl text-xs">
+          <div className="bg-[#f4ebd0] text-[#2c1d0c] border-2 border-[#4a3b32] rounded-lg p-2.5 shadow-2xl text-xs max-w-sm">
             <div className="font-serif font-bold text-xs text-[#1c1613] border-b border-[#c5a059] pb-1 mb-1 flex items-center gap-1.5">
               <span>🏛️</span>
               <span>{activeTooltip.name}</span>
             </div>
-            <p className="text-[11px] leading-relaxed text-[#5c4428] italic">
+            {activeTooltip.cargo && activeTooltip.cargo !== activeTooltip.name && (
+              <div className="text-[11px] font-bold text-[#3d2512] mb-0.5">
+                Cargo Atual: {activeTooltip.cargo}
+              </div>
+            )}
+            <p className="text-[11px] leading-relaxed text-[#5c4428]">
               {activeTooltip.description}
             </p>
+            {activeTooltip.funcao && (
+              <div className="text-[10px] text-[#705325] mt-1.5 pt-1 border-t border-[#c5a059]/40 leading-snug">
+                <strong className="text-[#3d2512]">Atribuição Constitucional / Função: </strong>
+                <span>{activeTooltip.funcao}</span>
+              </div>
+            )}
           </div>
         )}
 
@@ -642,6 +805,23 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
             </div>
             <p className="text-[11px] leading-relaxed text-[#5c4428] italic">
               Idade biológica contínua calculada dinamicamente pelo calendário eleitoral e histórico do personagem.
+            </p>
+          </div>
+        )}
+
+        {activeTooltip.type === 'caixa' && (
+          <div className="bg-[#f4ebd0] text-[#2c1d0c] border-2 border-[#4a3b32] rounded-lg p-2.5 shadow-2xl text-xs">
+            <div className="font-serif font-bold text-xs text-[#1c1613] border-b border-[#c5a059] pb-1 mb-1 flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <span>💰</span>
+                <span>Caixa Pessoal / Poder Financeiro</span>
+              </span>
+              <span className="font-mono font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300">
+                R$ {activeTooltip.valor.toFixed(1)} Mi
+              </span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-[#5c4428] italic">
+              Patrimônio financeiro e volume de caixa pessoal acumulado por salários, emendas e esquemas de articulação. Define o poder de comando para presidir o partido, liderar a Mesa Diretora do Congresso e escolher prioritariamente as presidências das Comissões Permanentes mais cobiçadas (CCJC, CFT, etc.).
             </p>
           </div>
         )}
@@ -681,26 +861,34 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
         >
           <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-3.5 bg-[#c5a059] rounded-b border border-[#ffd700]" />
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <GripHorizontal size={15} className="text-[#c5a059]/70 shrink-0" />
             <span className="text-xs font-sans uppercase tracking-widest text-[#c5a059] font-bold">
-              Dossiê Político
+              Dossiê da Autoridade
             </span>
             {state.debugMode && (
-              <div className="flex items-center gap-1">
-                <DebugBadge id={currentPolitician.characterId} />
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openDebugEntityEditor(currentPolitician.characterId);
-                  }}
-                  className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-yellow-500 hover:bg-yellow-400 text-slate-950 transition-colors cursor-pointer shadow-sm flex items-center gap-1"
-                  title="Editar dados desta autoridade no Modo Debug"
-                >
-                  <span>✏️ Editar</span>
-                </button>
-              </div>
+              <>
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#3d2512] text-[#ffd700] border border-[#c5a059]/60">
+                  ID Entidade: #{currentPolitician.characterId}
+                </span>
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#141d33] text-amber-300 border border-amber-500/40">
+                  ID Cargo/Função: #{defaultTitleId}
+                </span>
+                <div className="flex items-center gap-1">
+                  <DebugBadge id={currentPolitician.characterId} />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openDebugEntityEditor(currentPolitician.characterId);
+                    }}
+                    className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-yellow-500 hover:bg-yellow-400 text-slate-950 transition-colors cursor-pointer shadow-sm flex items-center gap-1"
+                    title="Editar dados desta autoridade no Modo Debug"
+                  >
+                    <span>✏️ Editar</span>
+                  </button>
+                </div>
+              </>
             )}
           </div>
 
@@ -991,9 +1179,23 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
                 <div className="flex-1 min-w-0 space-y-1 w-full">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[10px] font-sans uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-[#3d2512] text-[#ffd700] border border-[#c5a059]">
-                        {currentPolitician.partido || 'IND'}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          sound.playClick();
+                          const partySigla = currentPolitician.partido?.toUpperCase() || '';
+                          const partyFound = (state.partidos || []).find(p => p.sigla.toUpperCase() === partySigla || p.id.toLowerCase() === currentPolitician.partido?.toLowerCase());
+                          if (partyFound) {
+                            setSelectedPartyForDossier(partyFound);
+                          }
+                        }}
+                        className="text-[10px] font-sans uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-[#3d2512] hover:bg-[#523319] text-[#ffd700] border border-[#c5a059] flex items-center gap-1 cursor-pointer transition-colors"
+                        title="Clique para ver o Dossiê do Partido"
+                      >
+                        <span>🏢 {currentPolitician.partido || 'IND'}</span>
+                        <span className="text-[9px] text-[#c5a059] underline font-normal">(Dossiê)</span>
+                      </button>
                       {currentPolitician.estado && (
                         <span className="text-[10px] font-sans uppercase font-semibold text-[#705325]">
                           &bull; {currentPolitician.estado}
@@ -1005,22 +1207,48 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
                       {currentPolitician.nome} {currentPolitician.sobrenome || ''}
                     </h2>
 
-                    {/* Linha Horizontal Integrada: Cargo (com Tooltip Seguro), Saúde e Idade */}
-                    <div className="flex items-center gap-2 text-xs font-sans text-[#3d2512] flex-wrap mt-0.5 pb-0.5">
-                      {/* Cargo com Tooltip Flutuante */}
+                    {/* Cargo e Função Institucional Vinculados à Entidade */}
+                    <div className="space-y-0.5 mt-1 pb-1.5 border-b border-[#c5a059]/30">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-xs text-[#3d2512]">
+                          {currentPolitician.cargo || activeTitleDef.name}
+                        </span>
+                        {state.debugMode && (
+                          <>
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-[#141d33] text-amber-300 border border-amber-500/40" title="ID do Cargo/Função Institucional (Modo Debug)">
+                              Cargo #{defaultTitleId}
+                            </span>
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-[#3d2512]/15 text-[#3d2512] border border-[#c5a059]/60" title="ID Próprio da Entidade Política (Modo Debug)">
+                              Entidade #{currentPolitician.characterId}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[#705325] leading-relaxed">
+                        <span className="font-semibold text-[#5c4428]">Função: </span>
+                        <span>{currentPolitician.funcao || activeTitleDef.description}</span>
+                      </div>
+                    </div>
+
+                    {/* Linha Horizontal Integrada: Título Institucional, Saúde e Idade */}
+                    <div className="flex items-center gap-2 text-xs font-sans text-[#3d2512] flex-wrap mt-1 pb-0.5">
+                      {/* Título Institucional com Tooltip Flutuante */}
                       <div 
-                        className="text-xs text-[#5c4428] font-sans flex items-center gap-1 cursor-help"
+                        className="text-xs text-[#5c4428] font-sans flex items-center gap-1.5 cursor-help"
                         onMouseEnter={(e) => {
                           const rect = e.currentTarget.getBoundingClientRect();
                           setActiveTooltip({
                             type: 'title',
                             name: activeTitleDef.name,
+                            cargo: currentPolitician.cargo,
+                            funcao: currentPolitician.funcao,
                             description: activeTitleDef.description,
                             targetRect: rect
                           });
                         }}
                         onMouseLeave={() => setActiveTooltip(null)}
                       >
+                        <span className="font-semibold text-[#5c4428]">Título:</span>
                         <span className="font-bold text-[#3d2512] hover:underline underline-offset-2">
                           {activeTitleDef.name}
                         </span>
@@ -1067,6 +1295,33 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
                         <span className="text-sm leading-none shrink-0">🎂</span>
                         <strong className="font-mono font-bold text-[#3d2512]">{currentAge} anos</strong>
                       </div>
+
+                      <span className="text-[#8c7353] select-none">•</span>
+
+                      {/* Caixa Pessoal / Poder Financeiro com Tooltip Flutuante */}
+                      {(() => {
+                        const caixaVal = getOrSeedPoliticianCaixaPessoal(currentPolitician, state);
+                        return (
+                          <div 
+                            className="flex items-center gap-1.5 cursor-help select-none bg-amber-500/15 px-2 py-0.5 rounded border border-amber-600/40"
+                            onMouseEnter={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setActiveTooltip({
+                                type: 'caixa',
+                                valor: caixaVal,
+                                targetRect: rect
+                              });
+                            }}
+                            onMouseLeave={() => setActiveTooltip(null)}
+                          >
+                            <span className="text-sm leading-none shrink-0">💰</span>
+                            <span className="text-[11px] text-[#5c4428]">Caixa:</span>
+                            <strong className="font-mono font-bold text-amber-800">
+                              R$ {caixaVal.toFixed(1)} Mi
+                            </strong>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 
@@ -1193,6 +1448,30 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
                   const statLabel = formatModifierLabel(stat);
                   const stateDesc = getCompetenceStateDescription(stat, finalVal);
 
+                  const buffs: Array<{ name: string; val: number; icon: string; category?: string }> = [];
+                  const debuffs: Array<{ name: string; val: number; icon: string; category?: string }> = [];
+
+                  (evaluation.activeTraits || []).forEach(trait => {
+                    const mod = trait.statModifiers?.[stat as keyof CharacterStats];
+                    if (typeof mod === 'number' && mod !== 0) {
+                      if (mod > 0) {
+                        buffs.push({
+                          name: trait.name,
+                          val: mod,
+                          icon: trait.icone || '✨',
+                          category: trait.category
+                        });
+                      } else {
+                        debuffs.push({
+                          name: trait.name,
+                          val: mod,
+                          icon: trait.icone || '⚠️',
+                          category: trait.category
+                        });
+                      }
+                    }
+                  });
+
                   return (
                     <div 
                       key={stat}
@@ -1203,6 +1482,9 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
                           type: 'competence',
                           stat,
                           finalVal,
+                          baseVal,
+                          buffs,
+                          debuffs,
                           statLabel,
                           stateDesc,
                           targetRect: rect
@@ -1413,6 +1695,20 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
         </div>
 
       </div>
+
+      {/* Embedded Party Dossier Modal */}
+      {selectedPartyForDossier && (
+        <PartyDossierModal
+          isOpen={Boolean(selectedPartyForDossier)}
+          onClose={() => setSelectedPartyForDossier(null)}
+          state={state}
+          party={selectedPartyForDossier}
+          onOpenPoliticianDossier={(pol) => {
+            setSelectedPartyForDossier(null);
+            setCurrentPolitician(pol);
+          }}
+        />
+      )}
     </div>
   );
 };

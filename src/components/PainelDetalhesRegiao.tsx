@@ -152,6 +152,10 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<'todas' | IndustryCategory>('todas');
   const [catalogSearch, setCatalogSearch] = useState('');
   const [quickIndustrySelection, setQuickIndustrySelection] = useState<string>(INDUSTRY_CATALOG[0]?.id || 'escolas');
+  const [selectedEsfera, setSelectedEsfera] = useState<'federal' | 'estadual' | 'municipal'>(
+    state.cargoJogavel === 'GOVERNADOR' ? 'estadual' :
+    state.cargoJogavel === 'PREFEITO' ? 'municipal' : 'federal'
+  );
 
   const [isDossierOpen, setIsDossierOpen] = useState(false);
   const [dossierPolitician, setDossierPolitician] = useState<any>(null);
@@ -164,11 +168,15 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
     }, 0)) % 10000 + 5000;
 
     setDossierPolitician({
+      id: selectedMunicipalityId || `pref-${activeSelectedState.uf.toLowerCase()}`,
       characterId: charId,
       nome: activeLeadership.mayor,
       foto: `/photos/prefeito_generic.jpg`,
       partido: activeLeadership.party,
-      cargo: `Prefeito(a) de ${displayName}`,
+      cargo: `Prefeito de ${displayName}`,
+      funcao: `Chefia do Executivo Municipal de ${displayName}, com foco em serviços públicos essenciais, UBSs e zeladoria urbana.`,
+      municipioNome: displayName,
+      uf: activeSelectedState.uf,
       estado: activeSelectedState.uf,
       idade: 48,
       biografia: `Prefeito de ${displayName} (${activeSelectedState.uf}). Eleito pelo partido ${activeLeadership.party} com alinhamento político atual de ${currentAlignment}%.`,
@@ -275,13 +283,94 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
   // Status do slot específico do município inspecionado com busca cruzada por ID e Nome
   const slotStatus = getMunicipioSlotStatus(state, activeMuniId, displayName);
 
-  // Autocomplete e busca de municípios
-  const searchResults = muniSearchTerm.trim() && stateGeoJson?.features
-    ? stateGeoJson.features.filter((f: any) => {
-        const cod = String(f.properties?.id || f.id || f.properties?.codarea || '');
-        const name = (f.properties?.name || muniMetadata[cod]?.nome || f.properties?.nome || '').toLowerCase();
-        return name.includes(muniSearchTerm.toLowerCase().trim());
-      }).slice(0, 8)
+  // Autocomplete e busca inteligente de municípios e tipos de indústrias/obras
+  const searchResults: Array<{
+    feature: any;
+    cod: string;
+    name: string;
+    matchedIndTitle?: string;
+    matchedIndIcon?: string;
+    matchedStatus?: string;
+    matchedLevel?: number;
+  }> = (muniSearchTerm.trim() && stateGeoJson?.features)
+    ? (() => {
+        const term = muniSearchTerm.toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const results: Array<{
+          feature: any;
+          cod: string;
+          name: string;
+          matchedIndTitle?: string;
+          matchedIndIcon?: string;
+          matchedStatus?: string;
+          matchedLevel?: number;
+        }> = [];
+
+        for (const f of stateGeoJson.features) {
+          const cod = String(f.properties?.id || f.id || f.properties?.codarea || '');
+          const name = f.properties?.name || muniMetadata[cod]?.nome || f.properties?.nome || 'Município';
+          const normName = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+          // Match no nome do município
+          const nameMatch = normName.includes(term);
+
+          // Match em indústria instalada/operacional
+          const slot = state.slotsOcupados?.[cod] || Object.values(state.slotsOcupados || {}).find((s: any) => isSameMuni(s.municipioId, s.nomeMunicipio, cod, name));
+          let indMatch = false;
+          let matchedIndTitle: string | undefined = undefined;
+          let matchedIndIcon: string | undefined = undefined;
+          let matchedStatus: string | undefined = undefined;
+          let matchedLevel: number | undefined = undefined;
+
+          if (slot) {
+            const indNome = (slot.nomeIndustria || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const indTipo = (slot.tipoIndustriaId || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const indProd = (slot.produtoFinal || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const isWoodMatch = term.includes('madeir') && (indTipo.includes('madeir') || indProd.includes('madeir') || indNome.includes('madeir'));
+            if (indNome.includes(term) || indTipo.includes(term) || indProd.includes(term) || isWoodMatch) {
+              indMatch = true;
+              matchedIndTitle = slot.nomeIndustria;
+              matchedStatus = 'Operando';
+              matchedLevel = slot.nivel || 1;
+              const cat = INDUSTRY_CATALOG_MAP[slot.tipoIndustriaId];
+              matchedIndIcon = cat?.icone || '🏭';
+            }
+          }
+
+          // Match em obra em andamento ou na fila
+          if (!indMatch) {
+            const obra = (state.construcoesEmAndamento || []).find(o => isSameMuni(o.municipioId, o.nomeMunicipio, cod, name));
+            if (obra) {
+              const obraNome = (obra.nomeIndustria || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+              const obraTipo = (obra.tipoIndustriaId || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+              const obraProd = (obra.produtoFinal || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+              const isWoodMatch = term.includes('madeir') && (obraTipo.includes('madeir') || obraProd.includes('madeir') || obraNome.includes('madeir'));
+              if (obraNome.includes(term) || obraTipo.includes(term) || obraProd.includes(term) || isWoodMatch) {
+                indMatch = true;
+                matchedIndTitle = obra.nomeIndustria;
+                matchedStatus = obra.status === 'em_obras' ? 'Em Construção' : 'Na Fila';
+                matchedLevel = obra.nivel || 1;
+                const cat = INDUSTRY_CATALOG_MAP[obra.tipoIndustriaId];
+                matchedIndIcon = cat?.icone || '🏗️';
+              }
+            }
+          }
+
+          if (nameMatch || indMatch) {
+            results.push({
+              feature: f,
+              cod,
+              name,
+              matchedIndTitle,
+              matchedIndIcon,
+              matchedStatus,
+              matchedLevel
+            });
+          }
+          if (results.length >= 8) break;
+        }
+
+        return results;
+      })()
     : [];
 
   // Categorias Oficiais do PAC para agrupamento
@@ -338,7 +427,8 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
           tipoIndustriaId: ind.id,
           nomeMunicipio: displayName,
           microrregiaoNome: microNome,
-          totalMunicipiosInMicrorregiao: microMuniCount
+          totalMunicipiosInMicrorregiao: microMuniCount,
+          esfera: selectedEsfera
         })
       : queueIndustryConstruction(state, {
           uf: activeSelectedState.uf,
@@ -347,7 +437,8 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
           tipoIndustriaId: ind.id,
           nomeMunicipio: displayName,
           microrregiaoNome: microNome,
-          totalMunicipiosInMicrorregiao: microMuniCount
+          totalMunicipiosInMicrorregiao: microMuniCount,
+          esfera: selectedEsfera
         });
 
     if (res.success) {
@@ -375,27 +466,40 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           type="text"
-          placeholder={subdivisionType === 'microrregiao' ? `Buscar microrregião de ${activeSelectedState.nome}...` : `Buscar município de ${activeSelectedState.nome}...`}
+          placeholder={subdivisionType === 'microrregiao' ? `Buscar microrregião de ${activeSelectedState.nome}...` : `Buscar município ou construção de ${activeSelectedState.nome} (ex: madeireiro, refinaria)...`}
           value={muniSearchTerm}
           onChange={(e) => setMuniSearchTerm(e.target.value)}
           className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono"
         />
         {searchResults.length > 0 && (
-          <div className="absolute top-full left-0 right-0 mt-1 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl overflow-hidden z-30 max-h-48 overflow-y-auto">
-            {searchResults.map((f: any) => {
-              const cod = String(f.id || f.properties?.codarea || '');
-              const name = muniMetadata[cod]?.nome || f.properties?.nome || f.properties?.name || 'Município';
+          <div className="absolute top-full left-0 right-0 mt-1 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl overflow-hidden z-30 max-h-60 overflow-y-auto divide-y divide-slate-800">
+            {searchResults.map((item) => {
               return (
                 <button
-                  key={cod}
+                  key={item.cod}
                   onClick={() => {
-                    handleSelectMunicipality(cod, f);
+                    handleSelectMunicipality(item.cod, item.feature);
                     setMuniSearchTerm('');
                   }}
-                  className="w-full text-left px-3 py-2 hover:bg-emerald-950/60 text-xs font-mono text-slate-200 border-b border-slate-800/60 flex items-center justify-between cursor-pointer"
+                  className="w-full text-left px-3 py-2.5 hover:bg-emerald-950/60 text-xs font-mono text-slate-200 flex items-center justify-between cursor-pointer transition-colors"
                 >
-                  <span>{name}</span>
-                  <span className="text-[10px] text-slate-500">Cód: {cod}</span>
+                  <div className="flex flex-col">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-slate-100">{item.name}</span>
+                      {item.matchedIndTitle && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-mono font-bold flex items-center gap-1">
+                          <span>{item.matchedIndIcon || '🏭'}</span>
+                          <span>{item.matchedIndTitle}</span>
+                        </span>
+                      )}
+                    </div>
+                    {item.matchedStatus && (
+                      <span className="text-[10px] text-amber-400 font-sans mt-0.5">
+                        Status: <strong>{item.matchedStatus}</strong> {item.matchedLevel ? `(Nível ${item.matchedLevel})` : ''}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-slate-500 shrink-0">Cód: {item.cod}</span>
                 </button>
               );
             })}
@@ -792,11 +896,65 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
               </p>
             </div>
 
+            {/* SELETOR DE ESFERA DE FINANCIAMENTO / GOVERNO */}
+            <div className="space-y-1.5 bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
+              <span className="text-[10px] font-bold text-slate-300 uppercase flex items-center gap-1.5">
+                <Coins size={12} className="text-amber-400" />
+                Esfera de Financiamento &amp; Licitação:
+              </span>
+              <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => setSelectedEsfera('federal')}
+                  className={`py-1.5 px-2 rounded font-bold border transition-all text-center ${
+                    selectedEsfera === 'federal'
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
+                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-850'
+                  }`}
+                >
+                  <div className="truncate">🏛️ Federal (PAC)</div>
+                  <span className="text-[9px] text-amber-400/80 block font-normal">
+                    R$ {(state.economia?.orcamentoLivre ?? 0).toFixed(1)} Bi
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedEsfera('estadual')}
+                  className={`py-1.5 px-2 rounded font-bold border transition-all text-center ${
+                    selectedEsfera === 'estadual'
+                      ? 'bg-sky-500/20 text-sky-300 border-sky-500/50 shadow-sm'
+                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-850'
+                  }`}
+                >
+                  <div className="truncate">🏢 Estadual ({activeSelectedState.uf})</div>
+                  <span className="text-[9px] text-sky-400/80 block font-normal">
+                    R$ {(state.caixaEstadual?.[activeSelectedState.uf] ?? 10.0).toFixed(1)} Bi
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedEsfera('municipal')}
+                  className={`py-1.5 px-2 rounded font-bold border transition-all text-center ${
+                    selectedEsfera === 'municipal'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-sm'
+                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-850'
+                  }`}
+                >
+                  <div className="truncate">🏘️ Municipal</div>
+                  <span className="text-[9px] text-emerald-400/80 block font-normal">
+                    R$ {(state.caixaMunicipal?.[activeMuniId] ?? 0.5).toFixed(1)} Bi
+                  </span>
+                </button>
+              </div>
+            </div>
+
             {/* SELETOR DIRETO DE CONSTRUÇÃO NO CANTEIRO */}
             <div className="bg-slate-950 p-2.5 rounded-lg border border-amber-500/40 space-y-2">
               <label className="text-[10px] uppercase font-bold text-amber-300 flex items-center justify-between">
                 <span className="flex items-center gap-1">
-                  <Hammer size={12} /> Selecionar Obra do Canteiro:
+                  <Hammer size={12} /> Selecionar Obra do Canteiro ({selectedEsfera.toUpperCase()}):
                 </span>
                 <span className="text-[9px] text-slate-400 font-normal">37 Opções</span>
               </label>
@@ -823,7 +981,7 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
                   }}
                   className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-md transition-all cursor-pointer flex items-center gap-1 shrink-0 active:scale-95"
                 >
-                  <Plus size={14} /> Iniciar
+                  <Plus size={14} /> Iniciar ({selectedEsfera === 'federal' ? 'PAC' : selectedEsfera === 'estadual' ? 'Estado' : 'Prefeitura'})
                 </button>
               </div>
             </div>
@@ -927,14 +1085,19 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
                     type="button"
                     onClick={() => {
                       sound.playClick();
+                      const targetMuniId = obra.municipioId || activeMuniId;
+                      const targetMuniNome = obra.nomeMunicipio || displayName;
+                      const targetMicroId = obra.microrregiaoId || microId;
+                      const targetMicroNome = obra.microrregiaoNome || microNome;
                       const res = queueIndustryConstruction(state, {
                         uf: activeSelectedState.uf,
-                        microrregiaoId: microId,
-                        municipioId: activeMuniId,
+                        microrregiaoId: targetMicroId,
+                        municipioId: targetMuniId,
                         tipoIndustriaId: obra.tipoIndustriaId,
-                        nomeMunicipio: displayName,
-                        microrregiaoNome: microNome,
-                        totalMunicipiosInMicrorregiao: microMuniCount
+                        nomeMunicipio: targetMuniNome,
+                        microrregiaoNome: targetMicroNome,
+                        totalMunicipiosInMicrorregiao: microMuniCount,
+                        esfera: (obra.esfera as any) || selectedEsfera
                       });
                       if (res.success) {
                         if (onUpdateGameState) onUpdateGameState(res.updatedState);
@@ -1138,7 +1301,7 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
                     type="button"
                     onClick={() => {
                       sound.playClick();
-                      const res = decreaseOrCancelIndustryLevel(state, activeMuniId);
+                      const res = decreaseOrCancelIndustryLevel(state, ocupado.municipioId || activeMuniId, ocupado.nomeMunicipio || displayName);
                       if (res.success) {
                         if (onUpdateGameState) onUpdateGameState(res.updatedState);
                         showLocalToast(res.message);
@@ -1168,14 +1331,19 @@ export const PainelDetalhesRegiao: React.FC<PainelDetalhesRegiaoProps> = ({
                     type="button"
                     onClick={() => {
                       sound.playClick();
+                      const targetMuniId = ocupado.municipioId || activeMuniId;
+                      const targetMuniNome = ocupado.nomeMunicipio || displayName;
+                      const targetMicroId = ocupado.microrregiaoId || microId;
+                      const targetMicroNome = ocupado.microrregiaoNome || microNome;
                       const res = queueIndustryConstruction(state, {
                         uf: activeSelectedState.uf,
-                        microrregiaoId: microId,
-                        municipioId: activeMuniId,
+                        microrregiaoId: targetMicroId,
+                        municipioId: targetMuniId,
                         tipoIndustriaId: ocupado.tipoIndustriaId,
-                        nomeMunicipio: displayName,
-                        microrregiaoNome: microNome,
-                        totalMunicipiosInMicrorregiao: microMuniCount
+                        nomeMunicipio: targetMuniNome,
+                        microrregiaoNome: targetMicroNome,
+                        totalMunicipiosInMicrorregiao: microMuniCount,
+                        esfera: selectedEsfera
                       });
                       if (res.success) {
                         if (onUpdateGameState) onUpdateGameState(res.updatedState);

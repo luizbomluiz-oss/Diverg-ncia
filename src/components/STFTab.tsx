@@ -59,22 +59,40 @@ export const STFTab: React.FC<STFTabProps> = ({
     // Garante que o ministro do STF tenha seus traços polidos atualizados
     const currentTraits = ensureSTFJusticeTraits(just, !!just.aposentado);
     
-    // Hash do id para gerar um characterId numérico único se ausente
-    const charId = just.characterId || Math.abs(String(just.id).split('').reduce((acc, char) => {
+    // Hash do id para gerar um characterId numérico único se ausente e salvar na entidade
+    const charId = just.characterId || (Math.abs(String(just.id).split('').reduce((acc, char) => {
       acc = ((acc << 5) - acc) + char.charCodeAt(0);
       return acc & acc;
-    }, 0)) % 10000 + 4000;
+    }, 0)) % 10000 + 7000);
+
+    if (!just.characterId) just.characterId = charId;
+    if (!(just as any).titleId) (just as any).titleId = TITLE_IDS.TITLE_STF_JUSTICE;
+
+    const isPres = just.characterId === 1017 || just.id === state.stf?.ministros[0]?.id || just.nome?.toLowerCase().includes('barroso');
+    const finalTitleId = isPres ? TITLE_IDS.TITLE_STF_PRESIDENT : ((just as any).titleId || TITLE_IDS.TITLE_STF_JUSTICE);
+    const finalCargo = isPres ? 'Presidente do STF' : (just.aposentado ? `Ministro Aposentado do STF` : `Ministro do STF (Indicado por ${just.indicadoPor})`);
+    const finalFuncao = isPres ? 'Presidente da Suprema Corte e do Conselho Nacional de Justiça (CNJ)' : 'Ministro do Supremo Tribunal Federal e Guarda da Constituição';
 
     setDossierPolitician({
+      ...just,
+      id: String(just.id),
       characterId: charId,
       nome: just.nome,
       foto: just.foto,
       partido: 'STF',
-      cargo: just.aposentado ? `Ministro Aposentado do STF` : `Ministro do STF (Indicado por ${just.indicadoPor})`,
+      cargo: finalCargo,
+      funcao: finalFuncao,
       idade: just.idade,
+      anoNascimento: (just as any).anoNascimento,
+      idadeInicial: (just as any).idadeInicial,
       biografia: just.biografia || `Ministro do Supremo Tribunal Federal de perfil ${just.perfil}.`,
       traits: currentTraits,
-      titleId: TITLE_IDS.TITLE_STF_JUSTICE,
+      titleId: finalTitleId,
+      alinhamento: just.alinhamento,
+      lealdade: just.alinhamento,
+      perfil: just.perfil,
+      indicadoPor: just.indicadoPor,
+      aposentado: just.aposentado
     });
     setIsDossierOpen(true);
   };

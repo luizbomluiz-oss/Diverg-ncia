@@ -66,6 +66,7 @@ export const MacrorregiaoTab: React.FC<MacrorregiaoTabProps> = ({
       foto: canonical?.foto || pref.foto,
       partido: canonical?.partido || pref.partido,
       cargo: canonical?.cargo || `Prefeito(a) de ${pref.municipioNome}`,
+      funcao: canonical?.funcao || `Chefia do Executivo Municipal de ${pref.municipioNome}, com foco em UBSs e infraestrutura urbana.`,
       estado: pref.uf,
       idade: canonical?.idade || (pref as any).idade || 48,
       biografia: canonical?.biografia || pref.biografia || `Prefeito de ${pref.municipioNome} (${pref.uf}). Alinhamento de ${pref.relacaoComJogador || 50}% e ${pref.pontosPoder || 40} pontos de poder regional.`,
@@ -202,9 +203,11 @@ export const MacrorregiaoTab: React.FC<MacrorregiaoTabProps> = ({
                 <span className="text-[10px] text-cyan-400 bg-cyan-950/50 border border-cyan-800/40 px-1.5 py-0.2 rounded-sm">
                   Macrorregião {state.disputaMacrorregiao?.macrorregiaoNome || jogador?.macrorregiaoNome || 'Sudeste'}
                 </span>
-                <span className="text-[9px] text-slate-400 font-normal">
-                  ID: {jogador?.id} • Ref: #{jogador?.characterId}
-                </span>
+                {state.debugMode && (
+                  <span className="text-[9px] text-slate-400 font-normal">
+                    ID: {jogador?.id} • Ref: #{jogador?.characterId}
+                  </span>
+                )}
               </div>
               <h1 className="text-xl sm:text-2xl font-serif font-black text-slate-100 tracking-tight mt-1 flex items-center gap-2">
                 <span>{jogador?.nome} {jogador?.sobrenome || ''}</span>

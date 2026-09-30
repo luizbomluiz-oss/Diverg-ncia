@@ -414,12 +414,15 @@ export const PrefeituraTab: React.FC<PrefeituraTabProps> = ({
           state={state}
           onUpdateState={onUpdateState}
           politician={{
+            ...pref,
+            id: pref.id,
             characterId: pref.characterId || 5001,
             titleId: TITLE_IDS.TITLE_MAYOR,
             nome: pref.nome,
             sobrenome: pref.sobrenome,
             partido: pref.partido,
             cargo: `Prefeito de ${pref.municipioNome}`,
+            funcao: `Chefia do Poder Executivo Municipal de ${pref.municipioNome}, com foco em UBSs, infraestrutura viária e zeladoria.`,
             estado: pref.uf,
             foto: pref.foto,
             dna: pref.dna,

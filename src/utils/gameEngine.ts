@@ -5,6 +5,7 @@ import {
   getPoliticianDynamicAge, 
   getPoliticianDynamicHealth 
 } from './politicianEvaluator';
+import { getPoliticianSkills } from './traitEvaluator';
 
 /**
  * Módulo Central de Simulação Tática (Game Engine)
@@ -139,22 +140,27 @@ export function applyMinisterialLeadershipBonus(rawEffect: number, state: GameSt
  */
 export function processAnnualPoliticianHealthAging(state: GameState): GameState {
   const currentYear = 2026 + (state.ano ? state.ano - 1 : 0);
+  const currentMonth = ((Math.max(1, state.mes || 1) - 1) % 12) + 1;
 
   const updateEntityAnnualAging = (entity: any) => {
     if (!entity) return;
     // 1. Atualiza a idade biológica do personagem
-    const newAge = getPoliticianDynamicAge(entity, currentYear, 1);
+    const newAge = getPoliticianDynamicAge(entity, currentYear, currentMonth);
     entity.idade = newAge;
 
     // 2. Reavalia a saúde utilizando a fórmula original do motor
     const newHealth = getPoliticianDynamicHealth(entity, state);
     entity.saude = newHealth;
     entity.health = newHealth;
+
+    // 3. Atualiza competências orgânicas de acordo com o avanço de idade
+    entity.stats = getPoliticianSkills(entity);
   };
 
   if (state.presidente) updateEntityAnnualAging(state.presidente);
   if (state.pgr) updateEntityAnnualAging(state.pgr);
   if (Array.isArray(state.deputados)) state.deputados.forEach(updateEntityAnnualAging);
+  if (Array.isArray(state.senadores)) state.senadores.forEach(updateEntityAnnualAging);
   if (Array.isArray(state.ministros)) state.ministros.forEach(updateEntityAnnualAging);
   if (Array.isArray(state.governadores)) state.governadores.forEach(updateEntityAnnualAging);
   if (Array.isArray(state.bancoSuplentes)) state.bancoSuplentes.forEach(updateEntityAnnualAging);

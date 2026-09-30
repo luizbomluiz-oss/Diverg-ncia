@@ -11,7 +11,10 @@ import {
   FlaskConical,
   Newspaper,
   Settings,
-  Scale
+  Scale,
+  Users,
+  Zap,
+  Image as ImageIcon
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -26,6 +29,9 @@ interface HeaderProps {
   onToggleDebugMode?: () => void;
   onOpenDebugEventLauncher?: () => void;
   onOpenDebugLawEditor?: () => void;
+  onOpenDebugEntityEditor?: () => void;
+  onOpenDebugTraitEditor?: () => void;
+  onOpenDebugPhotoLibrary?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -36,7 +42,10 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
   onToggleDebugMode,
   onOpenDebugEventLauncher,
-  onOpenDebugLawEditor
+  onOpenDebugLawEditor,
+  onOpenDebugEntityEditor,
+  onOpenDebugTraitEditor,
+  onOpenDebugPhotoLibrary
 }) => {
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
   
@@ -223,6 +232,57 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <Scale size={13} className="text-amber-400" />
             <span className="hidden sm:inline">LEIS</span>
+          </button>
+        )}
+
+        {/* Debug Entity / Character Creator & Editor Button */}
+        {state.debugMode && (
+          <button
+            onClick={() => {
+              sound.playClick();
+              onOpenDebugEntityEditor?.();
+            }}
+            style={interactiveBtnStyle}
+            className="h-9 text-amber-300 hover:brightness-125 text-xs font-mono font-bold px-2.5 rounded-lg shadow-md transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 select-none shrink-0"
+            title="Criar ou Editar Personagens & Autoridades (Debug)"
+            id="header-debug-character-btn"
+          >
+            <Users size={13} className="text-amber-400" />
+            <span className="hidden sm:inline">POLÍTICOS</span>
+          </button>
+        )}
+
+        {/* Debug Trait Creator & Editor Button */}
+        {state.debugMode && (
+          <button
+            onClick={() => {
+              sound.playClick();
+              onOpenDebugTraitEditor?.();
+            }}
+            style={interactiveBtnStyle}
+            className="h-9 text-amber-300 hover:brightness-125 text-xs font-mono font-bold px-2.5 rounded-lg shadow-md transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 select-none shrink-0"
+            title="Criar ou Editar Traços & Modificadores (Debug)"
+            id="header-debug-trait-btn"
+          >
+            <Zap size={13} className="text-amber-400" />
+            <span className="hidden sm:inline">TRAÇOS</span>
+          </button>
+        )}
+
+        {/* Debug Photo Library Button */}
+        {state.debugMode && (
+          <button
+            onClick={() => {
+              sound.playClick();
+              onOpenDebugPhotoLibrary?.();
+            }}
+            style={interactiveBtnStyle}
+            className="h-9 text-amber-300 hover:brightness-125 text-xs font-mono font-bold px-2.5 rounded-lg shadow-md transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 select-none shrink-0"
+            title="Abrir Biblioteca & Banco de Fotos (Debug)"
+            id="header-debug-photo-btn"
+          >
+            <ImageIcon size={13} className="text-amber-400" />
+            <span className="hidden sm:inline">FOTOS</span>
           </button>
         )}
       </div>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { GameState, LawProject } from '../types';
 import { calculateMesaNegotiationCost, negotiateMesaDiretoraAction } from '../utils/simulation';
+import { getOrSeedPoliticianCaixaPessoal } from '../utils/politicalWealthLogic';
 import { sound } from '../utils/audio';
 import { 
   Building2, 
@@ -77,6 +78,14 @@ export const MesaDiretoraModal: React.FC<MesaDiretoraModalProps> = ({
   const relacaoCamara = state.congresso.relacaoPresidenteCamara ?? 60;
   const relacaoSenado = state.congresso.relacaoPresidenteSenado ?? 60;
 
+  const presCamaraNome = state.congresso.presidenteCamaraNome || 'Arthur Lira';
+  const presCamaraObj = (state.deputados || []).find(d => d.nome === presCamaraNome || d.characterId === state.congresso.presidenteCamaraOccupantId) || { nome: presCamaraNome, partido: 'PP' };
+  const presCamaraCaixa = getOrSeedPoliticianCaixaPessoal(presCamaraObj, state);
+
+  const presSenadoNome = state.congresso.presidenteSenadoNome || 'Rodrigo Pacheco';
+  const presSenadoObj = (state.senadores || []).find(s => s.nome === presSenadoNome || s.characterId === state.congresso.presidenteSenadoOccupantId) || { nome: presSenadoNome, partido: 'PSD' };
+  const presSenadoCaixa = getOrSeedPoliticianCaixaPessoal(presSenadoObj, state);
+
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-fadeIn">
       <div className="bg-slate-900 border border-amber-500/40 rounded-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-5 shadow-2xl relative">
@@ -133,15 +142,19 @@ export const MesaDiretoraModal: React.FC<MesaDiretoraModalProps> = ({
               Presidente da Câmara dos Deputados
             </span>
             <div className="flex items-center justify-between">
-              <strong className="text-sm font-bold text-slate-200">Presidência da Câmara</strong>
-              <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${
+              <strong className="text-sm font-bold text-slate-200 truncate">{presCamaraNome}</strong>
+              <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border shrink-0 ${
                 relacaoCamara >= 70 ? 'bg-emerald-950 text-emerald-300 border-emerald-800' :
                 relacaoCamara >= 45 ? 'bg-amber-950 text-amber-300 border-amber-800' : 'bg-rose-950 text-rose-300 border-rose-800'
               }`}>
                 {relacaoCamara}% Aliado
               </span>
             </div>
-            <p className="text-[11px] text-slate-400">
+            <div className="flex items-center justify-between text-[11px] pt-1">
+              <span className="text-slate-400">Caixa Pessoal:</span>
+              <span className="font-mono font-bold text-amber-400">R$ {presCamaraCaixa.toFixed(1)} Mi</span>
+            </div>
+            <p className="text-[10px] text-slate-500">
               Comanda a Ordem do Dia do Plenário de 513 Deputados.
             </p>
           </div>
@@ -151,15 +164,19 @@ export const MesaDiretoraModal: React.FC<MesaDiretoraModalProps> = ({
               Presidente do Senado Federal
             </span>
             <div className="flex items-center justify-between">
-              <strong className="text-sm font-bold text-slate-200">Presidência do Senado</strong>
-              <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${
+              <strong className="text-sm font-bold text-slate-200 truncate">{presSenadoNome}</strong>
+              <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border shrink-0 ${
                 relacaoSenado >= 70 ? 'bg-emerald-950 text-emerald-300 border-emerald-800' :
                 relacaoSenado >= 45 ? 'bg-amber-950 text-amber-300 border-amber-800' : 'bg-rose-950 text-rose-300 border-rose-800'
               }`}>
                 {relacaoSenado}% Aliado
               </span>
             </div>
-            <p className="text-[11px] text-slate-400">
+            <div className="flex items-center justify-between text-[11px] pt-1">
+              <span className="text-slate-400">Caixa Pessoal:</span>
+              <span className="font-mono font-bold text-amber-400">R$ {presSenadoCaixa.toFixed(1)} Mi</span>
+            </div>
+            <p className="text-[10px] text-slate-500">
               Pauta revisões constitucionais e sabatinas do STF.
             </p>
           </div>

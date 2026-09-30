@@ -1,4 +1,5 @@
 import { Suplente, Trait, Deputado } from '../types';
+import { getRandomPhotoFromLibrary } from '../utils/photoLibrary';
 
 export const BANCO_SUPLENTES_DATABASE: Suplente[] = [
   // ==========================
@@ -799,7 +800,7 @@ export function buscarEEmpossarSuplente(
     experiencia: Math.floor(Math.random() * 15) + 6,
     custoApoio: Math.floor(Math.random() * 20) + 15,
     traits: ['centrao', 'tecnico'] as Trait[],
-    foto: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+    foto: getRandomPhotoFromLibrary(undefined, { category: 'politico' }),
     votosEleicao: Math.floor(Math.random() * 35000) + 45000,
     biografia: `Suplente diplomado pelo Tribunal Regional Eleitoral da coligação partidária do ${partidoId.toUpperCase()}.`,
     status: 'empossado',

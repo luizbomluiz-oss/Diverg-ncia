@@ -12,12 +12,24 @@ import { getMinisterEffect } from './ministerEffects';
 import { getPoliticianEffectiveStats, getAttributeModifier } from './politicianEvaluator';
 import { simularDesviosMensais, processarInqueritosMensais, redefinirLiderancasPartidariasAnual } from './desvioCorrupcaoLogic';
 import { evaluatePromise } from './promisesLogic';
-import { processMonthlyBuildQueue, isMunicipioSlotAvailable, getOccupiedSlotsCountInMicrorregiao, getMicrorregiaoCapacity } from './industrySlotLogic';
-import { simulateMonthlyFederativeCashflow } from './federativeFiscalLogic';
+import { processMonthlyBuildQueue, isMunicipioSlotAvailable, getOccupiedSlotsCountInMicrorregiao, getMicrorregiaoCapacity, queueIndustryConstruction, isSameMuni } from './industrySlotLogic';
+import { simulateMonthlyFederativeCashflow, getMunicipalityCashBi } from './federativeFiscalLogic';
 import { ensureActiveCongressionalLeadership } from './congress';
 import { resolveNumericCharacterId } from './politicianGenerator';
+import {
+  processMonthlyPoliticalWealthCycle,
+  distributeCommissionsByWealthRank,
+  syncPartyPresidenciesByWealth,
+  syncCongressPresidenciesByWealth
+} from './politicalWealthLogic';
 import { BRAZIL_MICROREGIONS_BY_UF, BRAZIL_STATES_LOCATIONS } from '../data/brazilLocationsData';
-import { INDUSTRY_CATALOG } from '../data/industryCatalog';
+import {
+  INDUSTRY_CATALOG,
+  INDUSTRY_CATALOG_MAP,
+  calculateFactoryCostByLevel,
+  MAX_FACTORY_LEVEL,
+  calculateFactoryProductionByLevel
+} from '../data/industryCatalog';
 import { 
   evaluateArticulationCongress, 
   evaluatePragmatismBargain, 
@@ -115,107 +127,26 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
     });
   }
 
+  // Processamento Mensal do Poder Financeiro (Caixa Pessoal, Presidências Partidárias, Câmara/Senado e Comissões)
+  const wealthCycleResult = processMonthlyPoliticalWealthCycle(next);
+  if (wealthCycleResult.news && wealthCycleResult.news.length > 0) {
+    if (!next.noticiasRecentes) next.noticiasRecentes = [];
+    next.noticiasRecentes.unshift(...wealthCycleResult.news);
+  }
+
   // Check if it is July (Months 7, 19, 31, 43 - Mid-year Congressional & Committee Elections)
   const isMeioDoAno = ((next.mes - 1) % 12) === 6;
   if (isMeioDoAno) {
-    if (!next.partidos || next.partidos.length === 0) {
-      next.partidos = JSON.parse(JSON.stringify(INITIAL_PARTIES));
-    }
-    // Sort parties by orcamentoPartidario + caixaParalelo (descending) - most money wins leaderships
-    const sortedParties = [...next.partidos].sort((a, b) => {
-      const wealthA = (a.orcamentoPartidario || 0) + (a.caixaParalelo || 0);
-      const wealthB = (b.orcamentoPartidario || 0) + (b.caixaParalelo || 0);
-      return wealthB - wealthA;
-    });
-
-    const camaraParty = sortedParties[0];
-    const senadoParty = sortedParties[1] || sortedParties[0];
-    const comissaoParty1 = sortedParties[2] || sortedParties[0];
-    const comissaoParty2 = sortedParties[3] || sortedParties[1];
-
-    next.congresso.relacaoPresidenteCamara = Math.round(camaraParty.lealdade);
-    next.congresso.relacaoPresidenteSenado = Math.round(senadoParty.lealdade);
-    next.congresso.presidenteCamaraNome = camaraParty.liderBancada;
-    next.congresso.presidenteSenadoNome = senadoParty.liderBancada;
-
-    const camaraDep = next.deputados?.find((d: any) => d.partidoId === camaraParty.id && !d.cassadoPeloSTF) || next.deputados?.[0];
-    const senadoSen = next.senadores?.find((s: any) => !s.cassadoPeloSTF) || next.senadores?.[0];
-
-    if (camaraDep) {
-      camaraDep.characterId = camaraDep.characterId ?? resolveNumericCharacterId(camaraDep);
-      next.congresso.presidenteCamaraOccupantId = camaraDep.characterId;
-      next.congresso.presidenteCamaraNome = camaraDep.nome;
-    }
-    if (senadoSen) {
-      senadoSen.characterId = senadoSen.characterId ?? resolveNumericCharacterId(senadoSen);
-      next.congresso.presidenteSenadoOccupantId = senadoSen.characterId;
-      next.congresso.presidenteSenadoNome = senadoSen.nome;
-    }
+    const { camara, senado } = syncCongressPresidenciesByWealth(next);
+    const comissoes = distributeCommissionsByWealthRank(next);
+    const ccjPres = comissoes.find(c => c.sigla === 'CCJC');
+    const cftPres = comissoes.find(c => c.sigla === 'CFT');
 
     if (!next.noticiasRecentes) next.noticiasRecentes = [];
     next.noticiasRecentes.unshift({
-      manchete: `🗳️ ELEIÇÕES DE MEIO DE ANO NO CONGRESSO: O líder do ${camaraParty.sigla} (${camaraParty.liderBancada}) venceu a disputa com maior musculatura financeira (R$ ${((camaraParty.orcamentoPartidario || 0) + (camaraParty.caixaParalelo || 0)).toFixed(1)} Bi) e assume a Presidência da Câmara. O ${senadoParty.sigla} (${senadoParty.liderBancada}) assume o Senado. Comissões sob comando de ${comissaoParty1.sigla} e ${comissaoParty2.sigla}.`,
+      manchete: `🗳️ ELEIÇÕES DE MEIO DE ANO NO CONGRESSO: Com caixa pessoal de R$ ${camara.caixa.toFixed(1)} Mi, ${camara.nome} (${camara.partySigla}) vence a disputa e assume a Presidência da Câmara. No Senado, ${senado.nome} (${senado.partySigla}, R$ ${senado.caixa.toFixed(1)} Mi) assume o comando. Por terem maior caixa, a CCJC ficou sob comando de ${ccjPres?.deputadoPresidenteNome || 'deputado'} (${ccjPres?.partidoPresidente}) e a CFT com ${cftPres?.deputadoPresidenteNome || 'deputado'} (${cftPres?.partidoPresidente}).`,
       jornal: 'Agência Câmara & Senado',
-      tipo: camaraParty.posicaoAtual === 'base' ? 'boa' : 'neutra'
-    });
-  }
-
-  // Check if it is August (Months 8, 20, 32, 44 - Month following congressional elections: Committee appointments & bonuses)
-  const isMesSeguinteEleicoes = ((next.mes - 1) % 12) === 7;
-  if (isMesSeguinteEleicoes) {
-    if (!next.partidos || next.partidos.length === 0) {
-      next.partidos = JSON.parse(JSON.stringify(INITIAL_PARTIES));
-    }
-    const sortedParties = [...next.partidos].sort((a, b) => {
-      const wealthA = (a.orcamentoPartidario || 0) + (a.caixaParalelo || 0);
-      const wealthB = (b.orcamentoPartidario || 0) + (b.caixaParalelo || 0);
-      return wealthB - wealthA;
-    });
-
-    const camaraParty = sortedParties[0];
-    const senadoParty = sortedParties[1] || sortedParties[0];
-
-    // Pick top aligned deputies/politicians to committees based on loyalty to chamber/senate presidents' parties
-    const allCandidates: Array<{ nome: string; partidoId: string; lealdade: number }> = [];
-    next.partidos.forEach(p => {
-      // If parties have deputies or members
-      const deps = next.deputados?.filter((d: any) => d.partidoId === p.id) || [];
-      deps.forEach((d: any) => {
-        allCandidates.push({ nome: d.nome, partidoId: p.id, lealdade: d.lealdade || p.lealdade || 50 });
-      });
-    });
-
-    // Sort by loyalty descending
-    allCandidates.sort((a, b) => b.lealdade - a.lealdade);
-    const membrosComissoes = allCandidates.slice(0, 15).map(c => c.nome);
-    next.congresso.membrosComissoesNomes = membrosComissoes;
-
-    // Apply monthly financial bonuses:
-    // Presidents of the houses get R$ 5,000 / month (or equivalent scale, e.g. added to personal cash or political fund)
-    // Committee members get R$ 2,000 / month
-    // Let's credit their caixaPessoal if they are deputies/ministers, or distribute to party/personal accounts.
-    const camaraLider = next.deputados?.find((d: any) => d.nome === camaraParty.liderBancada) || next.deputados?.[0];
-    const senadoLider = next.deputados?.find((d: any) => d.nome === senadoParty.liderBancada) || next.deputados?.[1];
-
-    if (camaraLider) {
-      camaraLider.caixaPessoal = (camaraLider.caixaPessoal || 0) + 0.005; // R$ 5 mil (em milhares ou bilhões? Note que caixaPessoal costuma ser em milhões ou milhares, vamos verificar)
-    }
-    if (senadoLider && senadoLider !== camaraLider) {
-      senadoLider.caixaPessoal = (senadoLider.caixaPessoal || 0) + 0.005;
-    }
-
-    membrosComissoes.forEach(nome => {
-      const dep = next.deputados?.find((d: any) => d.nome === nome);
-      if (dep) {
-        dep.caixaPessoal = (dep.caixaPessoal || 0) + 0.002; // R$ 2 mil
-      }
-    });
-
-    if (!next.noticiasRecentes) next.noticiasRecentes = [];
-    next.noticiasRecentes.unshift({
-      manchete: `🏛️ DISTRIBUIÇÃO DE COMISSÕES E ADICIONAIS: Presidentes da Câmara e Senado estipulam os parlamentares mais alinhados nas comissões temáticas. Deputados nas comissões recebem bônus de R$ 2 mil/mês e Presidentes das Casas R$ 5 mil/mês.`,
-      jornal: 'Boletim do Congresso',
-      tipo: 'neutra'
+      tipo: 'boa'
     });
   }
 
@@ -3088,7 +3019,13 @@ export function executeMinisterProject(prevState: GameState, pastaId: string): {
 
 /**
  * Algoritmo de Escolha por Maior Retorno Econômico (Maior Valor/ROI)
- * ValorAgregado = (Incremento no PIB Local * Taxa de Arrecadação) + Alinhamento com Cadeias Faltantes
+ * Avalia profundamente a viabilidade e a conversa com o Mercado de Mercadorias (Commodities, Insumos e Segmentos):
+ * 1. Incremento no PIB Local e Arrecadação Fiscal.
+ * 2. Balança Comercial & Demanda Interna do Mercado de Mercadorias (Substituição de Importação).
+ * 3. Desbloqueio de Cadeias a Jusante (Insumo crítico para outros segmentos com déficit de suprimento).
+ * 4. Disponibilidade de Insumos a Montante (Custo operacional e autossuficiência de insumos).
+ * 5. Índice de Preços e Rentabilidade de Mercado.
+ * 6. Vocações Regionais e Agropecuárias da Unidade Federativa.
  */
 export function avaliarMaiorRetorno(
   state: GameState,
@@ -3106,30 +3043,73 @@ export function avaliarMaiorRetorno(
   // Base ROI: (Incremento no PIB Local * Taxa de Arrecadação)
   let valorAgregado = incrementoPibLocal * taxaArrecadacao;
 
-  // 3. Alinhamento com Cadeias Faltantes
-  let alinhamentoCadeias = 0;
+  // 3. Conversa com o Mercado de Mercadorias, Cadeias e Segmentos
+  let alinhamentoMercado = 0;
 
-  // A. Check if the building's product matches any economy segment that has a commercial deficit or supply deficit
-  if (state.economiaSegmentos) {
-    const matchedSegment = state.economiaSegmentos.find(s =>
+  if (state.economiaSegmentos && Array.isArray(state.economiaSegmentos)) {
+    const segmentos = state.economiaSegmentos;
+
+    // A. Match com o segmento produtor direto desta mercadoria
+    const matchedSegment = segmentos.find(s =>
+      s.id === building.id ||
       s.produtoGerado?.toLowerCase().includes(building.produtoFinal.toLowerCase()) ||
       building.produtoFinal.toLowerCase().includes(s.produtoGerado?.toLowerCase() || '') ||
       s.nome.toLowerCase().includes(building.nome.toLowerCase())
     );
 
     if (matchedSegment) {
+      // Déficit comercial (o mercado nacional importa este produto) -> Alta atratividade
       if (matchedSegment.saldoComercialBi < 0) {
-        // Add a bonus proportional to the trade deficit severity
-        alinhamentoCadeias += Math.min(2.5, Math.abs(matchedSegment.saldoComercialBi) * 0.5);
+        alinhamentoMercado += Math.min(3.0, Math.abs(matchedSegment.saldoComercialBi) * 0.6);
       }
-      if (matchedSegment.suprimentoInsumoPct < 100) {
-        // Add a bonus for fulfilling missing input requirements
-        alinhamentoCadeias += (100 - matchedSegment.suprimentoInsumoPct) * 0.02;
+      // Demanda nacional reprimida / desabastecimento
+      if (matchedSegment.demandaNacionalBi > matchedSegment.producaoAnualBi) {
+        const deficitDemanda = matchedSegment.demandaNacionalBi - matchedSegment.producaoAnualBi;
+        alinhamentoMercado += Math.min(2.0, deficitDemanda * 0.05);
+      }
+      // Preço de mercado valorizado (índice acima do benchmark de 100)
+      if (matchedSegment.indicePreco > 102) {
+        alinhamentoMercado += Math.min(1.5, (matchedSegment.indicePreco - 100) * 0.08);
+      }
+    }
+
+    // B. Desbloqueio de Cadeias a Jusante (Fornecedor de Insumo Crítico):
+    // Verifica se outros segmentos na economia precisam do produto desta indústria como insumo
+    const downstreamSegments = segmentos.filter(s =>
+      s.insumoRequeridoId === building.id ||
+      (s.insumoNome && building.produtoFinal && s.insumoNome.toLowerCase().includes(building.produtoFinal.toLowerCase()))
+    );
+
+    for (const downSeg of downstreamSegments) {
+      if (downSeg.suprimentoInsumoPct < 90) {
+        // Bônus expressivo por destrancar a cadeia produtiva de mercadorias no Brasil
+        alinhamentoMercado += Math.min(2.5, (100 - downSeg.suprimentoInsumoPct) * 0.035);
+      }
+    }
+
+    // C. Viabilidade de Insumos a Montante (Cadeia de Suprimentos para Produzir):
+    // Verifica se os insumos necessários para operar esta indústria estão disponíveis no país
+    if (Array.isArray(building.insumos) && building.insumos.length > 0) {
+      for (const insumoNome of building.insumos) {
+        const supplierSeg = segmentos.find(s =>
+          s.produtoGerado?.toLowerCase().includes(insumoNome.toLowerCase()) ||
+          s.nome.toLowerCase().includes(insumoNome.toLowerCase())
+        );
+
+        if (supplierSeg) {
+          if (supplierSeg.suprimentoInsumoPct >= 75) {
+            // Insumo abundante no mercado nacional -> Margens elevadas e operação facilitada
+            alinhamentoMercado += 0.4;
+          } else if (supplierSeg.suprimentoInsumoPct < 40) {
+            // Insumo escasso no mercado -> Custo extra de importação e gargalo
+            alinhamentoMercado -= 0.3;
+          }
+        }
       }
     }
   }
 
-  // B. Check if building matches local State Vocations
+  // 4. Vocações Regionais e Setoriais do Estado / Microrregião
   const stateInfo = BRAZIL_STATES_LOCATIONS.find(s => s.uf === uf);
   if (stateInfo && stateInfo.vocacoes) {
     const isVocational = stateInfo.vocacoes.some(v =>
@@ -3139,11 +3119,11 @@ export function avaliarMaiorRetorno(
       building.produtoFinal.toLowerCase().includes(v.toLowerCase())
     );
     if (isVocational) {
-      alinhamentoCadeias += 1.2;
+      alinhamentoMercado += 1.3;
     }
   }
 
-  return Number((valorAgregado + alinhamentoCadeias).toFixed(3));
+  return Number((valorAgregado + alinhamentoMercado).toFixed(3));
 }
 
 export interface AutonomousInvestmentInspection {
@@ -3160,6 +3140,7 @@ export interface AutonomousInvestmentInspection {
 
 /**
  * Inspeciona a viabilidade fiscal de investimento autônomo e identifica a obra com maior ROI
+ * Regra de Unicidade: Se o município já possui obra instalada ou em obras, inspeciona unicamente a expansão (+1 nível) dessa obra.
  */
 export function inspectAutonomousInvestmentForEntity(
   state: GameState,
@@ -3169,12 +3150,42 @@ export function inspectAutonomousInvestmentForEntity(
   microId?: string
 ): AutonomousInvestmentInspection {
   if (type === 'municipio') {
-    const caixa = state.caixaMunicipal?.[id] ?? 0;
+    const caixa = getMunicipalityCashBi(state, id, uf) ?? (state.caixaMunicipal?.[id] ?? 0.20);
     const pibLocal = state.pibMunicipal?.[id] ?? 1.2;
-    const minReserva = 0.10 * pibLocal;
+    const minReserva = Math.max(0.02, 0.05 * pibLocal);
     const saldoDisponivel = Math.max(0, caixa - minReserva);
 
-    let bestOption: { id: string; nome: string; score: number; cost: number } | null = null;
+    // 1. Verifica se o município já tem uma fábrica instalada
+    const existingSlot = state.slotsOcupados?.[id] || Object.values(state.slotsOcupados || {}).find(s => isSameMuni(s.municipioId, s.nomeMunicipio, id));
+    
+    if (existingSlot) {
+      const building = INDUSTRY_CATALOG_MAP[existingSlot.tipoIndustriaId] || INDUSTRY_CATALOG.find(b => b.id === existingSlot.tipoIndustriaId);
+      const currentLevel = existingSlot.nivel || 1;
+      const targetLevel = currentLevel + 1;
+      
+      if (building && targetLevel <= MAX_FACTORY_LEVEL) {
+        const costBi = calculateFactoryCostByLevel(building.custoInicialBi || 1.0, targetLevel);
+        const months = building.tempoConstrucao || 12;
+        const custoMensalBi = costBi / months;
+        const score = avaliarMaiorRetorno(state, building, uf, id) * 1.35;
+        const temMargem = caixa >= custoMensalBi * 1.5;
+
+        return {
+          caixaProprioBi: caixa,
+          pibLocalBi: pibLocal,
+          minReservaBi: minReserva,
+          saldoDisponivelParaObraBi: saldoDisponivel,
+          temMargemAutoInvestimento: temMargem,
+          melhorObraRoiId: building.id,
+          melhorObraRoiNome: `${building.nome} (Nível ${targetLevel})`,
+          melhorObraScore: score,
+          custoMelhorObraBi: costBi
+        };
+      }
+    }
+
+    // 2. Se vazio, inspeciona catálogo disponível para nova indústria Nível 1
+    let bestOption: { id: string; nome: string; score: number; cost: number; custoMensal: number } | null = null;
 
     for (const building of INDUSTRY_CATALOG) {
       const isTypeInMacroActive = microId && Object.values(state.slotsOcupados || {}).some(
@@ -3186,14 +3197,16 @@ export function inspectAutonomousInvestmentForEntity(
       if (isTypeInMacroActive || isTypeInMacroPending) continue;
 
       const cost = building.custoInicialBi || (building.custoInicial ? building.custoInicial / 1_000_000_000 : 0.5);
+      const months = building.tempoConstrucao || 12;
+      const custoMensal = cost / months;
       const score = avaliarMaiorRetorno(state, building, uf, id);
 
       if (!bestOption || score > bestOption.score) {
-        bestOption = { id: building.id, nome: building.nome, score, cost };
+        bestOption = { id: building.id, nome: building.nome, score, cost, custoMensal };
       }
     }
 
-    const temMargem = !!bestOption && caixa >= bestOption.cost && (caixa - bestOption.cost) >= minReserva;
+    const temMargem = !!bestOption && caixa >= (bestOption.custoMensal * 1.5);
 
     return {
       caixaProprioBi: caixa,
@@ -3207,24 +3220,27 @@ export function inspectAutonomousInvestmentForEntity(
       custoMelhorObraBi: bestOption?.cost || 0
     };
   } else {
-    const caixa = state.caixaEstadual?.[uf] ?? 0;
+    // ESTADO
+    const caixa = state.caixaEstadual?.[uf] ?? 5.0;
     const stateInfo = BRAZIL_STATES_LOCATIONS.find(s => s.uf === uf);
     const pibLocal = state.pibEstadual?.[uf] ?? stateInfo?.pibBi ?? 50;
-    const minReserva = 0.10 * pibLocal;
+    const minReserva = Math.max(0.1, 0.02 * pibLocal);
     const saldoDisponivel = Math.max(0, caixa - minReserva);
 
-    let bestOption: { id: string; nome: string; score: number; cost: number } | null = null;
+    let bestOption: { id: string; nome: string; score: number; cost: number; custoMensal: number } | null = null;
 
     for (const building of INDUSTRY_CATALOG) {
       const cost = building.custoInicialBi || (building.custoInicial ? building.custoInicial / 1_000_000_000 : 0.5);
+      const months = building.tempoConstrucao || 12;
+      const custoMensal = cost / months;
       const score = avaliarMaiorRetorno(state, building, uf, `${uf.toLowerCase()}-capital`);
 
       if (!bestOption || score > bestOption.score) {
-        bestOption = { id: building.id, nome: building.nome, score, cost };
+        bestOption = { id: building.id, nome: building.nome, score, cost, custoMensal };
       }
     }
 
-    const temMargem = !!bestOption && caixa >= bestOption.cost && (caixa - bestOption.cost) >= minReserva;
+    const temMargem = !!bestOption && caixa >= (bestOption.custoMensal * 2.0);
 
     return {
       caixaProprioBi: caixa,
@@ -3242,6 +3258,18 @@ export function inspectAutonomousInvestmentForEntity(
 
 /**
  * Sistema de Autonomia de Investimento Local e Seleção Inteligente de Obras para Municípios e Estados
+ * 
+ * Regras Centrais e Federativas:
+ * 1. Independência das Filas:
+ *    - Fila Federal (PAC): Até 10 obras simultâneas no país.
+ *    - Fila Estadual (Governadores): Até 3 obras simultâneas por Estado.
+ *    - Fila Municipal (Prefeituras): Limite estrito de 1 obra simultânea por MICRORREGIÃO.
+ * 2. Gatilho de Investimento pelo Maior Retorno (ROI) & Mercado de Mercadorias:
+ *    - Se o Estado ou Município tem saldo em caixa para honrar a parcela mensal da obra, ele licita a obra com MAIOR RETORNO econômico e fiscal.
+ * 3. Unicidade de Tipo de Obra por Município:
+ *    - Um município pode ter no máximo 1 tipo de indústria.
+ *    - Se o município já possui indústria instalada (ou em construção), o Governador e o Prefeito SÓ PODEM EXPANDIR (+1 nível até MAX_FACTORY_LEVEL) essa mesma obra.
+ *    - Se estiver vazio, pode receber uma nova indústria (Nível 1) respeitando a capacidade da microrregião.
  */
 export function simulateLocalAutonomousInvestments(state: GameState): void {
   if (!state.caixaMunicipal) state.caixaMunicipal = {};
@@ -3249,220 +3277,299 @@ export function simulateLocalAutonomousInvestments(state: GameState): void {
   if (!state.construcoesEmAndamento) state.construcoesEmAndamento = [];
   if (!state.slotsOcupados) state.slotsOcupados = {};
 
-  if (state.debugMode) {
-    console.log(`[DEBUG-AUTONOMIA] Início da simulação de investimentos autônomos locais - Mês ${state.mes}`);
-  }
-
-  // 1. MUNICÍPIOS: Processamento de Autonomia de Investimento Local (Max 1 obra por município por mês)
-  for (const [uf, microList] of Object.entries(BRAZIL_MICROREGIONS_BY_UF)) {
-    for (const micro of microList) {
-      const totalMunisInMicro = micro.municipios?.length || 1;
-      
-      for (const muni of micro.municipios) {
-        // A. Checa se o slot do município está livre
-        if (!isMunicipioSlotAvailable(state, muni.id)) {
-          continue;
-        }
-
-        // B. Checa capacidade da Microrregião
-        const occupied = getOccupiedSlotsCountInMicrorregiao(state, micro.id, micro);
-        const capacity = getMicrorregiaoCapacity(totalMunisInMicro);
-        if (occupied >= capacity) {
-          continue;
-        }
-
-        // C. Filtra opções de obras/indústrias permitidas no território (regra de unicidade de tipo de indústria)
-        const availableOptions = INDUSTRY_CATALOG.filter(building => {
-          const isTypeInMacroActive = Object.values(state.slotsOcupados || {}).some(
-            slot => slot.microrregiaoId === micro.id && slot.tipoIndustriaId === building.id
-          );
-          const isTypeInMacroPending = (state.construcoesEmAndamento || []).some(
-            obra => obra.microrregiaoId === micro.id && obra.tipoIndustriaId === building.id
-          );
-          return !isTypeInMacroActive && !isTypeInMacroPending;
-        });
-
-        if (availableOptions.length === 0) {
-          continue;
-        }
-
-        // D. Calcula maior retorno econômico de cada obra e filtra as viáveis pelo orçamento do município
-        const currentCash = state.caixaMunicipal[muni.id] || 0;
-        const pibLocal = state.pibMunicipal?.[muni.id] || muni.pibBi || 1.2;
-        const minReserva = 0.10 * pibLocal;
-
-        const viableOptions = availableOptions
-          .map(building => {
-            const cost = building.custoInicialBi || (building.custoInicial ? building.custoInicial / 1_000_000_000 : 0.5);
-            const score = avaliarMaiorRetorno(state, building, uf, muni.id);
-            return { building, cost, score };
-          })
-          .filter(opt => {
-            // Regra de Margem de Segurança Fiscal: caixa remanescente após dedução do custo >= 10% do PIB local
-            return currentCash >= opt.cost && (currentCash - opt.cost) >= minReserva;
-          });
-
-        if (viableOptions.length === 0) {
-          continue;
-        }
-
-        // Ordena por maior retorno econômico/fiscal (score)
-        viableOptions.sort((a, b) => b.score - a.score);
-        const selected = viableOptions[0];
-
-        // E. Executa a construção e desconta do caixa do município
-        state.caixaMunicipal[muni.id] = Number((currentCash - selected.cost).toFixed(3));
-
-        const months = selected.building.tempoConstrucao || 12;
-        const maintenanceCost = Math.round((selected.building.custoInicial || (selected.cost * 1_000_000_000)) / months);
-
-        const novaObra: ConstrucaoEmAndamento = {
-          id: `muni_auto_${muni.id}_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
-          uf: uf,
-          microrregiaoId: micro.id,
-          municipioId: muni.id,
-          tipoIndustriaId: selected.building.id,
-          mesesRestantes: months,
-          custoManutencaoMensal: maintenanceCost,
-          nomeIndustria: `${selected.building.nome} (Nível 1)`,
-          nomeMunicipio: muni.nome,
-          microrregiaoNome: micro.nome,
-          produtoFinal: selected.building.produtoFinal,
-          custoInicial: selected.building.custoInicial || (selected.cost * 1_000_000_000),
-          nivel: 1,
-          status: 'na_fila',
-          financiamento: 'local'
-        };
-
-        state.construcoesEmAndamento.push(novaObra);
-
-        // Console Telemetry
-        console.log(`[DEBUG-AUTONOMIA] Município ID: ${muni.id} atingiu saldo (R$ ${currentCash.toFixed(2)}Bi) > Custo (R$ ${selected.cost.toFixed(2)}Bi). Iniciando obra ID: ${selected.building.id}.`);
-
-        // F. Registro de transparência no Diário Oficial e Situation Room feed
-        const logMsg = `🏛️ Investimento Autônomo: A Prefeitura de ${muni.nome} (${uf}) iniciou a construção de ${selected.building.nome} utilizando R$ ${selected.cost.toFixed(2)}Bi de caixa próprio.`;
-        
-        if (!state.historyLog) state.historyLog = [];
-        state.historyLog.unshift(logMsg);
-
-        if (!state.noticiasRecentes) state.noticiasRecentes = [];
-        state.noticiasRecentes.unshift({
-          manchete: logMsg,
-          jornal: `Gazeta Municipal de ${muni.nome}`,
-          tipo: 'boa'
-        });
-      }
-    }
-  }
-
-  // 2. ESTADOS: Processamento de Autonomia de Investimento Local (Max 1 obra por estado por mês)
+  // 1. ESTADOS: Processamento de Autonomia de Investimento Estadual (Governadores)
+  // Cada Estado pode ter até 3 obras simultâneas em sua fila estadual.
   for (const stateInfo of BRAZIL_STATES_LOCATIONS) {
     const uf = stateInfo.uf;
-    const currentCash = state.caixaEstadual[uf] || 0;
-    const pibLocal = state.pibEstadual?.[uf] || stateInfo.pibBi || 50;
-    const minReserva = 0.10 * pibLocal;
+    const currentCash = state.caixaEstadual[uf] ?? 5.0;
 
-    // Se o caixa estadual é insuficiente para sequer a obra mais barata com margem, pula
-    if (currentCash < 0.10) {
+    // Se o Estado tem caixa muito baixo, pula
+    if (currentCash < 0.01) {
       continue;
     }
 
-    // A. Encontra todos os municípios elegíveis e disponíveis no estado
+    const stateObras = (state.construcoesEmAndamento || []).filter(
+      o => o.uf === uf && o.esfera === 'estadual'
+    );
+
+    // Limite de até 3 obras simultâneas por Estado
+    if (stateObras.length >= 3) {
+      continue;
+    }
+
     const microList = BRAZIL_MICROREGIONS_BY_UF[uf] || [];
     const viableStateOptions: Array<{
       muni: any;
       micro: any;
       building: any;
-      cost: number;
+      costBi: number;
+      custoMensalBi: number;
       score: number;
+      isUpgrade: boolean;
+      targetLevel: number;
     }> = [];
 
     for (const micro of microList) {
       const totalMunisInMicro = micro.municipios?.length || 1;
-      
+
       for (const muni of micro.municipios) {
-        if (!isMunicipioSlotAvailable(state, muni.id)) {
+        // Checa se o município já tem obra estadual em andamento
+        const hasActiveStateObraInMuni = (state.construcoesEmAndamento || []).some(
+          o => isSameMuni(o.municipioId, o.nomeMunicipio, muni.id, muni.nome) && o.esfera === 'estadual'
+        );
+        if (hasActiveStateObraInMuni) {
           continue;
         }
 
-        const occupied = getOccupiedSlotsCountInMicrorregiao(state, micro.id, micro);
-        const capacity = getMicrorregiaoCapacity(totalMunisInMicro);
-        if (occupied >= capacity) {
-          continue;
-        }
+        // REGRA DE OURO: Verifica se já existe slot ocupado ou obra no município
+        const existingSlot = state.slotsOcupados?.[muni.id] || Object.values(state.slotsOcupados || {}).find(
+          s => isSameMuni(s.municipioId, s.nomeMunicipio, muni.id, muni.nome)
+        );
 
-        // Filtra opções de indústrias permitidas
-        const availableOptions = INDUSTRY_CATALOG.filter(building => {
-          const isTypeInMacroActive = Object.values(state.slotsOcupados || {}).some(
-            slot => slot.microrregiaoId === micro.id && slot.tipoIndustriaId === building.id
-          );
-          const isTypeInMacroPending = (state.construcoesEmAndamento || []).some(
-            obra => obra.microrregiaoId === micro.id && obra.tipoIndustriaId === building.id
-          );
-          return !isTypeInMacroActive && !isTypeInMacroPending;
-        });
+        if (existingSlot) {
+          // Se JÁ EXISTE CONSTRUÇÃO: O Governador SÓ PODE EXPANDIR (+1 Nível) a indústria preexistente!
+          const currentLvl = existingSlot.nivel || 1;
+          if (currentLvl < MAX_FACTORY_LEVEL) {
+            const nextLvl = currentLvl + 1;
+            const building = INDUSTRY_CATALOG_MAP[existingSlot.tipoIndustriaId] || INDUSTRY_CATALOG.find(b => b.id === existingSlot.tipoIndustriaId);
+            if (building) {
+              const costBi = calculateFactoryCostByLevel(building.custoInicialBi || 1.0, nextLvl);
+              const months = building.tempoConstrucao || 12;
+              const custoMensalBi = costBi / months;
 
-        for (const building of availableOptions) {
-          const cost = building.custoInicialBi || (building.custoInicial ? building.custoInicial / 1_000_000_000 : 0.5);
-          
-          // Regra de Margem de Segurança Fiscal para o Estado
-          if (currentCash >= cost && (currentCash - cost) >= minReserva) {
-            const score = avaliarMaiorRetorno(state, building, uf, muni.id);
-            viableStateOptions.push({ muni, micro, building, cost, score });
+              if (currentCash >= custoMensalBi) {
+                const score = avaliarMaiorRetorno(state, building, uf, muni.id) * 1.50; // Bônus de expansão
+                viableStateOptions.push({
+                  muni,
+                  micro,
+                  building,
+                  costBi,
+                  custoMensalBi,
+                  score,
+                  isUpgrade: true,
+                  targetLevel: nextLvl
+                });
+              }
+            }
+          }
+        } else {
+          // Se VAZIO: Verifica se o slot está livre e se a microrregião comporta nova indústria
+          if (!isMunicipioSlotAvailable(state, muni.id)) {
+            continue;
+          }
+
+          const occupied = getOccupiedSlotsCountInMicrorregiao(state, micro.id, micro);
+          const capacity = getMicrorregiaoCapacity(totalMunisInMicro);
+          if (occupied >= capacity) {
+            continue;
+          }
+
+          // Unicidade de tipo de indústria na Microrregião
+          const availableOptions = INDUSTRY_CATALOG.filter(building => {
+            const isTypeInMacroActive = Object.values(state.slotsOcupados || {}).some(
+              slot => slot.microrregiaoId === micro.id && slot.tipoIndustriaId === building.id
+            );
+            const isTypeInMacroPending = (state.construcoesEmAndamento || []).some(
+              obra => obra.microrregiaoId === micro.id && obra.tipoIndustriaId === building.id
+            );
+            return !isTypeInMacroActive && !isTypeInMacroPending;
+          });
+
+          for (const building of availableOptions) {
+            const costBi = building.custoInicialBi || (building.custoInicial ? building.custoInicial / 1_000_000_000 : 0.5);
+            const months = building.tempoConstrucao || 12;
+            const custoMensalBi = costBi / months;
+
+            if (currentCash >= custoMensalBi) {
+              const score = avaliarMaiorRetorno(state, building, uf, muni.id);
+              viableStateOptions.push({
+                muni,
+                micro,
+                building,
+                costBi,
+                custoMensalBi,
+                score,
+                isUpgrade: false,
+                targetLevel: 1
+              });
+            }
           }
         }
       }
     }
 
-    if (viableStateOptions.length === 0) {
-      continue;
+    if (viableStateOptions.length > 0) {
+      // Ordena por maior ROI econômico e estratégico
+      viableStateOptions.sort((a, b) => b.score - a.score);
+      const selected = viableStateOptions[0];
+
+      const gov = (state.governadores || []).find(g => g.uf === uf);
+      const autorNomeGov = gov ? `Governador ${gov.nome} (${uf})` : `Governo do Estado de ${stateInfo.nome}`;
+
+      const res = queueIndustryConstruction(state, {
+        uf: uf,
+        microrregiaoId: selected.micro.id,
+        municipioId: selected.muni.id,
+        tipoIndustriaId: selected.building.id,
+        nomeMunicipio: selected.muni.nome,
+        microrregiaoNome: selected.micro.nome,
+        esfera: 'estadual',
+        autorNome: autorNomeGov,
+        autorCargo: 'Governador'
+      });
+
+      if (res.success) {
+        state.construcoesEmAndamento = res.updatedState.construcoesEmAndamento;
+        state.caixaEstadual = res.updatedState.caixaEstadual;
+        state.caixaMunicipal = res.updatedState.caixaMunicipal;
+        if (res.updatedState.noticiasRecentes) state.noticiasRecentes = res.updatedState.noticiasRecentes;
+        if (res.updatedState.historyLog) state.historyLog = res.updatedState.historyLog;
+      }
     }
+  }
 
-    // Ordena pelo maior retorno econômico/fiscal (score)
-    viableStateOptions.sort((a, b) => b.score - a.score);
-    const selected = viableStateOptions[0];
+  // 2. MUNICÍPIOS: Processamento de Autonomia de Investimento Municipal (Prefeitos)
+  // REGRA REQUISITADA: Limitar 1 obra por vez por MICRORREGIÃO!
+  const microrregioesComObraMunicipal = new Set<string>();
 
-    // B. Executa a construção e desconta do caixa do Estado
-    state.caixaEstadual[uf] = Number((currentCash - selected.cost).toFixed(3));
+  // Identifica microrregiões que já possuem obras municipais ativas ou na fila
+  for (const obra of (state.construcoesEmAndamento || [])) {
+    if (obra.esfera === 'municipal') {
+      const microKey = obra.microrregiaoId ? `${obra.uf}_${obra.microrregiaoId}` : `${obra.uf}_muni_${obra.municipioId}`;
+      microrregioesComObraMunicipal.add(microKey);
+    }
+  }
 
-    const months = selected.building.tempoConstrucao || 12;
-    const maintenanceCost = Math.round((selected.building.custoInicial || (selected.cost * 1_000_000_000)) / months);
+  for (const [uf, microList] of Object.entries(BRAZIL_MICROREGIONS_BY_UF)) {
+    for (const micro of microList) {
+      const microKey = `${uf}_${micro.id}`;
 
-    const novaObra: ConstrucaoEmAndamento = {
-      id: `state_auto_${uf}_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
-      uf: uf,
-      microrregiaoId: selected.micro.id,
-      municipioId: selected.muni.id,
-      tipoIndustriaId: selected.building.id,
-      mesesRestantes: months,
-      custoManutencaoMensal: maintenanceCost,
-      nomeIndustria: `${selected.building.nome} (Nível 1)`,
-      nomeMunicipio: selected.muni.nome,
-      microrregiaoNome: selected.micro.nome,
-      produtoFinal: selected.building.produtoFinal,
-      custoInicial: selected.building.custoInicial || (selected.cost * 1_000_000_000),
-      nivel: 1,
-      status: 'na_fila',
-      financiamento: 'local'
-    };
+      // Se esta microrregião já possui uma obra municipal ativa ou na fila, nenhuma outra prefeitura da microrregião inicia obra neste mês
+      if (microrregioesComObraMunicipal.has(microKey)) {
+        continue;
+      }
 
-    state.construcoesEmAndamento.push(novaObra);
+      const totalMunisInMicro = micro.municipios?.length || 1;
+      const viableMuniOptions: Array<{
+        muni: any;
+        building: any;
+        costBi: number;
+        custoMensalBi: number;
+        score: number;
+        isUpgrade: boolean;
+        targetLevel: number;
+      }> = [];
 
-    // Console Telemetry
-    console.log(`[DEBUG-AUTONOMIA] Estado ID: ${uf} atingiu saldo (R$ ${currentCash.toFixed(2)}Bi) > Custo (R$ ${selected.cost.toFixed(2)}Bi). Iniciando obra ID: ${selected.building.id} em ${selected.muni.id}.`);
+      for (const muni of micro.municipios) {
+        const currentCash = getMunicipalityCashBi(state, muni.id, uf) ?? (state.caixaMunicipal[muni.id] ?? 0.25);
 
-    // C. Registro de transparência no Diário Oficial e Situation Room feed
-    const logMsg = `🏛️ Investimento Autônomo: O Governo de ${stateInfo.nome} iniciou a construção de ${selected.building.nome} em ${selected.muni.nome} utilizando R$ ${selected.cost.toFixed(2)}Bi de caixa próprio.`;
+        // Se caixa do município é menor que 0.005 Bi (R$ 5 Mi), pula
+        if (currentCash < 0.005) {
+          continue;
+        }
 
-    if (!state.historyLog) state.historyLog = [];
-    state.historyLog.unshift(logMsg);
+        // REGRA DE OURO: Verifica se já existe indústria no município
+        const existingSlot = state.slotsOcupados?.[muni.id] || Object.values(state.slotsOcupados || {}).find(
+          s => isSameMuni(s.municipioId, s.nomeMunicipio, muni.id, muni.nome)
+        );
 
-    if (!state.noticiasRecentes) state.noticiasRecentes = [];
-    state.noticiasRecentes.unshift({
-      manchete: logMsg,
-      jornal: `Diário Oficial do Estado de ${stateInfo.nome}`,
-      tipo: 'boa'
-    });
+        if (existingSlot) {
+          // Se JÁ EXISTE CONSTRUÇÃO: O Prefeito SÓ PODE EXPANDIR (+1 Nível) a indústria preexistente!
+          const currentLvl = existingSlot.nivel || 1;
+          if (currentLvl < MAX_FACTORY_LEVEL) {
+            const nextLvl = currentLvl + 1;
+            const building = INDUSTRY_CATALOG_MAP[existingSlot.tipoIndustriaId] || INDUSTRY_CATALOG.find(b => b.id === existingSlot.tipoIndustriaId);
+            if (building) {
+              const costBi = calculateFactoryCostByLevel(building.custoInicialBi || 1.0, nextLvl);
+              const months = building.tempoConstrucao || 12;
+              const custoMensalBi = costBi / months;
+
+              if (currentCash >= custoMensalBi) {
+                const score = avaliarMaiorRetorno(state, building, uf, muni.id) * 1.40;
+                viableMuniOptions.push({
+                  muni,
+                  building,
+                  costBi,
+                  custoMensalBi,
+                  score,
+                  isUpgrade: true,
+                  targetLevel: nextLvl
+                });
+              }
+            }
+          }
+        } else {
+          // Se VAZIO: Verifica slot disponível na microrregião para instalação Nível 1
+          if (!isMunicipioSlotAvailable(state, muni.id)) {
+            continue;
+          }
+
+          const occupied = getOccupiedSlotsCountInMicrorregiao(state, micro.id, micro);
+          const capacity = getMicrorregiaoCapacity(totalMunisInMicro);
+          if (occupied >= capacity) {
+            continue;
+          }
+
+          const availableOptions = INDUSTRY_CATALOG.filter(building => {
+            const isTypeInMacroActive = Object.values(state.slotsOcupados || {}).some(
+              slot => slot.microrregiaoId === micro.id && slot.tipoIndustriaId === building.id
+            );
+            const isTypeInMacroPending = (state.construcoesEmAndamento || []).some(
+              obra => obra.microrregiaoId === micro.id && obra.tipoIndustriaId === building.id
+            );
+            return !isTypeInMacroActive && !isTypeInMacroPending;
+          });
+
+          if (availableOptions.length === 0) continue;
+
+          for (const b of availableOptions) {
+            const costBi = b.custoInicialBi || (b.custoInicial ? b.custoInicial / 1_000_000_000 : 0.5);
+            const months = b.tempoConstrucao || 12;
+            const custoMensalBi = costBi / months;
+
+            if (currentCash >= custoMensalBi) {
+              const score = avaliarMaiorRetorno(state, b, uf, muni.id);
+              viableMuniOptions.push({
+                muni,
+                building: b,
+                costBi,
+                custoMensalBi,
+                score,
+                isUpgrade: false,
+                targetLevel: 1
+              });
+            }
+          }
+        }
+      }
+
+      if (viableMuniOptions.length > 0) {
+        // Ordena por maior pontuação no mercado de mercadorias e ROI
+        viableMuniOptions.sort((a, b) => b.score - a.score);
+        const selected = viableMuniOptions[0];
+
+        const res = queueIndustryConstruction(state, {
+          uf: uf,
+          microrregiaoId: micro.id,
+          municipioId: selected.muni.id,
+          tipoIndustriaId: selected.building.id,
+          nomeMunicipio: selected.muni.nome,
+          microrregiaoNome: micro.nome,
+          esfera: 'municipal',
+          autorNome: `Prefeitura Municipal de ${selected.muni.nome}`,
+          autorCargo: 'Prefeito'
+        });
+
+        if (res.success) {
+          microrregioesComObraMunicipal.add(microKey);
+          state.construcoesEmAndamento = res.updatedState.construcoesEmAndamento;
+          state.caixaEstadual = res.updatedState.caixaEstadual;
+          state.caixaMunicipal = res.updatedState.caixaMunicipal;
+          if (res.updatedState.noticiasRecentes) state.noticiasRecentes = res.updatedState.noticiasRecentes;
+          if (res.updatedState.historyLog) state.historyLog = res.updatedState.historyLog;
+        }
+      }
+    }
   }
 }
 

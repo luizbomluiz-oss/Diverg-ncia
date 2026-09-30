@@ -128,7 +128,54 @@ const LEGACY_TRAIT_MAP: Record<string, string> = {
   autoritario: 'authoritarian'
 };
 
-export function getTraitDefinition(traitKey: string): Trait {
+/**
+ * Dispara evento global para abrir o Editor de Traços no Modo Debug
+ */
+export function openDebugTraitEditor(traitId?: string): void {
+  if (typeof window === 'undefined') return;
+  const event = new CustomEvent('open-debug-trait-editor', {
+    detail: { traitId }
+  });
+  window.dispatchEvent(event);
+}
+
+/**
+ * Retorna todos os traços disponíveis (padrão do sistema + personalizados do GameState)
+ */
+export function getAllAvailableTraits(state?: GameState): Record<string, Trait> {
+  const merged: Record<string, Trait> = { ...INITIAL_TRAITS };
+  if (state?.customTraits) {
+    Object.entries(state.customTraits).forEach(([k, v]) => {
+      if (v) merged[k] = v;
+    });
+  }
+  return merged;
+}
+
+/**
+ * Gera um ID único em formato slug para um novo traço
+ */
+export function generateUniqueTraitId(name: string, state?: GameState): string {
+  const allTraits = getAllAvailableTraits(state);
+  const baseSlug = name
+    .toLowerCase()
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '') || 'traco_custom';
+
+  let candidate = baseSlug;
+  let counter = 1;
+  while (allTraits[candidate]) {
+    counter++;
+    candidate = `${baseSlug}_${counter}`;
+  }
+  return candidate;
+}
+
+export function getTraitDefinition(traitKey: string, state?: GameState): Trait {
   if (!traitKey) {
     return INITIAL_TRAITS['technocrat'] || {
       id: 'technocrat',
@@ -139,6 +186,15 @@ export function getTraitDefinition(traitKey: string): Trait {
       extraEffects: {}
     };
   }
+
+  // 1. Verifica no banco de traços customizados do GameState
+  if (state?.customTraits) {
+    if (state.customTraits[traitKey]) return state.customTraits[traitKey];
+    const norm = normalizeTraitId(traitKey);
+    if (state.customTraits[norm]) return state.customTraits[norm];
+  }
+
+  // 2. Verifica nos traços padrão
   if (INITIAL_TRAITS[traitKey]) {
     return INITIAL_TRAITS[traitKey];
   }
@@ -375,14 +431,22 @@ export function resolveCharacterTitleId(character: any, fallbackTitleId = TITLE_
     return character.titleId;
   }
   const cargoStr = (character.cargo || character.cargoHistorico || character.pasta || '').toLowerCase();
-  if (cargoStr.includes('president')) return TITLE_IDS.TITLE_PRESIDENT;
+  
+  // 1. Checagens prioritárias específicas
+  if (cargoStr.includes('pgr') || cargoStr.includes('procurador-geral')) return TITLE_IDS.TITLE_PGR;
+  if (cargoStr.includes('presidente do stf') || cargoStr.includes('presidente da corte')) return TITLE_IDS.TITLE_STF_PRESIDENT;
+  if (cargoStr.includes('stf') || cargoStr.includes('supremo tribunal') || cargoStr.includes('ministro do stf') || cargoStr.includes('magistrado')) return TITLE_IDS.TITLE_STF_JUSTICE;
+  if (cargoStr.includes('presidente da câmara') || cargoStr.includes('presidente da camara')) return TITLE_IDS.TITLE_CHAMBER_PRESIDENT;
+  if (cargoStr.includes('presidente do senado')) return TITLE_IDS.TITLE_SENATE_PRESIDENT;
+  if (cargoStr.includes('presidente da república') || cargoStr.includes('presidente da republica') || cargoStr === 'presidente') return TITLE_IDS.TITLE_PRESIDENT;
+  
+  // 2. Cargos de poderes específicos
   if (cargoStr.includes('governador')) return TITLE_IDS.TITLE_GOVERNOR;
   if (cargoStr.includes('senad')) return TITLE_IDS.TITLE_SENATOR;
-  if (cargoStr.includes('deputad') || character.partidoId) return TITLE_IDS.TITLE_DEPUTY;
   if (cargoStr.includes('prefeit')) return TITLE_IDS.TITLE_MAYOR;
   if (cargoStr.includes('ministr') || character.pasta) return TITLE_IDS.TITLE_MINISTER;
-  if (cargoStr.includes('stf')) return TITLE_IDS.TITLE_STF_JUSTICE;
-  if (cargoStr.includes('pgr')) return TITLE_IDS.TITLE_PGR;
+  if (cargoStr.includes('deputad') || character.partidoId) return TITLE_IDS.TITLE_DEPUTY;
+  
   return fallbackTitleId;
 }
 
@@ -408,97 +472,89 @@ export function simulateTitleChange(
  * Calcula as competências acumuladas baseadas de forma determinística por idade e carreira
  * (Pool global de 0 a 3 pts/ano, sem limite máximo de 20 pontos).
  */
-export function getPoliticianSkills(personagem: any): CharacterStats {
-  if (!personagem) {
-    return { articulation: 10, management: 10, charisma: 10, integrity: 10, strategy: 10, pragmatism: 10 };
-  }
-
-  // 1. Se já possui stats completos em formato de objeto
-  if (personagem.stats && typeof personagem.stats === 'object') {
-    return {
-      articulation: personagem.stats.articulation ?? 10,
-      management: personagem.stats.management ?? 10,
-      charisma: personagem.stats.charisma ?? 10,
-      integrity: personagem.stats.integrity ?? 10,
-      strategy: personagem.stats.strategy ?? 10,
-      pragmatism: personagem.stats.pragmatism ?? 10,
-    };
-  }
-
-  // Se os stats estiverem aninhados diretamente no objeto
-  if (typeof personagem.articulation === 'number') {
-    return {
-      articulation: personagem.articulation,
-      management: personagem.management ?? 10,
-      charisma: personagem.charisma ?? 10,
-      integrity: personagem.integrity ?? 10,
-      strategy: personagem.strategy ?? 10,
-      pragmatism: personagem.pragmatism ?? 10,
-    };
-  }
-
-  // 2. Caso contrário, gera stats dinâmicos baseados em Idade e nível de Competência/Reputação
-  const idade = Number(personagem.idade) || 50;
-  
-  // Pool global acumulado por idade (0 a 3 pts/ano de carreira pública ativa desde os 25 anos)
-  const seed = (personagem.characterId || 42);
-  const ptsPerYear = 0.5 + (seed % 9) * 0.25; // Entre 0.5 e 2.5 pts/ano (dentro de 0 a 3)
-  const activeYears = Math.max(5, idade - 25);
-  let totalPool = Math.round(activeYears * ptsPerYear);
-
-  // Se o objeto possuir uma escala de competência ou reputação, ajusta e expande o pool proporcionalmente
-  if (typeof personagem.competencia === 'number') {
-    totalPool = Math.max(totalPool, Math.round(30 + (personagem.competencia / 100) * 60));
-  } else if (typeof personagem.reputacao === 'number') {
-    totalPool = Math.max(totalPool, Math.round(30 + (personagem.reputacao / 100) * 60));
-  } else if (typeof personagem.reputacaoMPF === 'number') {
-    totalPool = Math.max(totalPool, Math.round(30 + (personagem.reputacaoMPF / 100) * 60));
-  } else if (typeof personagem.alinhamentoGoverno === 'number') {
-    totalPool = Math.max(totalPool, Math.round(30 + (personagem.alinhamentoGoverno / 100) * 40));
-  } else if (typeof personagem.alinhamento === 'number') {
-    totalPool = Math.max(totalPool, Math.round(30 + (personagem.alinhamento / 100) * 40));
-  }
-
-  // Garante piso mínimo saudável (sem teto máximo de competência)
-  totalPool = Math.max(30, totalPool);
-
-  // Distribuição equilibrada do totalPool entre os 6 stats
-  const basePoints = Math.floor(totalPool / 6);
-  const remainder = totalPool % 6;
-
-  // Viés baseado em cargos e perfis específicos das entidades de forma harmonizada
-  const lowerName = (personagem.nome || '').toLowerCase();
-  const isPgr = lowerName.includes('pgr') || (personagem.cargo && personagem.cargo.toLowerCase().includes('pgr'));
-  const isStf = (personagem.cargo && personagem.cargo.toLowerCase().includes('stf')) || lowerName.includes('stf') || personagem.indicadoPor;
-  const isGovernor = (personagem.cargo && personagem.cargo.toLowerCase().includes('governador')) || (personagem.titleId === TITLE_IDS.TITLE_GOVERNOR);
-  const isMayor = (personagem.cargo && personagem.cargo.toLowerCase().includes('prefeito')) || (personagem.titleId === TITLE_IDS.TITLE_MAYOR);
-  const isMinister = (personagem.cargo && personagem.cargo.toLowerCase().includes('ministro')) || (personagem.titleId === TITLE_IDS.TITLE_MINISTER) || Boolean(personagem.pasta);
-  const isPresident = (personagem.cargo && personagem.cargo.toLowerCase().includes('presidente')) || (personagem.titleId === TITLE_IDS.TITLE_PRESIDENT);
-
-  let bias = { articulation: 0, management: 0, charisma: 0, integrity: 0, strategy: 0, pragmatism: 0 };
-  if (isPgr || isStf) {
-    bias = { articulation: -1, management: 1, charisma: -2, integrity: 3, strategy: 2, pragmatism: -1 };
-  } else if (isGovernor || isMinister || isPresident) {
-    bias = { articulation: 2, management: 2, charisma: 1, integrity: -1, strategy: 1, pragmatism: 1 };
-  } else if (isMayor) {
-    bias = { articulation: 1, management: 3, charisma: 1, integrity: 0, strategy: 0, pragmatism: 1 };
-  }
-
-  const getDistributedStat = (statName: keyof CharacterStats, index: number) => {
-    const r = (remainder > index) ? 1 : 0;
-    const b = bias[statName];
-    const varFactor = (seed + index) % 4 - 1; // Variância determinística de -1 a 2
-    return Math.max(2, basePoints + r + b + varFactor);
+/**
+ * Retorna as competências de qualquer autoridade pública.
+ * Regras:
+ * - Parte rigorosamente de uma base fixa neutra de 10 pontos em todas as 6 competências (sem viés de cargo, nome ou partido).
+ * - Bônus por idade e maturidade de 1 a 3 pontos distribuídos aleatoriamente:
+ *   - Quanto mais velha a autoridade, maior a maturidade política (1 a 3 pontos no total).
+ *   - Cada ponto do bônus é sorteado e distribuído individualmente entre as 6 competências distintas
+ *     (se tirou 1 ponto: 1 competência aleatória; se tirou 2 pontos: 1 aleatório + 1 aleatório em competências distintas;
+ *      se tirou 3 pontos: 1 aleatório + 1 aleatório + 1 aleatório em 3 competências distintas).
+ */
+export function getPoliticianSkills(personagem: any, dynamicAge?: number): CharacterStats {
+  const stats: CharacterStats = {
+    articulation: 10,
+    management: 10,
+    charisma: 10,
+    integrity: 10,
+    strategy: 10,
+    pragmatism: 10
   };
 
-  return {
-    articulation: getDistributedStat('articulation', 0),
-    management: getDistributedStat('management', 1),
-    charisma: getDistributedStat('charisma', 2),
-    integrity: getDistributedStat('integrity', 3),
-    strategy: getDistributedStat('strategy', 4),
-    pragmatism: getDistributedStat('pragmatism', 5),
-  };
+  if (!personagem) return stats;
+
+  // Idade biológica / dinâmica do personagem
+  let idade = typeof dynamicAge === 'number' && dynamicAge > 0
+    ? dynamicAge
+    : (typeof personagem.idade === 'number' && personagem.idade > 0 ? personagem.idade : 0);
+
+  if (!idade || isNaN(idade)) {
+    if (typeof personagem.anoNascimento === 'number') {
+      idade = 2026 - personagem.anoNascimento;
+    } else {
+      idade = 50;
+    }
+  }
+
+  // Semente determinística única e estável para a autoridade (garante consistência sem recálculo estocástico)
+  const seedString = String(personagem.characterId || personagem.id || personagem.nome || 'politico');
+  let seed = 0;
+  for (let i = 0; i < seedString.length; i++) {
+    seed = (seed * 31 + seedString.charCodeAt(i)) >>> 0;
+  }
+
+  const statKeys: Array<keyof CharacterStats> = [
+    'articulation',
+    'management',
+    'charisma',
+    'integrity',
+    'strategy',
+    'pragmatism'
+  ];
+
+  // Determina a quantidade de pontos do bônus por idade (de 1 a 3 pontos no total conforme avanço de idade):
+  // - Jovens (até 35 anos): 1 ponto
+  // - Meia-idade (36 a 54 anos): 2 pontos
+  // - Maduros / Experientes (55+ anos): 3 pontos
+  let totalBonusPoints = 1;
+  if (idade >= 55) {
+    totalBonusPoints = 3;
+  } else if (idade >= 36) {
+    totalBonusPoints = 2;
+  } else {
+    totalBonusPoints = 1;
+  }
+
+  // Distribuição ponto a ponto aleatória em competências distintas (Fisher-Yates shuffle determinístico):
+  // Cada ponto sorteia independentemente uma competência diferente (1 aleatório + 1 aleatório...)
+  const shuffledKeys = [...statKeys];
+  let curSeed = seed;
+  for (let i = shuffledKeys.length - 1; i > 0; i--) {
+    curSeed = (curSeed * 1664525 + 1013904223) >>> 0;
+    const j = curSeed % (i + 1);
+    const temp = shuffledKeys[i];
+    shuffledKeys[i] = shuffledKeys[j];
+    shuffledKeys[j] = temp;
+  }
+
+  // Distribui exatamente 1 ponto por competência selecionada
+  for (let p = 0; p < totalBonusPoints; p++) {
+    const targetStat = shuffledKeys[p];
+    stats[targetStat] += 1;
+  }
+
+  return stats;
 }
 
 /**

@@ -171,14 +171,28 @@ export function isSameMuni(
   if (!queryId && !queryNome) return false;
 
   const tid = String(targetId || '').toLowerCase().trim();
-  const tname = String(targetNome || '').toLowerCase().trim();
+  const tname = String(targetNome || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const qid = String(queryId || '').toLowerCase().trim();
-  const qname = String(queryNome || '').toLowerCase().trim();
+  const qname = String(queryNome || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
   if (tid && qid && tid === qid) return true;
-  if (tname && qname && (tname === qname || tname.includes(qname) || qname.includes(tname))) return true;
-  if (tid && qname && (tid === qname || tid.includes(qname) || qname.includes(tid))) return true;
-  if (tname && qid && (tname === qid || tname.includes(qid) || qid.includes(tname))) return true;
+
+  // Se ambos possuem códigos numéricos distintos (IBGE), são municípios diferentes
+  const isNumTid = /^\d{5,7}$/.test(tid);
+  const isNumQid = /^\d{5,7}$/.test(qid);
+  if (isNumTid && isNumQid && tid !== qid) {
+    return false;
+  }
+
+  if (tname && qname && tname === qname) return true;
+  if (tid && qname && tid === qname) return true;
+  if (tname && qid && tname === qid) return true;
+
+  if (tname && qname && tname.length >= 4 && qname.length >= 4) {
+    if (tname === qname || tname.startsWith(qname) || qname.startsWith(tname)) {
+      return true;
+    }
+  }
 
   return false;
 }
@@ -235,11 +249,15 @@ export interface StartConstructionParams {
   microrregiaoNome?: string;
   totalMunicipiosInMicrorregiao?: number;
   allowLevelUpgrade?: boolean;
+  esfera?: 'federal' | 'estadual' | 'municipal';
+  autorNome?: string;
+  autorCargo?: 'Presidente' | 'Governador' | 'Prefeito' | string;
 }
 
 /**
  * Adiciona uma nova obra à fila de construções (construcoesEmAndamento).
- * Suporta expansão de níveis (+1 Nível por clique).
+ * Suporta as três esferas federativas: Federal (PAC), Estadual (Governadores) e Municipal (Prefeitos).
+ * Suporta expansão de níveis (+1 Nível por clique) até o Nível 20.
  */
 export function queueIndustryConstruction(
   state: GameState,
@@ -248,6 +266,11 @@ export function queueIndustryConstruction(
   const next = JSON.parse(JSON.stringify(state)) as GameState;
   if (!next.construcoesEmAndamento) next.construcoesEmAndamento = [];
   if (!next.slotsOcupados) next.slotsOcupados = {};
+
+  const esfera = params.esfera || (
+    next.cargoJogavel === 'GOVERNADOR' ? 'estadual' :
+    next.cargoJogavel === 'PREFEITO' ? 'municipal' : 'federal'
+  );
 
   const building = INDUSTRY_CATALOG_MAP[params.tipoIndustriaId];
   if (!building) {
@@ -337,28 +360,30 @@ export function queueIndustryConstruction(
   }
 
   // 4. Trava de Unicidade do Tipo de Indústria por Microrregião:
-  // Apenas verifica se OUTRO município diferente na microrregião já possui esta mesma indústria
-  const isTypeInOtherMuniActive = Object.values(next.slotsOcupados).some(
-    slot => (slot.microrregiaoId === params.microrregiaoId || (params.microrregiaoNome && slot.microrregiaoNome === params.microrregiaoNome)) &&
-            slot.tipoIndustriaId === params.tipoIndustriaId &&
-            !isSameMuni(slot.municipioId, slot.nomeMunicipio, params.municipioId, params.nomeMunicipio)
-  );
+  // Apenas verifica se OUTRO município diferente na microrregião já possui esta mesma indústria se NÃO for uma expansão
+  if (!isExpansion) {
+    const isTypeInOtherMuniActive = Object.values(next.slotsOcupados).some(
+      slot => (slot.microrregiaoId === params.microrregiaoId || (params.microrregiaoNome && slot.microrregiaoNome === params.microrregiaoNome)) &&
+              slot.tipoIndustriaId === params.tipoIndustriaId &&
+              !isSameMuni(slot.municipioId, slot.nomeMunicipio, params.municipioId, params.nomeMunicipio)
+    );
 
-  const isTypeInOtherMuniPending = (next.construcoesEmAndamento || []).some(
-    obra => (obra.microrregiaoId === params.microrregiaoId || (params.microrregiaoNome && obra.microrregiaoNome === params.microrregiaoNome)) &&
-            obra.tipoIndustriaId === params.tipoIndustriaId &&
-            !isSameMuni(obra.municipioId, obra.nomeMunicipio, params.municipioId, params.nomeMunicipio)
-  );
+    const isTypeInOtherMuniPending = (next.construcoesEmAndamento || []).some(
+      obra => (obra.microrregiaoId === params.microrregiaoId || (params.microrregiaoNome && obra.microrregiaoNome === params.microrregiaoNome)) &&
+              obra.tipoIndustriaId === params.tipoIndustriaId &&
+              !isSameMuni(obra.municipioId, obra.nomeMunicipio, params.municipioId, params.nomeMunicipio)
+    );
 
-  if (isTypeInOtherMuniActive || isTypeInOtherMuniPending) {
-    return {
-      success: false,
-      message: `Outro município na microrregião ${params.microrregiaoNome || params.microrregiaoId} já possui ou está construindo uma indústria do tipo ${building.nome}.`,
-      updatedState: state
-    };
+    if (isTypeInOtherMuniActive || isTypeInOtherMuniPending) {
+      return {
+        success: false,
+        message: `Outro município na microrregião ${params.microrregiaoNome || params.microrregiaoId} já possui ou está construindo uma indústria do tipo ${building.nome}.`,
+        updatedState: state
+      };
+    }
   }
 
-  // Calcula custo de construção e manutenção mensal com dobra de custo x2 por nível
+  // Calcula custo de construção e manutenção mensal progressivo
   const custoTotalBi = calculateFactoryCostByLevel(building.custoInicialBi || 1.0, nextLevel);
   const custoTotal = Math.round(custoTotalBi * 1_000_000_000);
   const meses = building.tempoConstrucao;
@@ -383,43 +408,86 @@ export function queueIndustryConstruction(
     next.caixaEstadual[params.uf] = Number((basePibState * 0.2).toFixed(2));
   }
 
-  // Verificação de Limites: Caixa Local (70% Obras) ou Orçamento Livre Federativo
-  const caixaMuniAtual = next.caixaMunicipal[params.municipioId];
-  const saldoFundoObras70 = caixaMuniAtual * 0.70;
-  const orcamentoLivreFederativo = next.economia.orcamentoLivre || 0;
+  let autorNome = params.autorNome;
+  let autorCargo = params.autorCargo || 'Presidente';
+  let mensagemSucesso = '';
 
-  if (saldoFundoObras70 < custoMensalBi && orcamentoLivreFederativo < custoMensalBi) {
-    return {
-      success: false,
-      message: `Saldo insuficiente no Caixa de Obras (70%) do município (R$ ${Math.max(0, saldoFundoObras70).toFixed(2)} Bi) e no Orçamento Livre (R$ ${orcamentoLivreFederativo.toFixed(2)} Bi).`,
-      updatedState: state
-    };
+  // 5. Dedução Orçamentária por Esfera Governamental
+  if (esfera === 'estadual') {
+    const caixaEstadualAtual = next.caixaEstadual[params.uf] ?? 10.0;
+    const orcamentoLivre = next.economia.orcamentoLivre || 0;
+    if (caixaEstadualAtual >= custoMensalBi) {
+      next.caixaEstadual[params.uf] = Number((caixaEstadualAtual - custoMensalBi).toFixed(3));
+      const gov = (next.governadores || []).find(g => g.uf === params.uf);
+      autorCargo = 'Governador';
+      autorNome = autorNome || (gov ? `Governador ${gov.nome} (${params.uf})` : `Governo do Estado de ${params.uf}`);
+      mensagemSucesso = `Obra Estadual de ${building.nome} (Nível ${nextLevel}) licitada pelo Governo de ${params.uf} em ${params.nomeMunicipio || params.municipioId}! (Custeio: R$ ${custoMensalBi.toFixed(2)} Bi/mês).`;
+    } else if (orcamentoLivre >= custoMensalBi) {
+      next.economia.orcamentoLivre = Number((orcamentoLivre - custoMensalBi).toFixed(3));
+      autorCargo = 'Governo Federal / Estadual';
+      autorNome = autorNome || `Parceria Federativa (${params.uf})`;
+      mensagemSucesso = `Obra de ${building.nome} (Nível ${nextLevel}) em ${params.nomeMunicipio || params.municipioId} co-financiada pelo PAC Federal em auxílio ao Estado de ${params.uf}!`;
+    } else {
+      return {
+        success: false,
+        message: `Saldo insuficiente no Caixa Estadual de ${params.uf} (R$ ${caixaEstadualAtual.toFixed(2)} Bi) e na União (R$ ${orcamentoLivre.toFixed(2)} Bi) para custeio de R$ ${custoMensalBi.toFixed(2)} Bi/mês.`,
+        updatedState: state
+      };
+    }
+  } else if (esfera === 'municipal') {
+    const caixaMuniAtual = next.caixaMunicipal[params.municipioId] ?? 0.50;
+    const orcamentoLivre = next.economia.orcamentoLivre || 0;
+    if (caixaMuniAtual >= custoMensalBi) {
+      next.caixaMunicipal[params.municipioId] = Number((caixaMuniAtual - custoMensalBi).toFixed(3));
+      autorCargo = 'Prefeito';
+      autorNome = autorNome || `Prefeitura Municipal de ${params.nomeMunicipio || params.municipioId}`;
+      mensagemSucesso = `Obra Municipal de ${building.nome} (Nível ${nextLevel}) iniciada pela Prefeitura de ${params.nomeMunicipio || params.municipioId}! (Custeio: R$ ${custoMensalBi.toFixed(2)} Bi/mês).`;
+    } else if (orcamentoLivre >= custoMensalBi) {
+      next.economia.orcamentoLivre = Number((orcamentoLivre - custoMensalBi).toFixed(3));
+      autorCargo = 'Governo Federal (PAC)';
+      autorNome = autorNome || `PAC Federal em ${params.nomeMunicipio || params.municipioId}`;
+      mensagemSucesso = `Obra de ${building.nome} (Nível ${nextLevel}) assumida pelo PAC Federal em ${params.nomeMunicipio || params.municipioId}!`;
+    } else {
+      return {
+        success: false,
+        message: `Saldo insuficiente no Caixa Municipal de ${params.nomeMunicipio || params.municipioId}: R$ ${caixaMuniAtual.toFixed(2)} Bi disponíveis vs R$ ${custoMensalBi.toFixed(2)} Bi/mês exigidos.`,
+        updatedState: state
+      };
+    }
+  } else {
+    // Esfera Federal (PAC)
+    const orcamentoLivre = next.economia.orcamentoLivre || 0;
+    const caixaMuniAtual = next.caixaMunicipal[params.municipioId] ?? 0.50;
+    const fundoObrasMuni70 = caixaMuniAtual * 0.70;
+    const caixaEstadualAtual = next.caixaEstadual[params.uf] ?? 5.0;
+
+    if (orcamentoLivre >= custoMensalBi) {
+      next.economia.orcamentoLivre = Number((orcamentoLivre - custoMensalBi).toFixed(3));
+    } else if (fundoObrasMuni70 >= custoMensalBi) {
+      next.caixaMunicipal[params.municipioId] = Number((caixaMuniAtual - custoMensalBi).toFixed(3));
+    } else if (caixaEstadualAtual >= custoMensalBi) {
+      next.caixaEstadual[params.uf] = Number((caixaEstadualAtual - custoMensalBi).toFixed(3));
+    } else if (orcamentoLivre > 0) {
+      next.economia.orcamentoLivre = Number((orcamentoLivre - custoMensalBi).toFixed(3));
+    } else {
+      return {
+        success: false,
+        message: `Saldo orçamentário insuficiente: R$ ${custoMensalBi.toFixed(2)} Bi/mês necessários (Orçamento Livre Federal: R$ ${orcamentoLivre.toFixed(2)} Bi).`,
+        updatedState: state
+      };
+    }
+
+    autorCargo = 'Presidente';
+    autorNome = autorNome || 'Governo Federal (PAC)';
+    mensagemSucesso = `Obra Federal (PAC) de ${building.nome} (Nível ${nextLevel}) iniciada em ${params.nomeMunicipio || params.municipioId}!`;
   }
-
-  // Abatimento Dinâmico do Custo no Saldo do Caixa do Município (e suporte do Orçamento Livre)
-  const valorAbatidoLocal = Math.min(caixaMuniAtual, custoMensalBi);
-  next.caixaMunicipal[params.municipioId] = Number((caixaMuniAtual - valorAbatidoLocal).toFixed(3));
-
-  if (next.caixaMicrorregiao[params.microrregiaoId] !== undefined) {
-    next.caixaMicrorregiao[params.microrregiaoId] = Number(
-      (next.caixaMicrorregiao[params.microrregiaoId] - (valorAbatidoLocal * 0.8)).toFixed(3)
-    );
-  }
-
-  if (next.caixaEstadual[params.uf] !== undefined) {
-    next.caixaEstadual[params.uf] = Number(
-      (next.caixaEstadual[params.uf] - (valorAbatidoLocal * 0.3)).toFixed(3)
-    );
-  }
-
-  const saldoRestanteLocal = next.caixaMunicipal[params.municipioId];
 
   const nomeComNivel = nextLevel > 1 
     ? `${building.nome} (Nível ${nextLevel})` 
     : `${building.nome} (Nível 1)`;
 
   const novaObra: ConstrucaoEmAndamento = {
-    id: `obra_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    id: `obra_${esfera}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     uf: params.uf,
     microrregiaoId: params.microrregiaoId,
     municipioId: params.municipioId,
@@ -431,21 +499,31 @@ export function queueIndustryConstruction(
     microrregiaoNome: params.microrregiaoNome,
     produtoFinal: building.produtoFinal,
     custoInicial: custoTotal,
-    nivel: nextLevel
+    nivel: nextLevel,
+    esfera: esfera,
+    financiamento: esfera === 'federal' ? 'federal' : 'local',
+    autorNome,
+    autorCargo
   };
 
   next.construcoesEmAndamento.push(novaObra);
 
+  const prefixoManchete = esfera === 'estadual'
+    ? `🏢 GOVERNO ESTADUAL INICIA OBRA: ${autorNome}`
+    : esfera === 'municipal'
+      ? `🏘️ PREFEITURA INICIA OBRA: ${autorNome}`
+      : `🏗️ PAC FEDERAL INICIA OBRA: Governo Federal`;
+
   if (!next.noticiasRecentes) next.noticiasRecentes = [];
   next.noticiasRecentes.unshift({
-    manchete: `🏗️ NOVA OBRA INICIADA: O Governo Federal iniciou a construção de ${nomeComNivel} em ${params.nomeMunicipio || params.municipioId} (${params.uf}). Prazo: ${meses} meses | Custo: ${building.custoInicialFormatado}.`,
-    jornal: 'Diário Oficial da União',
+    manchete: `${prefixoManchete} iniciou a construção de ${nomeComNivel} em ${params.nomeMunicipio || params.municipioId} (${params.uf}). Prazo: ${meses} meses | Custo: ${building.custoInicialFormatado}.`,
+    jornal: esfera === 'estadual' ? `Diário Oficial de ${params.uf}` : esfera === 'municipal' ? `Gazeta de ${params.nomeMunicipio || params.municipioId}` : 'Diário Oficial da União',
     tipo: 'boa'
   });
 
   return {
     success: true,
-    message: `Construção de ${nomeComNivel} iniciada em ${params.nomeMunicipio || params.municipioId}! R$ ${valorAbatidoLocal.toFixed(2)} Bi/mês abatidos do caixa local (Saldo remanescente: R$ ${saldoRestanteLocal.toFixed(2)} Bi).`,
+    message: mensagemSucesso,
     updatedState: next,
     novaObra
   };
@@ -466,6 +544,7 @@ export function completeWorkAndActivateFactory(
   if (!next.pibRegional) next.pibRegional = {};
 
   const building = INDUSTRY_CATALOG_MAP[obra.tipoIndustriaId];
+  const esfera = obra.esfera || (obra.financiamento === 'local' ? 'municipal' : 'federal');
 
   // 1. Marca o slot do município como 'ocupado' com a indústria construída
   next.slotsOcupados[obra.municipioId] = {
@@ -480,25 +559,31 @@ export function completeWorkAndActivateFactory(
     anoConclusao: next.ano,
     nomeMunicipio: obra.nomeMunicipio,
     microrregiaoNome: obra.microrregiaoNome,
-    nivel: obra.nivel || 1
+    nivel: obra.nivel || 1,
+    esferaOriginal: esfera,
+    construtorNome: obra.autorNome || (
+      esfera === 'estadual' ? `Governo de ${obra.uf}` :
+      esfera === 'municipal' ? `Prefeitura de ${obra.nomeMunicipio || obra.municipioId}` : 'Governo Federal (PAC)'
+    )
   };
 
   // 2. +15% de aprovação local no município
   const currentApp = next.aprovacaoMunicipal[obra.municipioId] ?? 50;
   next.aprovacaoMunicipal[obra.municipioId] = Math.min(100, Math.round(currentApp + 15));
 
-  // 3. Bônus para o governador do Estado (+15% de aprovação local estadual e afinidade)
+  // 3. Bônus para o governador do Estado (+15% de aprovação estadual se obra estadual ou +8% se federal/municipal)
   if (Array.isArray(next.governadores)) {
     const gov = next.governadores.find(g => g.uf === obra.uf);
     if (gov) {
-      gov.aprovacaoLocal = Math.min(100, Math.round(gov.aprovacaoLocal + 15));
+      const bonusGov = esfera === 'estadual' ? 18 : 8;
+      gov.aprovacaoLocal = Math.min(100, Math.round(gov.aprovacaoLocal + bonusGov));
       gov.afinidadeGoverno = Math.min(100, Math.round(gov.afinidadeGoverno + 8));
 
       // Impacto positivo na região macro
       if (gov.regiao && next.popularidade?.regioes && next.popularidade.regioes[gov.regiao] !== undefined) {
         next.popularidade.regioes[gov.regiao] = Math.min(
           100,
-          Number((next.popularidade.regioes[gov.regiao] + 2.5).toFixed(1))
+          Number((next.popularidade.regioes[gov.regiao] + 2.0).toFixed(1))
         );
       }
     }
@@ -506,7 +591,6 @@ export function completeWorkAndActivateFactory(
 
   // 4. Atualiza os indicadores de PIB regional
   const pibMult = building?.multiplicadores?.pib || 1.3;
-  // Incremento no PIB regional (em % ou pontos percentuais de crescimento local)
   const pibRegionalBonus = Number(((pibMult - 1.0) * 1.5 * (obra.nivel || 1)).toFixed(2));
   next.pibRegional[obra.uf] = Number(
     ((next.pibRegional[obra.uf] || 0) + pibRegionalBonus).toFixed(2)
@@ -527,47 +611,60 @@ export function completeWorkAndActivateFactory(
       s.nome.toLowerCase() === building.nome.toLowerCase()
     );
     if (seg) {
-      // Produção x2 por nível (Nível 1 = 2 un/mês, Nível N = 2 * 2^(N-1))
       const levelUnitsMonthly = calculateFactoryProductionByLevel(obra.nivel || 1);
       seg.producaoAnualBi = Number((seg.producaoAnualBi + levelUnitsMonthly * 12).toFixed(1));
       seg.eficienciaProducaoPct = Math.min(100, seg.eficienciaProducaoPct + 5);
     }
   }
 
-  // 6. Notícia no Diário Oficial e Jornais Regionais
+  // 6. Notícia no Diário Oficial e Jornais Regionais com atribuição à esfera correta
+  const construtorFormatado = obra.autorNome || (
+    esfera === 'estadual' ? `Governo Estadual de ${obra.uf}` :
+    esfera === 'municipal' ? `Prefeitura de ${obra.nomeMunicipio || obra.municipioId}` : 'Governo Federal (PAC)'
+  );
+
+  const prefixoConclusao = esfera === 'estadual'
+    ? `🏢 OBRA ESTADUAL ENTREGUE:`
+    : esfera === 'municipal'
+      ? `🏘️ OBRA MUNICIPAL CONCLUÍDA:`
+      : `🏭 OBRA FEDERAL (PAC) CONCLUÍDA:`;
+
   if (!next.noticiasRecentes) next.noticiasRecentes = [];
   next.noticiasRecentes.unshift({
-    manchete: `🏭 OBRA CONCLUÍDA: A instalação de ${building?.nome || obra.nomeIndustria || obra.tipoIndustriaId} Nível ${obra.nivel || 1} foi concluída com sucesso em ${obra.nomeMunicipio || obra.municipioId} (${obra.uf}). A produção de ${building?.produtoFinal || 'bens industriais'} foi ativada, gerando empregos e elevando a aprovação local.`,
-    jornal: 'Diário Oficial & Gazeta da Indústria',
+    manchete: `${prefixoConclusao} ${construtorFormatado} concluiu as obras de ${building?.nome || obra.nomeIndustria || obra.tipoIndustriaId} Nível ${obra.nivel || 1} em ${obra.nomeMunicipio || obra.municipioId} (${obra.uf}). Produção de ${building?.produtoFinal || 'bens industriais'} foi ativada.`,
+    jornal: esfera === 'estadual' ? `Diário Oficial de ${obra.uf}` : esfera === 'municipal' ? `Gazeta de ${obra.nomeMunicipio || obra.municipioId}` : 'Diário Oficial da União',
     tipo: 'boa'
   });
 }
 
 /**
  * Processamento Mensal da Fila de Construções ('Avançar Mês'):
- * 1. Subtrai 1 mês de `mesesRestantes` de todas as obras ativas na fila.
- * 2. Subtrai o custo mensal do Orçamento Federativo.
- * 3. Quando `mesesRestantes <= 0`:
- *    - Marca o slot do município como 'ocupado' com a indústria construída.
- *    - Ativa a produção do bem final, atualizando os indicadores de PIB regional e +15% de aprovação local.
+ * Gerencia paralelamente as 3 Filas Federativas:
+ * 1. Fila Federal (PAC): Até 10 obras simultâneas no Brasil, debitadas do Orçamento Livre da União.
+ * 2. Fila Estadual: Até 3 obras simultâneas por Estado, debitadas do Caixa Estadual (caixaEstadual[uf]).
+ * 3. Fila Municipal: Até 1 obra simultânea por MICRORREGIÃO, debitada do Caixa Municipal (caixaMunicipal[muniId]).
  */
 export function processMonthlyBuildQueue(state: GameState): {
   state: GameState;
   obrasConcluidas: ConstrucaoEmAndamento[];
   custoTotalMensalBi: number;
 } {
-  const next = state; // Modifica o estado repassado
+  const next = state;
   if (!next.construcoesEmAndamento) next.construcoesEmAndamento = [];
   if (!next.slotsOcupados) next.slotsOcupados = {};
   if (!next.aprovacaoMunicipal) next.aprovacaoMunicipal = {};
   if (!next.pibRegional) next.pibRegional = {};
+  if (!next.caixaEstadual) next.caixaEstadual = {};
+  if (!next.caixaMunicipal) next.caixaMunicipal = {};
 
   const obrasConcluidas: ConstrucaoEmAndamento[] = [];
   const obrasRestantes: ConstrucaoEmAndamento[] = [];
   let custoTotalMensalBi = 0;
   
-  let obrasAtivasNoBrasil = 0;
+  let obrasAtivasFederal = 0;
+  const obrasAtivasEstaduaisPorUf: Record<string, number> = {};
   const municipiosComObrasAtivas = new Set<string>();
+  const microrregioesComObrasMunicipaisAtivas = new Set<string>();
 
   for (const obra of next.construcoesEmAndamento) {
     // Se a obra já atingiu 0 meses restantes (ou menor), conclui imediatamente!
@@ -576,19 +673,65 @@ export function processMonthlyBuildQueue(state: GameState): {
       continue;
     }
 
-    const isUnderLimit = obrasAtivasNoBrasil < 10 && !municipiosComObrasAtivas.has(obra.municipioId);
+    const esfera = obra.esfera || (obra.financiamento === 'local' ? 'municipal' : 'federal');
+
+    // Auto-identifica a microrregião se ainda não estiver vinculada
+    let microId = obra.microrregiaoId;
+    if (!microId && obra.uf) {
+      const microList = BRAZIL_MICROREGIONS_BY_UF[obra.uf] || [];
+      const foundMicro = microList.find(m => m.municipios?.some(mun => isSameMuni(mun.id, mun.nome, obra.municipioId, obra.nomeMunicipio)));
+      if (foundMicro) {
+        microId = foundMicro.id;
+        obra.microrregiaoId = microId;
+        if (!obra.microrregiaoNome) obra.microrregiaoNome = foundMicro.nome;
+      }
+    }
+
+    const isMuniFree = !Array.from(municipiosComObrasAtivas).some(activeMId => isSameMuni(activeMId, undefined, obra.municipioId, obra.nomeMunicipio));
+    const microKey = microId ? `${obra.uf}_${microId}` : (obra.uf ? `${obra.uf}_muni_${obra.municipioId}` : obra.municipioId);
+    const isMicroFreeForMuni = !microrregioesComObrasMunicipaisAtivas.has(microKey);
+
+    let canBeActive = false;
+
+    if (isMuniFree) {
+      if (esfera === 'federal') {
+        if (obrasAtivasFederal < 10) {
+          canBeActive = true;
+          obrasAtivasFederal++;
+        }
+      } else if (esfera === 'estadual') {
+        const stateCount = obrasAtivasEstaduaisPorUf[obra.uf] || 0;
+        if (stateCount < 3) {
+          canBeActive = true;
+          obrasAtivasEstaduaisPorUf[obra.uf] = stateCount + 1;
+        }
+      } else if (esfera === 'municipal') {
+        // REGRA REQUISITADA: Limita 1 construção municipal ativa por vez por microrregião!
+        if (isMicroFreeForMuni) {
+          canBeActive = true;
+          microrregioesComObrasMunicipaisAtivas.add(microKey);
+        }
+      }
+    }
     
-    if (isUnderLimit) {
+    if (canBeActive) {
       obra.status = 'em_obras';
-      obrasAtivasNoBrasil++;
       municipiosComObrasAtivas.add(obra.municipioId);
+      if (obra.nomeMunicipio) municipiosComObrasAtivas.add(obra.nomeMunicipio);
       
-      // Subtrai o custo mensal do Orçamento Federativo
       const custoMensalBi = obra.custoManutencaoMensal > 1_000_000
         ? obra.custoManutencaoMensal / 1_000_000_000
         : obra.custoManutencaoMensal;
   
-      if (obra.financiamento !== 'local') {
+      // Dedução orçamentária mensal por esfera
+      if (esfera === 'estadual') {
+        const currentCash = next.caixaEstadual[obra.uf] ?? 10.0;
+        next.caixaEstadual[obra.uf] = Number(Math.max(0, currentCash - custoMensalBi).toFixed(3));
+      } else if (esfera === 'municipal') {
+        const currentCash = next.caixaMunicipal[obra.municipioId] ?? 0.50;
+        next.caixaMunicipal[obra.municipioId] = Number(Math.max(0, currentCash - custoMensalBi).toFixed(3));
+      } else {
+        // Federal
         custoTotalMensalBi += custoMensalBi;
         next.economia.orcamentoLivre = Math.max(
           0,
@@ -596,16 +739,20 @@ export function processMonthlyBuildQueue(state: GameState): {
         );
       }
   
-      // Subtrai o avanço mensal ajustado pelo fator de eficiência fiscal do município/microrregião/estado e Visão Estratégica do Presidente (PAC)
+      // Avanço mensal ajustado pela eficiência e Visão Estratégica (mínimo de 1 mês de progresso por virada de tempo)
       const progressFactor = getBuildProgressFactor(next, obra.municipioId, obra.uf, obra.microrregiaoId);
       const acceleratedProgress = applyPACWorkProgress(progressFactor, next);
-      obra.mesesRestantes -= acceleratedProgress;
+      const stepProgresso = Math.max(0.75, acceleratedProgress || 1.0);
+      obra.mesesRestantes = Number(Math.max(0, obra.mesesRestantes - stepProgresso).toFixed(2));
   
       // Quando mesesRestantes <= 0
       if (obra.mesesRestantes <= 0) {
         completeWorkAndActivateFactory(obra, next, obrasConcluidas);
-        // Remove active municipality block for this turn so another level can be active next turn
         municipiosComObrasAtivas.delete(obra.municipioId);
+        if (obra.nomeMunicipio) municipiosComObrasAtivas.delete(obra.nomeMunicipio);
+        if (esfera === 'municipal') {
+          microrregioesComObrasMunicipaisAtivas.delete(microKey);
+        }
       } else {
         obrasRestantes.push(obra);
       }

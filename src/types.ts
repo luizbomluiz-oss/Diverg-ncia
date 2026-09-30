@@ -1,9 +1,22 @@
 import { OfficeSlot } from './types/politician';
 import { PoliticianDNA } from './utils/portraitGenerator';
+import type { Trait as TraitObject, CharacterStats } from './types/character';
 export * from './types/politician';
 export * from './types/office';
 export * from './types/trait';
+export type { CharacterStats, TraitObject };
 export type { PoliticianDNA } from './utils/portraitGenerator';
+
+export interface PhotoLibraryItem {
+  id: string;
+  name: string;
+  url: string;
+  tags?: string[];
+  gender?: 'masculino' | 'feminino' | 'qualquer';
+  category?: 'politico' | 'jurista' | 'ministro' | 'militar' | 'outro';
+  addedAt?: number;
+  isCustom?: boolean;
+}
 
 export type Ideology = 
   | 'extrema_esquerda'
@@ -356,6 +369,35 @@ export interface Character extends BaseEntity {
 }
 
 // 4. Dynamic Political Party Entity (Unified with PoliticalParty)
+export interface PartyEscandalo {
+  id: string;
+  titulo: string;
+  descricao: string;
+  ano: number;
+  valorDesviadoMi?: number;
+  statusInvestigacao: 'arquivado' | 'em_apuracao_pf' | 'denuncia_pgr' | 'reu_stf' | 'condenado';
+  riscoCassacao: 'baixo' | 'medio' | 'alto' | 'critico';
+  envolvidosPrincipais: string[];
+}
+
+export interface PartyFaccao {
+  nome: string;
+  lider: string;
+  orientacao: string;
+  pesoPct: number; // % do controle da bancada
+  descricao: string;
+}
+
+export interface PartyFinancas {
+  caixaTotal: number; // R$ Milhões
+  fundoPartidarioAnual: number; // R$ Milhões (manutenção ordinária)
+  fundoEleitoral: number; // R$ Milhões (FEFC - campanha eleitoral)
+  caixaParalelo: number; // R$ Milhões (Caixa 2 / propinas / recursos não contabilizados)
+  arrecadacaoPrivadaMensal: number; // R$ Milhões (doações, dízimo parlamentar)
+  custoOperacionalMensal: number; // R$ Milhões (sedes, advogados, folha, marketing)
+  emendasDistribuidasAnoMi?: number; // R$ Milhões em emendas sob tutela partidária
+}
+
 export interface Party extends BaseEntity {
   id: string;
   sigla: string;
@@ -368,7 +410,7 @@ export interface Party extends BaseEntity {
   insatisfacaoOrcamentaria?: boolean; // Standard (optional for legacy scenarios/generators)
   orientacaoBancada?: 'BASE' | 'OPOSICAO' | 'INDEPENDENTE'; // Standard (optional for legacy scenarios/generators)
 
-  // Legacy PoliticalParty compatibility properties
+  // Legacy & Enhanced PoliticalParty compatibility properties
   nomeCompleto: string;
   cor: string;
   deputados: number;
@@ -395,6 +437,23 @@ export interface Party extends BaseEntity {
   orcamentoPartidarioMax?: number;
   custoOperacionalAnual?: number;
   liderPatrimonio?: number;
+
+  // Dossiê Partidário & Caixa do Partido
+  numeroEleitoral?: number;
+  fundacaoAno?: number;
+  sedeNacional?: string;
+  membrosFiliadosAprox?: number;
+  governadoresCount?: number;
+  prefeitosCount?: number;
+  caixaTotal?: number; // R$ Milhões (Saldo em Caixa do Partido)
+  fundoPartidarioAnual?: number; // R$ Milhões
+  fundoEleitoral?: number; // R$ Milhões
+  arrecadacaoPrivadaMensal?: number; // R$ Milhões
+  custoOperacionalMensal?: number; // R$ Milhões
+  financas?: PartyFinancas;
+  escandalosHistoricos?: PartyEscandalo[];
+  faccoesInternas?: PartyFaccao[];
+  historiaResumo?: string;
 }
 
 export type PoliticalParty = Party;
@@ -964,6 +1023,12 @@ export interface ComissaoPermanente {
   icone: string;
   setorChave?: SpecialGroup;
   partidoPresidente?: string;
+  deputadoPresidenteId?: string | number;
+  deputadoPresidenteNome?: string;
+  deputadoPresidenteFoto?: string;
+  caixaPresidenteMi?: number;
+  ordemEscolha?: number;
+  partidoCor?: string;
 }
 
 export interface TramitacaoEtapa {
@@ -1488,6 +1553,8 @@ export interface GameState {
     corPele?: string;
     genero?: 'masculino' | 'feminino';
     dna?: PoliticianDNA;
+    caixaPessoal?: number;
+    patrimonioDeclarado?: number;
   };
   dificuldade: 'facil' | 'realista' | 'hardcore';
   isNegotiatingMinisterios: boolean;
@@ -1525,6 +1592,14 @@ export interface GameState {
   };
   bancoJuristas?: Jurist[];
   bancoSuplentes?: Suplente[];
+  bancoDeputados?: any[];
+  bancoSenadores?: any[];
+  bancoGovernadores?: any[];
+  bancoPrefeitos?: any[];
+  bancoMinistraveis?: any[];
+  customTraits?: Record<string, TraitObject>;
+  customEntities?: any[];
+  photoLibrary?: PhotoLibraryItem[];
   pgr: PGRProfile;
   inqueritosMPF?: InqueritoMPF[];
   historicoInqueritosMPF?: InqueritoMPF[];
@@ -1536,6 +1611,7 @@ export interface GameState {
   eventoInterferenciaPGRAtivo?: InterferenciaPGRData | null;
   eventoAtivoPopup?: MonthlyDecision | null;
   politicosCassados?: PoliticoCassado[];
+  comissoesPermanentes?: ComissaoPermanente[];
   leis: LawProject[];
   decisoesPendentes: MonthlyDecision[];
   decisoesTomadas: Array<{
@@ -2276,6 +2352,8 @@ export interface IndustryBuilding {
   descricao?: string;
 }
 
+export type EsferaConstrucao = 'federal' | 'estadual' | 'municipal';
+
 export interface ConstrucaoEmAndamento {
   id: string;
   uf: string;
@@ -2292,6 +2370,9 @@ export interface ConstrucaoEmAndamento {
   nivel?: number;
   status?: 'em_obras' | 'na_fila';
   financiamento?: 'local' | 'federal';
+  esfera?: EsferaConstrucao;
+  autorNome?: string;
+  autorCargo?: 'Presidente' | 'Governador' | 'Prefeito' | string;
 }
 
 export interface SlotOcupado {
@@ -2307,6 +2388,8 @@ export interface SlotOcupado {
   nomeMunicipio?: string;
   microrregiaoNome?: string;
   nivel?: number;
+  esferaOriginal?: EsferaConstrucao;
+  construtorNome?: string;
 }
 
 

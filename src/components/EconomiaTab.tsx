@@ -46,7 +46,7 @@ import {
   Minus
 } from 'lucide-react';
 
-import { cancelObraById, decreaseOrCancelIndustryLevel, queueIndustryConstruction } from '../utils/industrySlotLogic';
+import { cancelObraById, decreaseOrCancelIndustryLevel, queueIndustryConstruction, isSameMuni } from '../utils/industrySlotLogic';
 
 interface EconomiaTabProps {
   state: GameState;
@@ -60,7 +60,7 @@ interface EconomiaTabProps {
   initialTargetSegmentId?: string;
   onUpdateGameState?: (newState: GameState) => void;
   onOpenLoa?: () => void;
-  onNavigateToMunicipality?: (uf: string, municipioId: string) => void;
+  onNavigateToMunicipality?: (uf: string, municipioId: string, nomeMunicipio?: string) => void;
 }
 
 type FilterCategory = 'todos' | SectorCategory | 'exportadores' | 'deficitarios' | 'insumo_critico' | 'publicos' | 'privados' | 'insumo_critico_faltante' | 'gargalo_capacidade' | 'maior_deficit_import';
@@ -90,6 +90,16 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
   const [isTelemetryFanOpen, setIsTelemetryFanOpen] = useState(false);
   const [isObrasOpen, setIsObrasOpen] = useState(true);
   const [showAllObrasModal, setShowAllObrasModal] = useState(false);
+  const [obrasFilterEsfera, setObrasFilterEsfera] = useState<'todas' | 'federal' | 'estadual' | 'municipal'>('todas');
+  const [obrasSearchTerm, setObrasSearchTerm] = useState('');
+  const [obrasStatusFilter, setObrasStatusFilter] = useState<'todas' | 'em_obras' | 'na_fila'>('todas');
+  const [obrasUfFilter, setObrasUfFilter] = useState<string>('todas');
+  const [obrasViewMode, setObrasViewMode] = useState<'construcoes' | 'instalacoes_ativas'>('construcoes');
+  const [localToast, setLocalToast] = useState<string | null>(null);
+  const showLocalToast = (msg: string) => {
+    setLocalToast(msg);
+    setTimeout(() => setLocalToast(null), 4000);
+  };
 
   const segments = ensureEconomySegments(state);
 
@@ -565,18 +575,30 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
       )}
 
       {/* ======================================================== */}
-      {/* PAINEL DE OBRAS EM ANDAMENTO (PAC FEDERAL) */}
+      {/* PAINEL DE OBRAS EM ANDAMENTO (FILA FEDERAL, ESTADUAL E MUNICIPAL) */}
       {/* ======================================================== */}
       {(() => {
-        const construcoesAtivas = state.construcoesEmAndamento || [];
-        const totalCustoMensalObrasMi = construcoesAtivas.reduce((acc, c) => {
+        const allConstrucoes = state.construcoesEmAndamento || [];
+        
+        const federalCount = allConstrucoes.filter(c => !c.esfera || c.esfera === 'federal').length;
+        const estadualCount = allConstrucoes.filter(c => c.esfera === 'estadual').length;
+        const municipalCount = allConstrucoes.filter(c => c.esfera === 'municipal').length;
+
+        const construcoesFiltradas = allConstrucoes.filter(c => {
+          if (obrasFilterEsfera === 'federal') return !c.esfera || c.esfera === 'federal';
+          if (obrasFilterEsfera === 'estadual') return c.esfera === 'estadual';
+          if (obrasFilterEsfera === 'municipal') return c.esfera === 'municipal';
+          return true;
+        });
+
+        const totalCustoMensalObrasMi = construcoesFiltradas.reduce((acc, c) => {
           const val = c.custoManutencaoMensal > 1_000_000 
             ? c.custoManutencaoMensal / 1_000_000 
             : c.custoManutencaoMensal * 1000;
           return acc + val;
         }, 0);
 
-        const displayedConstructions = construcoesAtivas.slice(0, 20);
+        const displayedConstructions = construcoesFiltradas.slice(0, 24);
 
         return (
           <div className="bg-slate-900 rounded-lg p-3.5 border border-slate-800 space-y-3 shadow-lg">
@@ -594,17 +616,17 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-sm font-bold text-slate-100 font-cinzel">
-                    🏗️ Obras
+                    🏗️ Fila Federativa de Construções
                   </h3>
                   <span className="px-2 py-0.5 rounded-full bg-amber-950 border border-amber-700/60 text-amber-300 font-mono text-[11px] font-bold">
-                    {construcoesAtivas.length} ativas (Máx. 10 simultâneas no país - Execução Sequencial)
+                    {allConstrucoes.length} em andamento
                   </span>
                 </div>
               </div>
 
               <div className="flex items-center gap-2.5 flex-wrap" onClick={e => e.stopPropagation()}>
                 <div className="bg-slate-900 px-3 py-1 rounded border border-slate-800 text-[11px] text-slate-300">
-                  Manutenção: <strong className="text-amber-400 font-mono">R$ {totalCustoMensalObrasMi.toFixed(0)} Mi/mês</strong>
+                  Custeio {obrasFilterEsfera === 'todas' ? 'Geral' : obrasFilterEsfera.toUpperCase()}: <strong className="text-amber-400 font-mono">R$ {totalCustoMensalObrasMi.toFixed(0)} Mi/mês</strong>
                 </div>
 
                 <button
@@ -631,14 +653,91 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
             {/* Collapsible Queue */}
             {isObrasOpen && (
               <div className="space-y-3 pt-1">
-                {construcoesAtivas.length === 0 ? (
+                {/* Federative Filter Tabs */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-mono border-b border-slate-800">
+                  <button
+                    onClick={() => {
+                      sound.playClick();
+                      setObrasFilterEsfera('todas');
+                    }}
+                    className={`px-3 py-1.5 rounded-t-md font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                      obrasFilterEsfera === 'todas'
+                        ? 'bg-amber-500/20 text-amber-300 border-b-2 border-amber-400'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <span>🏗️ Todas as Obras</span>
+                    <span className="px-1.5 py-0.2 rounded bg-slate-950 text-[10px] font-bold">
+                      {allConstrucoes.length}
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      sound.playClick();
+                      setObrasFilterEsfera('federal');
+                    }}
+                    className={`px-3 py-1.5 rounded-t-md font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                      obrasFilterEsfera === 'federal'
+                        ? 'bg-amber-500/20 text-amber-300 border-b-2 border-amber-400'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <span>🏛️ Fila Federal (PAC)</span>
+                    <span className="px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-700/50 text-[10px] font-bold">
+                      {federalCount} / máx 10
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      sound.playClick();
+                      setObrasFilterEsfera('estadual');
+                    }}
+                    className={`px-3 py-1.5 rounded-t-md font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                      obrasFilterEsfera === 'estadual'
+                        ? 'bg-sky-500/20 text-sky-300 border-b-2 border-sky-400'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <span>🏢 Fila Estadual (Governadores)</span>
+                    <span className="px-1.5 py-0.2 rounded bg-sky-950 text-sky-300 border border-sky-700/50 text-[10px] font-bold">
+                      {estadualCount} (3/UF)
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      sound.playClick();
+                      setObrasFilterEsfera('municipal');
+                    }}
+                    className={`px-3 py-1.5 rounded-t-md font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                      obrasFilterEsfera === 'municipal'
+                        ? 'bg-emerald-500/20 text-emerald-300 border-b-2 border-emerald-400'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <span>🏘️ Fila Municipal (Prefeituras)</span>
+                    <span className="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/50 text-[10px] font-bold">
+                      {municipalCount} (1/Micro)
+                    </span>
+                  </button>
+                </div>
+
+                {construcoesFiltradas.length === 0 ? (
                   <div className="bg-[#060911]/80 rounded-sm border border-dashed border-slate-750 p-6 text-center space-y-3">
                     <div className="w-10 h-10 rounded bg-[#060911] border border-slate-800 flex items-center justify-center mx-auto text-amber-400">
                       <HardHat size={20} />
                     </div>
-                    <h4 className="text-sm font-semibold text-slate-200 font-mono uppercase tracking-wider">Nenhuma Licitação Ativa na Fila do PAC</h4>
+                    <h4 className="text-sm font-semibold text-slate-200 font-mono uppercase tracking-wider">
+                      Nenhuma Obra {obrasFilterEsfera === 'todas' ? 'na Fila' : `na Fila ${obrasFilterEsfera.toUpperCase()}`}
+                    </h4>
                     <p className="text-xs text-slate-400 max-w-lg mx-auto">
-                      Consigne indústrias, polos extrativos e serviços públicos nos municípios para acelerar a produção de insumos, gerar empregos e zerar déficits da balança comercial.
+                      {obrasFilterEsfera === 'estadual'
+                        ? 'Governadores com superávit em caixa podem autorizar obras estaduais em seus municípios para impulsionar o PIB estadual.'
+                        : obrasFilterEsfera === 'municipal'
+                          ? 'Prefeituras com caixa disponível realizam obras autônomas municipais para acelerar o desenvolvimento local.'
+                          : 'Consigne indústrias, polos extrativos e serviços públicos nos municípios para acelerar a produção de insumos, gerar empregos e zerar déficits da balança comercial.'}
                     </p>
                     <div>
                       <button
@@ -650,7 +749,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                         className="inline-flex items-center gap-2 px-5 py-2 rounded-sm bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-500 text-slate-950 font-bold text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer border border-amber-400/40"
                       >
                         <HardHat size={15} className="stroke-[2.5]" />
-                        <span>Autorizar Licitação de Obra do PAC</span>
+                        <span>Abrir Funil de Construção &amp; Licitação</span>
                       </button>
                     </div>
                   </div>
@@ -666,10 +765,28 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                           ? item.custoManutencaoMensal / 1_000_000
                           : item.custoManutencaoMensal * 1000).toFixed(0);
 
+                        const esfera = item.esfera || (item.financiamento === 'local' ? 'municipal' : 'federal');
+                        const esferaLabel = esfera === 'estadual'
+                          ? `🏢 Estadual (${item.uf})`
+                          : esfera === 'municipal'
+                            ? `🏘️ Municipal (${item.nomeMunicipio || item.municipioId})`
+                            : '🏛️ Federal (PAC)';
+
+                        const autorFormatado = item.autorNome || (
+                          esfera === 'estadual' ? `Governo de ${item.uf}` :
+                          esfera === 'municipal' ? `Prefeitura de ${item.nomeMunicipio || item.municipioId}` : 'Governo Federal (PAC)'
+                        );
+
                         return (
                           <div
                             key={item.id}
-                            className="bg-[#0c101d]/90 border border-dashed border-slate-750 hover:border-amber-500/80 rounded-sm p-3 space-y-2.5 transition-all shadow-sm relative group cursor-pointer"
+                            className={`bg-[#0c101d]/90 border rounded-sm p-3 space-y-2.5 transition-all shadow-sm relative group cursor-pointer ${
+                              esfera === 'estadual'
+                                ? 'border-sky-500/40 hover:border-sky-400'
+                                : esfera === 'municipal'
+                                  ? 'border-emerald-500/40 hover:border-emerald-400'
+                                  : 'border-dashed border-slate-750 hover:border-amber-500/80'
+                            }`}
                             onClick={() => {
                               sound.playClick();
                               if (onNavigateToMunicipality) {
@@ -709,7 +826,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                                     ? 'text-emerald-300 bg-emerald-950/70 border-emerald-700/50'
                                     : 'text-amber-300 bg-amber-950/70 border-amber-700/50'
                                 }`}>
-                                  {item.mesesRestantes <= 0 ? 'Concluída' : `${item.mesesRestantes} ${item.mesesRestantes === 1 ? 'mês' : 'meses'}`}
+                                  {item.mesesRestantes <= 0 ? 'Concluída' : `${Math.ceil(item.mesesRestantes)} ${Math.ceil(item.mesesRestantes) === 1 ? 'mês' : 'meses'}`}
                                 </span>
                                 <span className="block text-[10px] font-mono text-slate-400 mt-0.5">
                                   R$ {custoMi} Mi/mês
@@ -717,17 +834,36 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                               </div>
                             </div>
 
+                            {/* Esfera Badge & Sponsor */}
+                            <div className="flex items-center justify-between text-[10px] font-mono px-2 py-1 rounded bg-slate-950/90 border border-slate-800">
+                              <span className={`font-bold ${
+                                esfera === 'estadual' ? 'text-sky-300' :
+                                esfera === 'municipal' ? 'text-emerald-300' : 'text-amber-300'
+                              }`}>
+                                {esferaLabel}
+                              </span>
+                              <span className="text-slate-400 truncate max-w-[140px]" title={autorFormatado}>
+                                {autorFormatado}
+                              </span>
+                            </div>
+
                             {/* Progress bar */}
                             <div className="space-y-1">
                               <div className="flex justify-between text-[10px] font-mono text-slate-400">
                                 <span className="uppercase tracking-wider text-[9px]">
-                                  {index < 10 ? '⚡ Em Execução Simultânea' : '⏳ Na Fila de Espera'}
+                                  {item.status === 'em_obras' ? '⚡ Em Execução' : '⏳ Na Fila de Espera'}
                                 </span>
                                 <strong className="text-amber-400">{progresso}%</strong>
                               </div>
                               <div className="w-full bg-[#060911] rounded-none h-1.5 overflow-hidden border border-slate-800">
                                 <div
-                                  className="bg-gradient-to-r from-amber-600 via-amber-400 to-emerald-400 h-full rounded-none transition-all duration-300"
+                                  className={`h-full rounded-none transition-all duration-300 ${
+                                    esfera === 'estadual'
+                                      ? 'bg-gradient-to-r from-sky-600 via-sky-400 to-emerald-400'
+                                      : esfera === 'municipal'
+                                        ? 'bg-gradient-to-r from-emerald-600 via-teal-400 to-emerald-300'
+                                        : 'bg-gradient-to-r from-amber-600 via-amber-400 to-emerald-400'
+                                  }`}
                                   style={{ width: `${progresso}%` }}
                                 />
                               </div>
@@ -744,18 +880,34 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                                   title="Diminuir nível ou cancelar obra"
                                   onClick={() => {
                                     sound.playClick();
-                                    const res = decreaseOrCancelIndustryLevel(state, item.municipioId);
-                                    if (res.success && onUpdateGameState) {
-                                      onUpdateGameState(res.updatedState);
+                                    const res = decreaseOrCancelIndustryLevel(state, item.municipioId, item.nomeMunicipio);
+                                    if (res.success) {
+                                      if (onUpdateGameState) onUpdateGameState(res.updatedState);
+                                      showLocalToast(`ℹ️ ${res.message}`);
+                                    } else {
+                                      showLocalToast(`⚠️ ${res.message}`);
                                     }
                                   }}
                                   className="w-5 h-5 rounded bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-700/60 font-black flex items-center justify-center cursor-pointer active:scale-95"
                                 >
                                   <Minus size={11} />
                                 </button>
-                                <span className="text-slate-300 font-bold px-1">
-                                  Nível {item.nivel || 1}
-                                </span>
+                                {(() => {
+                                  const obrasDesteMuni = (state.construcoesEmAndamento || []).filter(o => isSameMuni(o.municipioId, o.nomeMunicipio, item.municipioId, item.nomeMunicipio));
+                                  const maxLvl = Math.max(...obrasDesteMuni.map(o => o.nivel || 1));
+                                  return (
+                                    <div className="flex items-center gap-1">
+                                      <span className="text-slate-300 font-bold px-1">
+                                        Nível {item.nivel || 1}
+                                      </span>
+                                      {obrasDesteMuni.length > 1 && (
+                                        <span className="text-[9px] text-amber-400 font-bold" title={`Existem ${obrasDesteMuni.length} obras na fila para este município (Alvo Nível ${maxLvl})`}>
+                                          (+{obrasDesteMuni.length - 1} na fila)
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                                 <button
                                   type="button"
                                   title="Aumentar +1 Nível de Expansão"
@@ -767,13 +919,17 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                                       municipioId: item.municipioId,
                                       tipoIndustriaId: item.tipoIndustriaId,
                                       nomeMunicipio: item.nomeMunicipio,
-                                      microrregiaoNome: item.microrregiaoNome
+                                      microrregiaoNome: item.microrregiaoNome,
+                                      esfera: item.esfera || (item.financiamento === 'local' ? 'municipal' : 'federal')
                                     });
-                                    if (res.success && onUpdateGameState) {
-                                      onUpdateGameState(res.updatedState);
+                                    if (res.success) {
+                                      if (onUpdateGameState) onUpdateGameState(res.updatedState);
+                                      showLocalToast(`✅ ${res.message}`);
+                                    } else {
+                                      showLocalToast(`⚠️ ${res.message}`);
                                     }
                                   }}
-                                  className="w-5 h-5 rounded bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/60 font-black flex items-center justify-center cursor-pointer active:scale-95"
+                                  className="w-5 h-5 rounded bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/60 font-black flex items-center justify-center cursor-pointer active:scale-95 shadow"
                                 >
                                   <Plus size={11} />
                                 </button>
@@ -782,8 +938,11 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                                   onClick={() => {
                                     sound.playClick();
                                     const res = cancelObraById(state, item.id);
-                                    if (res.success && onUpdateGameState) {
-                                      onUpdateGameState(res.updatedState);
+                                    if (res.success) {
+                                      if (onUpdateGameState) onUpdateGameState(res.updatedState);
+                                      showLocalToast(`🗑️ ${res.message}`);
+                                    } else {
+                                      showLocalToast(`⚠️ ${res.message}`);
                                     }
                                   }}
                                   className="ml-1 px-2 py-0.5 rounded bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-700/60 font-bold transition-all cursor-pointer"
@@ -797,7 +956,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                       })}
                     </div>
 
-                    {construcoesAtivas.length > 20 && (
+                    {construcoesFiltradas.length > 24 && (
                       <div className="text-center pt-2">
                         <button
                           onClick={() => {
@@ -806,7 +965,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                           }}
                           className="px-5 py-2 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-xs font-mono uppercase tracking-wider transition-all shadow cursor-pointer"
                         >
-                          📂 Ver todas as construções ({construcoesAtivas.length} total)
+                          📂 Ver todas as construções ({construcoesFiltradas.length} total)
                         </button>
                       </div>
                     )}
@@ -815,13 +974,13 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
               </div>
             )}
 
-            {/* Modal for viewing all constructions if > 20 */}
+            {/* Modal for viewing all constructions if > 24 */}
             {showAllObrasModal && (
               <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
                 <div className="bg-[#0c101d] border border-slate-700 rounded-xl w-full max-w-4xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in duration-200">
                   <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950">
                     <h3 className="text-sm font-bold text-slate-100 font-cinzel flex items-center gap-2">
-                      <span>🏗️ Todas as Construções do PAC ({construcoesAtivas.length} Obras)</span>
+                      <span>🏗️ Todas as Construções ({construcoesFiltradas.length} Obras)</span>
                     </h3>
                     <button
                       onClick={() => setShowAllObrasModal(false)}
@@ -833,10 +992,10 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
 
                   <div className="p-5 overflow-y-auto space-y-3 flex-1">
                     <p className="text-xs text-slate-400 mb-2">
-                      Ordem sequencial da fila nacional de obras do PAC. O limite máximo de execução simultânea no país é de 10 obras.
+                      Fila federativa de obras (Federal: até 10 simultâneas no país; Estadual: até 3 simultâneas por UF; Municipal: 1 simultânea por cidade).
                     </p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {construcoesAtivas.map((item, index) => {
+                      {construcoesFiltradas.map((item, index) => {
                         const ind = INDUSTRY_CATALOG_MAP[item.tipoIndustriaId];
                         const tempoTotal = ind?.tempoConstrucao || 4;
                         const mesesConcluidos = Math.max(0, tempoTotal - item.mesesRestantes);
@@ -2341,6 +2500,13 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
           </div>
         );
       })()}
+      {/* Toast Feedback Notification */}
+      {localToast && (
+        <div className="fixed bottom-6 right-6 z-[100] max-w-md bg-slate-950/95 border border-amber-500/80 text-amber-200 px-4 py-3 rounded-xl shadow-2xl backdrop-blur-md font-mono text-xs animate-bounce flex items-center gap-2.5">
+          <span className="text-base shrink-0">🔔</span>
+          <span className="flex-1 leading-snug">{localToast}</span>
+        </div>
+      )}
     </div>
   );
 };

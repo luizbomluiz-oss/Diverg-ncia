@@ -95,11 +95,7 @@ export function calculateInitialOpinionTowardsPresident(
     });
   });
 
-  // Penalidade Traço Dedo-duro (-50 Opinião Geral)
-  if (depTraits.some(t => t === 'dedo_duro' || t === 'dedoduro' || t === 'delator')) {
-    score -= 50;
-    breakdown.push(`-50 por Traço Dedo-duro (Delator Premiado da PGR)`);
-  }
+
 
   // Clamp entre -100 e +100
   let opinion = Math.min(100, Math.max(-100, score));

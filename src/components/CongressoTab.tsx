@@ -13,8 +13,11 @@ import { MesaDiretoraModal } from './MesaDiretoraModal';
 import { Avatar } from './Avatar';
 import { DebugBadge } from './DebugBadge';
 import { PoliticianDossierModal } from './PoliticianDossierModal';
+import { PartyDossierModal } from './PartyDossierModal';
+import { calculatePartyFinances } from '../utils/partyWealthLogic';
 import { TITLE_IDS } from '../types/office';
 import { getCharacterActiveTraits } from '../utils/traitEvaluator';
+import { resolveNumericCharacterId } from '../utils/politicianGenerator';
 import { 
   Landmark, 
   Users, 
@@ -120,6 +123,7 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
   const [suplenteSortBy, setSuplenteSortBy] = useState<'ordem' | 'competencia' | 'votos' | 'experiencia' | 'nome'>('ordem');
   const [selectedSuplenteDetail, setSelectedSuplenteDetail] = useState<Suplente | null>(null);
   const [selectedDossierPolitician, setSelectedDossierPolitician] = useState<any | null>(null);
+  const [selectedPartyForDossier, setSelectedPartyForDossier] = useState<PoliticalParty | null>(null);
 
   const parties = state.partidos || [];
   const agreements = state.acordosBarganha || [];
@@ -290,7 +294,11 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
   }, [bancoSuplentesList]);
 
   // Commissions filter
-  const filteredComissoes = COMISSOES_PERMANENTES.filter(c => {
+  const activeComissoesList = (state.comissoesPermanentes && state.comissoesPermanentes.length > 0)
+    ? state.comissoesPermanentes
+    : COMISSOES_PERMANENTES;
+
+  const filteredComissoes = activeComissoesList.filter(c => {
     if (comissaoFilter === 'todas') return true;
     if (comissaoFilter === 'juridico_financas') return c.sigla === 'CCJC' || c.sigla === 'CFT' || c.sigla === 'CFFC';
     if (comissaoFilter === 'economia') return c.sigla === 'CDE' || c.sigla === 'CICS' || c.sigla === 'CME' || c.sigla === 'CAPADR' || c.sigla === 'CVT' || c.sigla === 'CTUR';
@@ -462,7 +470,9 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
               : TITLE_IDS.TITLE_DEPUTY;
 
             setSelectedDossierPolitician({
-              characterId: dep.characterId || (isSenador ? 300000 : 200000),
+              ...dep,
+              id: dep.id,
+              characterId: resolveNumericCharacterId(dep, dep.nome),
               nome: dep.nome,
               partido: dep.partido || dep.partidoId?.toUpperCase(),
               estado: dep.estado || dep.uf,
@@ -621,20 +631,44 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] text-slate-400 block mt-0.5 font-mono">
-                          DEP: {p.deputados} &bull; RECURSOS: R$ {p.orcamentoPartidario ?? Math.round(p.deputados * 2.5)}M &bull; COFRE: <strong className="text-amber-400 font-mono">R$ {p.caixaParalelo || 0}M</strong>
-                        </span>
+                        {(() => {
+                          const pFin = calculatePartyFinances(p, state);
+                          return (
+                            <div className="flex items-center gap-2 mt-0.5 font-mono text-[10px] text-slate-400">
+                              <span>DEP: {p.deputados}</span>
+                              <span>&bull;</span>
+                              <span>CAIXA: <strong className="text-emerald-400 font-bold">R$ {pFin.caixaTotal.toFixed(1)}M</strong></span>
+                              <span>&bull;</span>
+                              <span>FUNDÃO: <strong className="text-indigo-300 font-mono">R$ {pFin.fundoEleitoral.toFixed(0)}M</strong></span>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 
-                    <div className="text-right">
-                      <span className="text-[9px] text-slate-500 block font-mono uppercase">Lealdade</span>
-                      <strong className={`font-mono text-xs ${
-                        p.lealdade >= 70 ? 'text-emerald-400' :
-                        p.lealdade >= 40 ? 'text-amber-400' : 'text-rose-400'
-                      }`}>
-                        {p.lealdade}%
-                      </strong>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          sound.playClick();
+                          setSelectedPartyForDossier(p);
+                        }}
+                        className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[10px] font-bold flex items-center gap-1 transition-colors"
+                        title="Ver Dossiê Completo do Partido"
+                      >
+                        <FileText size={11} className="text-blue-400" />
+                        <span className="hidden sm:inline">Dossiê</span>
+                      </button>
+
+                      <div className="text-right">
+                        <span className="text-[9px] text-slate-500 block font-mono uppercase">Lealdade</span>
+                        <strong className={`font-mono text-xs ${
+                          p.lealdade >= 70 ? 'text-emerald-400' :
+                          p.lealdade >= 40 ? 'text-amber-400' : 'text-rose-400'
+                        }`}>
+                          {p.lealdade}%
+                        </strong>
+                      </div>
                     </div>
                   </div>
                 );
@@ -643,46 +677,81 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
           </div>
 
           {/* Active Party Profile Details */}
-          {activeParty && (
-            <div className="mt-4 pt-3 border-t border-slate-800 bg-slate-950 p-3 rounded-lg space-y-3 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <Avatar name={activeParty.liderBancada} identifier={activeParty.liderBancada} partyId={activeParty.id} fallbackIcon="🏛️" className="w-8 h-8 rounded-lg shrink-0" />
-                  <div>
-                    <span className="font-bold text-slate-200 block text-xs">
-                      Líder: {activeParty.liderBancada}
-                    </span>
-                    <span className="text-[10px] text-slate-400">
-                      Pres. Nacional: {activeParty.presidentePartido || activeParty.liderBancada}
-                    </span>
+          {activeParty && (() => {
+            const activeFin = calculatePartyFinances(activeParty, state);
+            return (
+              <div className="mt-4 pt-3 border-t border-slate-800 bg-slate-950 p-3.5 rounded-xl space-y-3 text-xs border border-slate-800/80">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <Avatar name={activeParty.liderBancada} identifier={activeParty.liderBancada} partyId={activeParty.id} fallbackIcon="🏛️" className="w-9 h-9 rounded-lg shrink-0 border border-slate-700" />
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-slate-200 block text-xs">
+                          Líder: {activeParty.liderBancada}
+                        </span>
+                        <span className="text-[10px] font-mono px-1 rounded bg-slate-800 text-slate-400">
+                          Nº {activeParty.numeroEleitoral || '--'}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-slate-400">
+                        Pres. Nacional: <strong className="text-slate-300">{activeParty.presidentePartido || activeParty.liderBancada}</strong> (Caixa: R$ {(activeParty.liderPatrimonio || 25.0).toFixed(1)} Mi)
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        sound.playClick();
+                        setSelectedPartyForDossier(activeParty);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] cursor-pointer flex items-center gap-1.5 shadow-md shadow-blue-900/30 transition-colors shrink-0"
+                    >
+                      <FileText size={13} className="text-blue-200" />
+                      <span>📂 Abrir Dossiê do {activeParty.sigla}</span>
+                    </button>
+
+                    <button
+                      onClick={() => onOpenBargainModal(activeParty.id, pautaDoMes?.id)}
+                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-[11px] cursor-pointer flex items-center gap-1 shadow-md shadow-amber-900/30 transition-colors shrink-0"
+                    >
+                      <Handshake size={13} />
+                      <span>Negociar</span>
+                    </button>
                   </div>
                 </div>
-                <button
-                  onClick={() => onOpenBargainModal(activeParty.id, pautaDoMes?.id)}
-                  className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-[11px] cursor-pointer flex items-center gap-1 shrink-0"
-                >
-                  <Handshake size={12} />
-                  <span>Negociar</span>
-                </button>
-              </div>
 
-              {/* Caixa Partidário e Paralelo */}
-              <div className="grid grid-cols-2 gap-2 bg-slate-900 p-2 rounded-lg border border-slate-800 text-[11px]">
-                <div>
-                  <span className="text-slate-400 block text-[10px]">Caixa Paralelo / Desvios:</span>
-                  <strong className="text-amber-400 font-mono">
-                    R$ {activeParty.caixaParalelo || 0} Mi
-                  </strong>
+                {/* Caixa do Partido & Estrutura Financeira */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-900/90 p-2.5 rounded-xl border border-slate-800 text-[11px]">
+                  <div>
+                    <span className="text-slate-400 block text-[10px] font-semibold">Caixa Geral do Partido:</span>
+                    <strong className="text-emerald-400 font-mono text-sm">
+                      R$ {activeFin.caixaTotal.toFixed(1)} Mi
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px] font-semibold">Fundo Partidário (Anual):</span>
+                    <strong className="text-blue-300 font-mono text-sm">
+                      R$ {activeFin.fundoPartidarioAnual.toFixed(1)} Mi
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px] font-semibold">Fundo Eleitoral (Fundão):</span>
+                    <strong className="text-indigo-300 font-mono text-sm">
+                      R$ {activeFin.fundoEleitoral.toFixed(1)} Mi
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px] font-semibold">Caixa 2 / Paralelo:</span>
+                    <strong className="text-rose-400 font-mono text-sm">
+                      R$ {activeFin.caixaParalelo.toFixed(1)} Mi
+                    </strong>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px]">Fundo Eleitoral Oficial:</span>
-                  <strong className="text-indigo-400 font-mono">
-                    R$ {activeParty.orcamentoPartidario || Math.round(activeParty.deputados * 2.5)} Mi
-                  </strong>
-                </div>
-              </div>
 
-              <p className="text-[11px] text-slate-400">{activeParty.descricao}</p>
+                <p className="text-[11px] text-slate-300 leading-relaxed bg-slate-900/50 p-2 rounded-lg border border-slate-800/60">
+                  {activeParty.descricao}
+                </p>
 
               {/* Party Deputies Showcase */}
               <div className="pt-2 border-t border-slate-800/80">
@@ -741,7 +810,8 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                 </div>
               </div>
             </div>
-          )}
+            );
+          })()}
         </div>
       </div>
 
@@ -1275,14 +1345,33 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                       <strong className="text-slate-100 font-mono text-xs">{com.sigla}</strong>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                      {com.ordemEscolha && (
+                        <span className="bg-amber-950/80 text-amber-300 text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border border-amber-700/60" title={`Escolhida na ${com.ordemEscolha}ª rodada por quem tinha mais Caixa Pessoal`}>
+                          #{com.ordemEscolha}ª Escolha
+                        </span>
+                      )}
                       {com.partidoPresidente && (
-                        <span className="bg-slate-800 text-slate-300 text-[10px] font-mono px-1.5 py-0.2 rounded border border-slate-700">
-                          Presidência: {com.partidoPresidente}
+                        <span 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            sound.playClick();
+                            const p = parties.find(party => party.sigla.toUpperCase() === com.partidoPresidente?.toUpperCase() || party.id.toLowerCase() === com.partidoPresidente?.toLowerCase());
+                            if (p) setSelectedPartyForDossier(p);
+                          }}
+                          className="text-[10px] font-mono px-1.5 py-0.5 rounded font-bold border cursor-pointer hover:brightness-125 transition-all"
+                          style={{
+                            backgroundColor: `${com.partidoCor || '#3b82f6'}20`,
+                            borderColor: `${com.partidoCor || '#3b82f6'}60`,
+                            color: com.partidoCor || '#93c5fd'
+                          }}
+                          title="Clique para ver o Dossiê do Partido"
+                        >
+                          {com.partidoPresidente}
                         </span>
                       )}
                       {activeBillsHere.length > 0 && (
-                        <span className="bg-amber-950 text-amber-300 text-[10px] font-bold px-1.5 py-0.2 rounded border border-amber-800">
+                        <span className="bg-emerald-950 text-emerald-300 text-[10px] font-bold px-1.5 py-0.5 rounded border border-emerald-800">
                           {activeBillsHere.length} Pauta
                         </span>
                       )}
@@ -1291,6 +1380,57 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
 
                   <h4 className="text-xs font-bold text-slate-200 mt-2 line-clamp-1">{com.nome}</h4>
                   <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">{com.descricao}</p>
+
+                  {/* Informações do Presidente da Comissão e Caixa Pessoal */}
+                  {com.deputadoPresidenteNome && (
+                    <div 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        sound.playClick();
+                        const dep = (state.deputados || []).find(d => d.nome === com.deputadoPresidenteNome || d.id === com.deputadoPresidenteId || d.characterId === com.deputadoPresidenteId);
+                        if (dep) {
+                          setSelectedDossierPolitician({
+                            ...dep,
+                            id: dep.id,
+                            characterId: resolveNumericCharacterId(dep, dep.nome),
+                            titleId: dep.titleId || TITLE_IDS.TITLE_DEPUTY,
+                            nome: dep.nome,
+                            partido: com.partidoPresidente || dep.partido || dep.partidoId?.toUpperCase(),
+                            estado: dep.estado || dep.uf,
+                            cargo: `Presidente da ${com.sigla}`,
+                            funcao: `Presidência e condução dos trabalhos legislativos da Comissão (${com.nome}).`,
+                            foto: dep.foto || com.deputadoPresidenteFoto,
+                            traits: dep.traits,
+                            caixaPessoal: com.caixaPresidenteMi || dep.caixaPessoal,
+                            corrupcaoRisco: dep.corrupcaoRisco,
+                            lealdade: dep.lealdade,
+                            opiniaoPresidente: dep.opiniaoPresidente
+                          });
+                        }
+                      }}
+                      className="mt-2.5 p-2 rounded-lg bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 transition-all flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Avatar 
+                          src={com.deputadoPresidenteFoto || '/photos/deputado_generic.jpg'} 
+                          alt={com.deputadoPresidenteNome} 
+                          className="w-7 h-7 rounded-full border border-slate-700 object-cover shrink-0" 
+                        />
+                        <div className="min-w-0">
+                          <span className="text-[9px] text-slate-400 block uppercase font-mono">Presidente da Comissão:</span>
+                          <span className="text-[11px] font-bold text-slate-200 truncate block hover:text-amber-300">
+                            {com.deputadoPresidenteNome}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-[9px] text-slate-400 block font-mono">Caixa Pessoal</span>
+                        <span className="text-[11px] font-mono font-bold text-amber-400">
+                          R$ {com.caixaPresidenteMi ? com.caixaPresidenteMi.toFixed(1) : '5.0'} Mi
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
@@ -2011,12 +2151,14 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
                             onClick={() => {
                               sound.playClick();
                               setSelectedDossierPolitician({
-                                characterId: dep.characterId || 200000,
-                                titleId: TITLE_IDS.TITLE_DEPUTY,
+                                ...dep,
+                                id: dep.id,
+                                characterId: dep.characterId || resolveNumericCharacterId(dep, dep.nome),
+                                titleId: dep.titleId || TITLE_IDS.TITLE_DEPUTY,
                                 nome: dep.nome,
-                                partido: party?.sigla || dep.partidoId.toUpperCase(),
+                                partido: party?.sigla || dep.partidoId?.toUpperCase(),
                                 estado: dep.estado,
-                                cargo: 'Deputado Federal',
+                                cargo: dep.cargo || 'Deputado Federal',
                                 foto: dep.foto,
                                 traits: dep.traits,
                                 idade: dep.idade,
@@ -2179,6 +2321,17 @@ export const CongressoTab: React.FC<CongressoTabProps> = ({
           state={state}
           politician={selectedDossierPolitician}
           onUpdateState={onUpdateState}
+        />
+      )}
+
+      {/* Modal Dossiê do Partido / Caixa Partidário */}
+      {selectedPartyForDossier && (
+        <PartyDossierModal
+          isOpen={Boolean(selectedPartyForDossier)}
+          onClose={() => setSelectedPartyForDossier(null)}
+          state={state}
+          party={selectedPartyForDossier}
+          onOpenPoliticianDossier={(pol) => setSelectedDossierPolitician(pol)}
         />
       )}
     </div>

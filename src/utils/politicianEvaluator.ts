@@ -33,7 +33,7 @@ export const HISTORICAL_POLITICIAN_BIRTH_MAP: Record<number, { birthYear: number
 /**
  * Tabela direta de datas de nascimento históricas por nome de Ministros do STF e autoridades públicas
  */
-const KNOWN_JUSTICES_BIRTH: Array<{ keywords: string[]; birthYear: number; birthMonth: number }> = [
+export const KNOWN_JUSTICES_BIRTH: Array<{ keywords: string[]; birthYear: number; birthMonth: number }> = [
   { keywords: ['barroso', 'luis roberto'], birthYear: 1958, birthMonth: 3 },
   { keywords: ['fachin', 'edson'], birthYear: 1955, birthMonth: 1 },
   { keywords: ['gilmar', 'mendes'], birthYear: 1955, birthMonth: 12 },
@@ -45,7 +45,182 @@ const KNOWN_JUSTICES_BIRTH: Array<{ keywords: string[]; birthYear: number; birth
   { keywords: ['mendonca', 'andre mendonca'], birthYear: 1972, birthMonth: 12 },
   { keywords: ['zanin', 'cristiano zanin'], birthYear: 1975, birthMonth: 11 },
   { keywords: ['dino', 'flavio dino'], birthYear: 1968, birthMonth: 4 },
+  { keywords: ['maria thereza', 'assis moura'], birthYear: 1953, birthMonth: 10 },
+  { keywords: ['herman benjamin', 'benjamin'], birthYear: 1957, birthMonth: 11 },
+  { keywords: ['og fernandes'], birthYear: 1951, birthMonth: 11 },
+  { keywords: ['luis felipe salomao', 'salomao'], birthYear: 1963, birthMonth: 3 },
+  { keywords: ['mauro campbell', 'campbell'], birthYear: 1954, birthMonth: 10 },
+  { keywords: ['benedito goncalves'], birthYear: 1954, birthMonth: 1 },
+  { keywords: ['rogerio schietti', 'schietti'], birthYear: 1962, birthMonth: 6 },
+  { keywords: ['reynaldo soares'], birthYear: 1963, birthMonth: 11 },
+  { keywords: ['sebastiao reis'], birthYear: 1965, birthMonth: 1 },
+  { keywords: ['laurita vaz'], birthYear: 1948, birthMonth: 10 },
+  { keywords: ['joao otavio de noronha', 'noronha'], birthYear: 1956, birthMonth: 8 },
+  { keywords: ['daniela teixeira'], birthYear: 1972, birthMonth: 3 },
+  { keywords: ['messod azulay'], birthYear: 1963, birthMonth: 11 },
+  { keywords: ['paulo sergio domingues'], birthYear: 1966, birthMonth: 4 },
+  { keywords: ['rosa weber'], birthYear: 1948, birthMonth: 10 },
+  { keywords: ['ricardo lewandowski', 'lewandowski'], birthYear: 1948, birthMonth: 5 },
+  { keywords: ['celso de mello'], birthYear: 1945, birthMonth: 11 },
+  { keywords: ['marco aurelio'], birthYear: 1946, birthMonth: 7 },
+  { keywords: ['joaquim barbosa'], birthYear: 1954, birthMonth: 10 },
+  { keywords: ['ayres britto'], birthYear: 1942, birthMonth: 11 },
+  { keywords: ['ellen gracie'], birthYear: 1948, birthMonth: 7 }
 ];
+
+/**
+ * Base de Dados Biográfica Oficial de Figuras Políticas Reais Brasileiras (Deputados, Senadores, Governadores e Lideranças)
+ */
+export const KNOWN_POLITICIANS_REAL_BIRTH: Array<{ keywords: string[]; birthYear: number; birthMonth: number }> = [
+  // Jovens Parlamentares e Lideranças Nacionais
+  { keywords: ['nikolas ferreira', 'nikolas'], birthYear: 1996, birthMonth: 5 },
+  { keywords: ['kim kataguiri', 'kataguiri'], birthYear: 1996, birthMonth: 1 },
+  { keywords: ['tabata amaral', 'tabata'], birthYear: 1993, birthMonth: 11 },
+  { keywords: ['amom mandel', 'amom'], birthYear: 2001, birthMonth: 1 },
+  { keywords: ['icaro de valmir', 'valmir'], birthYear: 2000, birthMonth: 9 },
+  { keywords: ['camila jara'], birthYear: 1995, birthMonth: 2 },
+  { keywords: ['erika hilton'], birthYear: 1992, birthMonth: 12 },
+  { keywords: ['filipe barros'], birthYear: 1991, birthMonth: 5 },
+  { keywords: ['celia xakriaba'], birthYear: 1990, birthMonth: 5 },
+  { keywords: ['samia bomfim', 'samia'], birthYear: 1989, birthMonth: 8 },
+  { keywords: ['hugo motta'], birthYear: 1989, birthMonth: 9 },
+  { keywords: ['paulo bilynskyj', 'delegado bilynskyj'], birthYear: 1987, birthMonth: 10 },
+  { keywords: ['pablo marcal', 'marcal'], birthYear: 1987, birthMonth: 4 },
+  { keywords: ['caroline de toni', 'carol de toni'], birthYear: 1986, birthMonth: 9 },
+  { keywords: ['mauricio marcon'], birthYear: 1986, birthMonth: 9 },
+  { keywords: ['julia zanatta'], birthYear: 1985, birthMonth: 3 },
+  { keywords: ['marcel van hattem', 'van hattem'], birthYear: 1985, birthMonth: 11 },
+  { keywords: ['eduardo bolsonaro'], birthYear: 1984, birthMonth: 7 },
+  { keywords: ['andre janones', 'janones'], birthYear: 1984, birthMonth: 5 },
+  { keywords: ['fernanda melchionna'], birthYear: 1984, birthMonth: 2 },
+  { keywords: ['renan santos'], birthYear: 1984, birthMonth: 10 },
+  { keywords: ['guilherme derrite', 'derrite'], birthYear: 1984, birthMonth: 10 },
+  { keywords: ['glauber braga'], birthYear: 1982, birthMonth: 6 },
+  { keywords: ['guilherme boulos', 'boulos'], birthYear: 1982, birthMonth: 6 },
+  { keywords: ['duda salabert'], birthYear: 1981, birthMonth: 5 },
+  { keywords: ['gustavo gayer'], birthYear: 1981, birthMonth: 3 },
+  { keywords: ['flavio bolsonaro'], birthYear: 1981, birthMonth: 4 },
+  { keywords: ['carla zambelli', 'zambelli'], birthYear: 1980, birthMonth: 7 },
+
+  // Lideranças Nacionais, Governadores e Experientes
+  { keywords: ['arthur lira', 'lira'], birthYear: 1969, birthMonth: 6 },
+  { keywords: ['rodrigo pacheco', 'pacheco'], birthYear: 1976, birthMonth: 11 },
+  { keywords: ['sergio moro', 'moro'], birthYear: 1972, birthMonth: 8 },
+  { keywords: ['randolfe rodrigues', 'randolfe'], birthYear: 1972, birthMonth: 11 },
+  { keywords: ['marcos pereira'], birthYear: 1972, birthMonth: 4 },
+  { keywords: ['baleia rossi'], birthYear: 1972, birthMonth: 6 },
+  { keywords: ['ciro nogueira'], birthYear: 1968, birthMonth: 11 },
+  { keywords: ['antonio brito'], birthYear: 1969, birthMonth: 1 },
+  { keywords: ['elmar nascimento'], birthYear: 1970, birthMonth: 7 },
+  { keywords: ['isnaldo bulhoes'], birthYear: 1976, birthMonth: 1 },
+  { keywords: ['altineu cortes'], birthYear: 1968, birthMonth: 9 },
+  { keywords: ['sostenes cavalcante'], birthYear: 1975, birthMonth: 1 },
+  { keywords: ['ricardo salles'], birthYear: 1975, birthMonth: 6 },
+  { keywords: ['tarcisio de freitas', 'tarcisio'], birthYear: 1975, birthMonth: 6 },
+  { keywords: ['romeu zema', 'zema'], birthYear: 1964, birthMonth: 10 },
+  { keywords: ['ronaldo caiado', 'caiado'], birthYear: 1949, birthMonth: 9 },
+  { keywords: ['jair bolsonaro', 'bolsonaro'], birthYear: 1955, birthMonth: 3 },
+  { keywords: ['lula', 'luiz inacio lula da silva'], birthYear: 1945, birthMonth: 10 },
+  { keywords: ['geraldo alckmin', 'alckmin'], birthYear: 1952, birthMonth: 11 },
+  { keywords: ['fernando haddad', 'haddad'], birthYear: 1963, birthMonth: 1 },
+  { keywords: ['simone tebet', 'tebet'], birthYear: 1970, birthMonth: 1 },
+  { keywords: ['marina silva'], birthYear: 1958, birthMonth: 2 },
+  { keywords: ['sonia guajajara', 'guajajara'], birthYear: 1974, birthMonth: 3 },
+  { keywords: ['gleisi hoffmann', 'gleisi'], birthYear: 1965, birthMonth: 9 },
+  { keywords: ['lindbergh farias'], birthYear: 1969, birthMonth: 3 },
+  { keywords: ['valdemar costa neto', 'valdemar'], birthYear: 1949, birthMonth: 8 },
+  { keywords: ['luciano bivar'], birthYear: 1944, birthMonth: 11 },
+  { keywords: ['renan calheiros'], birthYear: 1955, birthMonth: 9 },
+  { keywords: ['aecio neves', 'aecio'], birthYear: 1960, birthMonth: 3 },
+  { keywords: ['eduardo pazuello', 'pazuello'], birthYear: 1963, birthMonth: 3 },
+  { keywords: ['luiza erundina', 'erundina'], birthYear: 1934, birthMonth: 11 },
+  { keywords: ['benedita da silva', 'benedita'], birthYear: 1942, birthMonth: 4 },
+  { keywords: ['chico alencar'], birthYear: 1949, birthMonth: 10 },
+  { keywords: ['tiririca'], birthYear: 1965, birthMonth: 5 },
+  { keywords: ['bia kicis'], birthYear: 1961, birthMonth: 9 },
+  { keywords: ['adriana ventura'], birthYear: 1969, birthMonth: 3 },
+  { keywords: ['jandira feghali'], birthYear: 1958, birthMonth: 5 },
+  { keywords: ['maria do rosario'], birthYear: 1966, birthMonth: 11 },
+  { keywords: ['paulo gonet', 'gonet'], birthYear: 1961, birthMonth: 8 },
+  { keywords: ['michel temer', 'temer'], birthYear: 1940, birthMonth: 9 },
+  { keywords: ['dilma rousseff', 'dilma'], birthYear: 1947, birthMonth: 12 },
+  { keywords: ['fernando henrique cardoso', 'fhc'], birthYear: 1931, birthMonth: 6 },
+  { keywords: ['ciro gomes'], birthYear: 1957, birthMonth: 11 },
+  { keywords: ['eduardo leite', 'leite'], birthYear: 1985, birthMonth: 3 },
+  { keywords: ['helder barbalho', 'barbalho'], birthYear: 1979, birthMonth: 5 },
+  { keywords: ['joao doria', 'doria'], birthYear: 1957, birthMonth: 12 },
+  { keywords: ['camilo santana'], birthYear: 1968, birthMonth: 6 },
+  { keywords: ['rui costa'], birthYear: 1963, birthMonth: 1 },
+  { keywords: ['alexandre padilha', 'padilha'], birthYear: 1971, birthMonth: 9 },
+  { keywords: ['marcio franca'], birthYear: 1963, birthMonth: 6 },
+  { keywords: ['silvio costa filho'], birthYear: 1982, birthMonth: 3 },
+  { keywords: ['juscelino filho'], birthYear: 1983, birthMonth: 11 },
+  { keywords: ['andre fufuca', 'fufuca'], birthYear: 1989, birthMonth: 8 },
+  { keywords: ['celso sabino'], birthYear: 1978, birthMonth: 8 },
+  { keywords: ['anielle franco'], birthYear: 1984, birthMonth: 5 },
+  { keywords: ['luciana santos'], birthYear: 1965, birthMonth: 12 },
+  { keywords: ['carlos favaro'], birthYear: 1969, birthMonth: 10 }
+];
+
+/**
+ * Resolve os dados canônicos e históricos de nascimento de qualquer figura pública
+ */
+export function resolveCanonicalPoliticianBirth(personagem: any): { birthYear: number; birthMonth?: number } | null {
+  if (!personagem) return null;
+
+  // 1. Preset por characterId explícito
+  const charId = personagem.characterId || (typeof personagem.id === 'number' ? personagem.id : undefined);
+  if (charId && HISTORICAL_POLITICIAN_BIRTH_MAP[charId]) {
+    const hist = HISTORICAL_POLITICIAN_BIRTH_MAP[charId];
+    return { birthYear: hist.birthYear, birthMonth: hist.birthMonth };
+  }
+
+  // 2. Mapeamento por ID de Autoridade conhecida (ex: dep_160541 -> Lira, sen_5558 -> Pacheco, sen_5995 -> Moro, etc.)
+  const idStr = String(personagem.id || '');
+  if (idStr === 'dep_160541' || idStr === '160541' || idStr === 'char_lira' || idStr === 'char_arthur_lira') {
+    return { birthYear: 1969, birthMonth: 6 };
+  }
+  if (idStr === 'sen_5558' || idStr === '5558' || idStr === 'char_pacheco' || idStr === 'char_rodrigo_pacheco') {
+    return { birthYear: 1976, birthMonth: 11 };
+  }
+  if (idStr === 'sen_5995' || idStr === '5995' || idStr === 'char_moro' || idStr === 'char_sergio_moro') {
+    return { birthYear: 1972, birthMonth: 8 };
+  }
+
+  // 3. Casamento biográfico por nome de autoridades / STF / Figuras Reais (Imutável contra dados corrompidos de saves)
+  const rawName = (personagem.nome || personagem.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  for (const kp of KNOWN_POLITICIANS_REAL_BIRTH) {
+    if (kp.keywords.some(kw => rawName.includes(kw))) {
+      return { birthYear: kp.birthYear, birthMonth: kp.birthMonth };
+    }
+  }
+
+  for (const kj of KNOWN_JUSTICES_BIRTH) {
+    if (kj.keywords.some(kw => rawName.includes(kw))) {
+      return { birthYear: kj.birthYear, birthMonth: kj.birthMonth };
+    }
+  }
+
+  for (const [idStrKey, hist] of Object.entries(HISTORICAL_POLITICIAN_BIRTH_MAP)) {
+    const preset = PRESET_POLITICIANS_MAP[Number(idStrKey)];
+    if (preset) {
+      const pName = preset.nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const pSob = (preset.sobrenome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if ((pName && rawName.includes(pName)) || (pSob && rawName.includes(pSob))) {
+        return { birthYear: hist.birthYear, birthMonth: hist.birthMonth };
+      }
+    }
+  }
+
+  // 4. Se não for figura pública com registro canônico histórico, lê os dados registrados no próprio objeto
+  const birth = personagem.dataNascimento || personagem.nascimento;
+  if (birth && typeof birth.ano === 'number' && birth.ano >= 1930 && birth.ano <= 2008) {
+    return { birthYear: birth.ano, birthMonth: birth.mes || 1 };
+  }
+
+  return null;
+}
 
 /**
  * Calcula a idade dinâmica exata do personagem em tempo de execução com base no tempo de jogo
@@ -53,66 +228,28 @@ const KNOWN_JUSTICES_BIRTH: Array<{ keywords: string[]; birthYear: number; birth
 export function getPoliticianDynamicAge(personagem: any, currentYear: number = 2026, currentMonth: number = 1): number {
   if (!personagem) return 50;
 
-  // 1. Data de nascimento explícita no objeto
-  const birth = personagem.dataNascimento || personagem.nascimento;
-  if (birth && typeof birth.ano === 'number') {
-    let age = currentYear - birth.ano;
-    if (birth.mes && currentMonth < birth.mes) {
+  // 1. Tenta resolver via base biográfica canônica
+  const canonical = resolveCanonicalPoliticianBirth(personagem);
+  if (canonical) {
+    let age = currentYear - canonical.birthYear;
+    if (canonical.birthMonth && currentMonth < canonical.birthMonth) {
       age -= 1;
     }
     return Math.max(18, age);
   }
 
-  // 2. Preset por characterId
-  const charId = personagem.characterId || (typeof personagem.id === 'number' ? personagem.id : undefined);
-  if (charId && HISTORICAL_POLITICIAN_BIRTH_MAP[charId]) {
-    const hist = HISTORICAL_POLITICIAN_BIRTH_MAP[charId];
-    let age = currentYear - hist.birthYear;
-    if (currentMonth < hist.birthMonth) {
-      age -= 1;
-    }
-    return Math.max(18, age);
-  }
-
-  // 3. Casamento biográfico por nome de autoridades / STF
-  const rawName = (personagem.nome || personagem.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  
-  for (const kj of KNOWN_JUSTICES_BIRTH) {
-    if (kj.keywords.some(kw => rawName.includes(kw))) {
-      let age = currentYear - kj.birthYear;
-      if (currentMonth < kj.birthMonth) {
-        age -= 1;
-      }
-      return Math.max(18, age);
-    }
-  }
-
-  for (const [idStr, hist] of Object.entries(HISTORICAL_POLITICIAN_BIRTH_MAP)) {
-    const preset = PRESET_POLITICIANS_MAP[Number(idStr)];
-    if (preset) {
-      const pName = preset.nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const pSob = (preset.sobrenome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      if ((pName && rawName.includes(pName)) || (pSob && rawName.includes(pSob))) {
-        let age = currentYear - hist.birthYear;
-        if (currentMonth < hist.birthMonth) {
-          age -= 1;
-        }
-        return Math.max(18, age);
-      }
-    }
-  }
-
-  // 4. Se o personagem possui anoNascimento registrado ou idade registrada, calcula deterministicamente a partir da baseline de 2026
+  // 2. Se o personagem possui anoNascimento registrado ou idade registrada, calcula deterministicamente a partir da baseline
   if (typeof personagem.anoNascimento !== 'number') {
     if (typeof personagem.idadeInicial === 'number' && personagem.idadeInicial > 0) {
       personagem.anoNascimento = 2026 - personagem.idadeInicial;
     } else if (typeof personagem.idade === 'number' && personagem.idade > 0) {
-      // Se a idade registrada for abusiva (devido ao bug anterior de envelhecimento mensal), normaliza
-      const baseAge = personagem.idade > 80 ? 55 : personagem.idade;
-      personagem.idadeInicial = baseAge;
-      personagem.anoNascimento = 2026 - baseAge;
+      // Se a entidade já possui uma idade calculada no ano corrente da simulação
+      const baseAge = (personagem.idade > 85 || personagem.idade < 18) ? 48 : personagem.idade;
+      personagem.anoNascimento = currentYear - baseAge;
+      personagem.idadeInicial = baseAge - (currentYear - 2026);
     } else {
-      personagem.anoNascimento = 1974; // 52 anos em 2026
+      personagem.anoNascimento = currentYear - 50;
+      personagem.idadeInicial = 50;
     }
   }
 
@@ -366,7 +503,11 @@ export function getPoliticianEffectiveStats(personagem: any, state?: GameState):
     return { articulation: 10, management: 10, charisma: 10, integrity: 10, strategy: 10, pragmatism: 10 };
   }
 
-  const baseStats = getPoliticianSkills(personagem);
+  const currentYear = 2026 + (state?.ano ? state.ano - 1 : 0);
+  const currentMonth = ((Math.max(1, state?.mes || 1) - 1) % 12) + 1;
+  const dynamicAge = getPoliticianDynamicAge(personagem, currentYear, currentMonth);
+
+  const baseStats = getPoliticianSkills(personagem, dynamicAge);
   const characterId = personagem.characterId || (typeof personagem.id === 'number' ? personagem.id : (Number(personagem.id) || 1));
   const titleId = resolveCharacterTitleId(personagem);
   const explicitTraits = Array.isArray(personagem.traits) 

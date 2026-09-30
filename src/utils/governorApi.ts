@@ -1,3 +1,5 @@
+import { EXPLICIT_PORTRAITS as ALL_POLITICIAN_PORTRAITS } from './politicianApi';
+
 // Utility to fetch official governor portraits dynamically from Wikipedia REST API
 
 const portraitCache: Record<string, string> = JSON.parse(
@@ -176,9 +178,11 @@ export const EXPLICIT_PORTRAITS: Record<string, string> = {
 export async function fetchGovernorPortrait(ufOrName: string): Promise<string> {
   if (EXPLICIT_PORTRAITS[ufOrName]) return EXPLICIT_PORTRAITS[ufOrName];
   if (EXPLICIT_PORTRAITS[ufOrName.toUpperCase()]) return EXPLICIT_PORTRAITS[ufOrName.toUpperCase()];
+  if (ALL_POLITICIAN_PORTRAITS[ufOrName]) return ALL_POLITICIAN_PORTRAITS[ufOrName];
 
   const name = GOVERNOR_NAMES[ufOrName.toUpperCase()] || ufOrName;
   if (EXPLICIT_PORTRAITS[name]) return EXPLICIT_PORTRAITS[name];
+  if (ALL_POLITICIAN_PORTRAITS[name]) return ALL_POLITICIAN_PORTRAITS[name];
   if (portraitCache[name]) {
     return portraitCache[name];
   }
@@ -197,19 +201,21 @@ export async function fetchGovernorPortrait(ufOrName: string): Promise<string> {
         return data.thumbnail.source;
       }
     }
-  } catch (err) {
-    console.error('Failed to fetch Wikipedia thumbnail for', name, err);
+  } catch (_err) {
+    // Wikipedia fetch falhou de forma controlada; recorre aos retratos locais / fallbacks
   }
 
-  return EXPLICIT_PORTRAITS[ufOrName] || EXPLICIT_PORTRAITS[name] || `/photos/governador_generic.jpg`;
+  return EXPLICIT_PORTRAITS[ufOrName] || ALL_POLITICIAN_PORTRAITS[ufOrName] || EXPLICIT_PORTRAITS[name] || ALL_POLITICIAN_PORTRAITS[name] || `/photos/governador_generic.jpg`;
 }
 
 export function getCachedGovernorPortrait(ufOrName: string): string {
   if (EXPLICIT_PORTRAITS[ufOrName]) return EXPLICIT_PORTRAITS[ufOrName];
   if (EXPLICIT_PORTRAITS[ufOrName.toUpperCase()]) return EXPLICIT_PORTRAITS[ufOrName.toUpperCase()];
+  if (ALL_POLITICIAN_PORTRAITS[ufOrName]) return ALL_POLITICIAN_PORTRAITS[ufOrName];
 
   const name = GOVERNOR_NAMES[ufOrName.toUpperCase()] || ufOrName;
   if (EXPLICIT_PORTRAITS[name]) return EXPLICIT_PORTRAITS[name];
+  if (ALL_POLITICIAN_PORTRAITS[name]) return ALL_POLITICIAN_PORTRAITS[name];
   if (portraitCache[name]) {
     return portraitCache[name];
   }
