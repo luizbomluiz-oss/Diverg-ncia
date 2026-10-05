@@ -597,9 +597,35 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
   // Reconcilia e aplica parâmetros base salvos no Modo Debug pelo jogador
   const customBaseParams = getSavedBaseGameParameters();
   if (customBaseParams) {
+    if (Array.isArray(customBaseParams.partidos) && customBaseParams.partidos.length > 0) {
+      initialGameState.partidos = customBaseParams.partidos;
+    }
+    if (customBaseParams.countryFlag) initialGameState.countryFlag = customBaseParams.countryFlag;
+    if (customBaseParams.countryName) initialGameState.countryName = customBaseParams.countryName;
+    if (customBaseParams.countryCoatOfArms) initialGameState.countryCoatOfArms = customBaseParams.countryCoatOfArms;
+    if (customBaseParams.customSymbols) initialGameState.customSymbols = customBaseParams.customSymbols;
+    if (customBaseParams.deletedSymbolIds) initialGameState.deletedSymbolIds = customBaseParams.deletedSymbolIds;
+    if (customBaseParams.deletedTraitIds) initialGameState.deletedTraitIds = customBaseParams.deletedTraitIds;
+    if (customBaseParams.deletedEntityIds) initialGameState.deletedEntityIds = customBaseParams.deletedEntityIds;
+    if (customBaseParams.deletedPhotoIds) initialGameState.deletedPhotoIds = customBaseParams.deletedPhotoIds;
     if (customBaseParams.photoLibrary) initialGameState.photoLibrary = customBaseParams.photoLibrary;
     if (customBaseParams.customTraits) initialGameState.customTraits = customBaseParams.customTraits;
     if (customBaseParams.customEntities) initialGameState.customEntities = customBaseParams.customEntities;
+    if (customBaseParams.characters) {
+      initialGameState.characters = {
+        ...(initialGameState.characters || {}),
+        ...customBaseParams.characters
+      };
+    }
+    if (Array.isArray(customBaseParams.deputados) && customBaseParams.deputados.length > 0) {
+      initialGameState.deputados = customBaseParams.deputados;
+    }
+    if (Array.isArray(customBaseParams.senadores) && customBaseParams.senadores.length > 0) {
+      initialGameState.senadores = customBaseParams.senadores;
+    }
+    if (Array.isArray(customBaseParams.leis) && customBaseParams.leis.length > 0) {
+      initialGameState.leis = customBaseParams.leis;
+    }
     if (customBaseParams.popularidade) initialGameState.popularidade = { ...initialGameState.popularidade, ...customBaseParams.popularidade };
     if (customBaseParams.economia) initialGameState.economia = { ...initialGameState.economia, ...customBaseParams.economia };
     if (customBaseParams.stf) initialGameState.stf = { ...initialGameState.stf, ...customBaseParams.stf };
@@ -610,10 +636,60 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
     if (customBaseParams.bancoSenadores) initialGameState.bancoSenadores = customBaseParams.bancoSenadores;
     if (customBaseParams.bancoGovernadores) initialGameState.bancoGovernadores = customBaseParams.bancoGovernadores;
     if (customBaseParams.bancoPrefeitos) initialGameState.bancoPrefeitos = customBaseParams.bancoPrefeitos;
+    if (customBaseParams.prefeitos) initialGameState.prefeitos = customBaseParams.prefeitos;
+    if (customBaseParams.governadores) initialGameState.governadores = customBaseParams.governadores;
+    if (customBaseParams.ministros) initialGameState.ministros = customBaseParams.ministros;
     if (customBaseParams.parametrosFabricasCustom) initialGameState.parametrosFabricasCustom = customBaseParams.parametrosFabricasCustom;
+    if (customBaseParams.formulasEconomicasCustom) initialGameState.formulasEconomicasCustom = customBaseParams.formulasEconomicasCustom;
     if (customBaseParams.fatorProducaoGlobalPorNivel !== undefined) initialGameState.fatorProducaoGlobalPorNivel = customBaseParams.fatorProducaoGlobalPorNivel;
     if (customBaseParams.fatorMargemLucroGlobal !== undefined) initialGameState.fatorMargemLucroGlobal = customBaseParams.fatorMargemLucroGlobal;
     if (customBaseParams.fatorArrecadacaoImpostoGlobal !== undefined) initialGameState.fatorArrecadacaoImpostoGlobal = customBaseParams.fatorArrecadacaoImpostoGlobal;
+    if (customBaseParams.fatorCrescimentoPibBase !== undefined) initialGameState.fatorCrescimentoPibBase = customBaseParams.fatorCrescimentoPibBase;
+    if (customBaseParams.fatorSensibilidadeSelicPib !== undefined) initialGameState.fatorSensibilidadeSelicPib = customBaseParams.fatorSensibilidadeSelicPib;
+    if (customBaseParams.fatorSensibilidadeInflacaoPib !== undefined) initialGameState.fatorSensibilidadeInflacaoPib = customBaseParams.fatorSensibilidadeInflacaoPib;
+    if (customBaseParams.fatorSensibilidadeImpostosPib !== undefined) initialGameState.fatorSensibilidadeImpostosPib = customBaseParams.fatorSensibilidadeImpostosPib;
+    if (customBaseParams.aliquotaImposto !== undefined) initialGameState.aliquotaImposto = customBaseParams.aliquotaImposto;
+
+    // Purge deleted entities if any
+    if (Array.isArray(customBaseParams.deletedEntityIds) && customBaseParams.deletedEntityIds.length > 0) {
+      const delSet = new Set(customBaseParams.deletedEntityIds.map(String));
+      const filterOut = (list?: any[]) => {
+        if (!Array.isArray(list)) return list;
+        return list.filter(item => !delSet.has(String(item.id)) && !delSet.has(String(item.characterId)) && !delSet.has(String(item.nome)));
+      };
+      if (initialGameState.deputados) initialGameState.deputados = filterOut(initialGameState.deputados) || [];
+      if (initialGameState.senadores) initialGameState.senadores = filterOut(initialGameState.senadores) || [];
+      if (initialGameState.ministros) initialGameState.ministros = filterOut(initialGameState.ministros) || [];
+      if (initialGameState.governadores) initialGameState.governadores = filterOut(initialGameState.governadores) || [];
+      if (initialGameState.bancoSuplentes) initialGameState.bancoSuplentes = filterOut(initialGameState.bancoSuplentes) || [];
+      if (initialGameState.bancoJuristas) initialGameState.bancoJuristas = filterOut(initialGameState.bancoJuristas) || [];
+      if (initialGameState.stf?.ministros) initialGameState.stf.ministros = filterOut(initialGameState.stf.ministros) || [];
+      if (initialGameState.prefeitos && typeof initialGameState.prefeitos === 'object') {
+        const nextPref: Record<string, any> = {};
+        for (const [k, p] of Object.entries(initialGameState.prefeitos)) {
+          if (!delSet.has(String((p as any).id)) && !delSet.has(String((p as any).characterId)) && !delSet.has(String((p as any).nome)) && !delSet.has(k)) {
+            nextPref[k] = p;
+          }
+        }
+        initialGameState.prefeitos = nextPref;
+      }
+    }
+
+    // Purge deleted traits if any
+    if (Array.isArray(customBaseParams.deletedTraitIds) && customBaseParams.deletedTraitIds.length > 0) {
+      const delTraitSet = new Set(customBaseParams.deletedTraitIds.map(String));
+      const cleanTraits = (traits?: string[]) => {
+        if (!Array.isArray(traits)) return traits;
+        return traits.filter(t => !delTraitSet.has(String(t)));
+      };
+      if (initialGameState.presidente?.traits) initialGameState.presidente.traits = cleanTraits(initialGameState.presidente.traits) || [];
+      if (initialGameState.deputados) initialGameState.deputados.forEach(d => { if (d.traits) d.traits = cleanTraits(d.traits); });
+      if (initialGameState.senadores) initialGameState.senadores.forEach(s => { if (s.traits) s.traits = cleanTraits(s.traits); });
+      if (initialGameState.ministros) initialGameState.ministros.forEach(m => { if (m.traits) m.traits = cleanTraits(m.traits); });
+      if (initialGameState.governadores) initialGameState.governadores.forEach(g => { if (g.traits) g.traits = cleanTraits(g.traits); });
+      if (initialGameState.stf?.ministros) initialGameState.stf.ministros.forEach(j => { if (j.traits) j.traits = cleanTraits(j.traits); });
+      if (initialGameState.bancoSuplentes) initialGameState.bancoSuplentes.forEach(s => { if (s.traits) s.traits = cleanTraits(s.traits); });
+    }
   }
 
   return initialGameState;

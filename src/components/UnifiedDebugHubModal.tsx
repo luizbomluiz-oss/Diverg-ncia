@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { GameState, PhotoLibraryItem, Ideology } from '../types';
 import { sound } from '../utils/audio';
-import { saveBaseGameParameters, getSavedBaseGameParameters } from '../utils/storage';
+import { saveBaseGameParameters, getSavedBaseGameParameters, downloadBaseGameConfigJson, importBaseGameConfigFromJson } from '../utils/storage';
 import { BUILTIN_PHOTO_PRESETS } from '../utils/photoLibrary';
 import { IDEOLOGY_PROFILES } from '../data/politicalProfiles';
 import { INDUSTRIAL_CONSUMER_PRODUCTS, calculateIndustrialProductPrice } from '../data/industrialProductsData';
@@ -31,6 +31,7 @@ import {
   Trash2,
   Edit3,
   Upload,
+  Download,
   Link,
   MapPin,
   Landmark,
@@ -108,13 +109,41 @@ export const UnifiedDebugHubModal: React.FC<UnifiedDebugHubModalProps> = ({
     onUpdateGameState(nextState);
   };
 
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const handleDownloadConfig = () => {
+    sound.playClick();
+    downloadBaseGameConfigJson(state);
+    if (onShowToast) onShowToast('📥 Arquivo JSON com todos os dados do Jogo Base baixado com sucesso!');
+  };
+
+  const handleImportConfigFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+        const imported = importBaseGameConfigFromJson(text);
+        onUpdateGameState(imported);
+        sound.playSuccess();
+        if (onShowToast) onShowToast('📤 Dados e parâmetros do Jogo Base importados e aplicados com sucesso!');
+      } catch (err: any) {
+        sound.playError();
+        if (onShowToast) onShowToast('⚠️ Erro ao importar JSON: arquivo inválido.');
+      }
+    };
+    reader.readAsText(file);
+    if (e.target) e.target.value = '';
+  };
+
   const handleSaveAllToBaseGame = () => {
     sound.playSuccess();
     saveBaseGameParameters(state);
     setSavedSuccess(true);
-    const msg = '✨ Todos os parâmetros, personagens e alterações do Modo Debug foram salvos no Jogo Base com sucesso!';
+    const msg = '💾 Salvo no Jogo Base! (Gravado no localStorage e sincronizado com src/data/customBaseParameters.json para exportação no Vercel)';
     if (onShowToast) onShowToast(msg);
-    setTimeout(() => setSavedSuccess(false), 3000);
+    setTimeout(() => setSavedSuccess(false), 4000);
   };
 
   const handleRestoreFactoryDefaults = () => {
@@ -2417,15 +2446,41 @@ export const UnifiedDebugHubModal: React.FC<UnifiedDebugHubModalProps> = ({
         </div>
 
         {/* FOOTER FIXO DE AÇÕES / BARRAS DE CONFIRMAÇÃO */}
-        <div className="px-6 py-3.5 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-4 shrink-0">
+        <div className="px-6 py-3.5 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <Sparkles size={16} className="text-amber-400 shrink-0" />
             <span className="hidden sm:inline">
-              Ao clicar em <strong>Salvar no Jogo Base</strong>, todos os personagens, fotos e métricas são fixados no baseline padrão.
+              Ao clicar em <strong>Salvar no Jogo Base</strong>, as alterações são gravadas no navegador e no arquivo <strong className="text-amber-300">src/data/customBaseParameters.json</strong> para exportação no Vercel.
             </span>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleImportConfigFile}
+              accept=".json"
+              className="hidden"
+            />
+
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-300 text-xs font-bold font-mono transition-colors cursor-pointer flex items-center gap-1.5"
+              title="Importar arquivo JSON de backup ou dados customizados"
+            >
+              <Upload size={14} />
+              <span>Importar JSON</span>
+            </button>
+
+            <button
+              onClick={handleDownloadConfig}
+              className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 text-xs font-bold font-mono transition-colors cursor-pointer flex items-center gap-1.5"
+              title="Baixar arquivo JSON com todos os dados do jogo para backup ou edição manual"
+            >
+              <Download size={14} />
+              <span>Baixar JSON</span>
+            </button>
+
             {onToggleDebugMode && (
               <button
                 onClick={() => {
@@ -2448,7 +2503,7 @@ export const UnifiedDebugHubModal: React.FC<UnifiedDebugHubModalProps> = ({
               }`}
             >
               {savedSuccess ? <Check size={16} /> : <Save size={16} />}
-              <span>{savedSuccess ? 'PARÂMETROS SALVOS!' : '💾 SALVAR PARÂMETROS NO JOGO BASE'}</span>
+              <span>{savedSuccess ? 'PARÂMETROS SALVOS!' : '💾 SALVAR NO JOGO BASE'}</span>
             </button>
           </div>
         </div>

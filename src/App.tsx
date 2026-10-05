@@ -36,7 +36,7 @@ import { generatePolitician } from './utils/politicianGenerator';
 import { pautarLeiNoPlenario } from './utils/legislative';
 import { consumePresidentialAction } from './utils/actionLogic';
 import { sound } from './utils/audio';
-import { saveGame } from './utils/storage';
+import { saveGame, saveBaseGameParameters } from './utils/storage';
 import { Header } from './components/Header';
 import { GabineteTab } from './components/GabineteTab';
 import { CongressoTab } from './components/CongressoTab';
@@ -379,6 +379,7 @@ export default function App() {
       if (!prev) return null;
       const next = updateEntityInGameState(prev, category, entityId, updatedFields);
       saveGame(next);
+      saveBaseGameParameters(next);
       return next;
     });
   };
@@ -388,6 +389,7 @@ export default function App() {
       if (!prev) return null;
       const next = createEntityInGameState(prev, newEntity, targetRole);
       saveGame(next);
+      saveBaseGameParameters(next);
       return next;
     });
   };
@@ -403,6 +405,7 @@ export default function App() {
         }
       };
       saveGame(next);
+      saveBaseGameParameters(next);
       return next;
     });
   };
@@ -468,6 +471,7 @@ export default function App() {
       };
 
       saveGame(next);
+      saveBaseGameParameters(next);
       return next;
     });
   };
@@ -480,6 +484,7 @@ export default function App() {
         deletedTraitIds: []
       };
       saveGame(next);
+      saveBaseGameParameters(next);
       return next;
     });
   };
@@ -526,6 +531,8 @@ export default function App() {
       const next: GameState = {
         ...prev,
         deletedEntityIds: deletedEntities,
+        deputados: filterList(prev.deputados) || [],
+        senadores: filterList(prev.senadores) || [],
         bancoSuplentes: filterList(prev.bancoSuplentes),
         bancoJuristas: filterList(prev.bancoJuristas),
         customEntities: filterList(prev.customEntities),
@@ -536,6 +543,7 @@ export default function App() {
       };
 
       saveGame(next);
+      saveBaseGameParameters(next);
       return next;
     });
   };
@@ -2137,6 +2145,11 @@ export default function App() {
           setIsDebugPhotoLibraryOpen(true);
         }}
         onOpenUnifiedDebugHub={() => setIsUnifiedDebugHubOpen(true)}
+        onSaveBaseGame={() => {
+          sound.playSuccess();
+          saveBaseGameParameters(gameState);
+          showToast('💾 Jogo Base Atualizado! Gravado em src/data/customBaseParameters.json (Pronto para exportar no Vercel)');
+        }}
       />
 
       {/* Static Compact Square Vertical Navigation Rail on the Right (No Scrollbar) */}
@@ -2738,6 +2751,7 @@ export default function App() {
           onUpdateState={(nextState) => {
             setGameState(nextState);
             saveGame(nextState);
+            saveBaseGameParameters(nextState);
           }}
           onToast={showToast}
         />
@@ -2749,7 +2763,13 @@ export default function App() {
           isOpen={isDebugEventLauncherOpen}
           onClose={() => setIsDebugEventLauncherOpen(false)}
           state={gameState}
-          onUpdateState={(updater) => setGameState(prev => prev ? updater(prev) : prev)}
+          onUpdateState={(updater) => setGameState(prev => {
+            if (!prev) return prev;
+            const next = updater(prev);
+            saveGame(next);
+            saveBaseGameParameters(next);
+            return next;
+          })}
           onShowToast={showToast}
         />
       )}
@@ -2760,7 +2780,13 @@ export default function App() {
           isOpen={isDebugLawEditorOpen}
           onClose={() => setIsDebugLawEditorOpen(false)}
           state={gameState}
-          onUpdateState={(updater) => setGameState(prev => prev ? updater(prev) : prev)}
+          onUpdateState={(updater) => setGameState(prev => {
+            if (!prev) return prev;
+            const next = updater(prev);
+            saveGame(next);
+            saveBaseGameParameters(next);
+            return next;
+          })}
           onShowToast={showToast}
         />
       )}
@@ -2774,6 +2800,7 @@ export default function App() {
           onUpdateGameState={(nextState) => {
             setGameState(nextState);
             saveGame(nextState);
+            saveBaseGameParameters(nextState);
           }}
           onOpenEntityEditor={(entityId) => {
             setDebugEditorEntityId(entityId || 'new');
@@ -2807,6 +2834,7 @@ export default function App() {
           onUpdateState={(nextState) => {
             setGameState(nextState);
             saveGame(nextState);
+            saveBaseGameParameters(nextState);
           }}
           onOpenSymbolLibrary={(onSelect) => {
             setDebugSymbolSelectCallback(() => onSelect);
@@ -2829,6 +2857,7 @@ export default function App() {
           onUpdateState={(nextState) => {
             setGameState(nextState);
             saveGame(nextState);
+            saveBaseGameParameters(nextState);
           }}
           onToast={showToast}
         />

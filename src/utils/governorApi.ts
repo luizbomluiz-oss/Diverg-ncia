@@ -2,9 +2,10 @@ import { EXPLICIT_PORTRAITS as ALL_POLITICIAN_PORTRAITS } from './politicianApi'
 
 // Utility to fetch official governor portraits dynamically from Wikipedia REST API
 
-const portraitCache: Record<string, string> = JSON.parse(
-  localStorage.getItem('wiki_governor_portraits') || '{}'
-);
+const portraitCache: Record<string, string> = 
+  typeof window !== 'undefined' && typeof localStorage !== 'undefined'
+    ? JSON.parse(localStorage.getItem('wiki_governor_portraits') || '{}')
+    : {};
 
 export const GOVERNOR_NAMES: Record<string, string> = {
   SP: "Tarcísio de Freitas",

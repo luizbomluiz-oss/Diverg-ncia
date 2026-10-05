@@ -4,6 +4,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'pl',
     sigla: 'PL',
+    simbolo: '🦅',
     nomeCompleto: 'Partido Liberal',
     numeroEleitoral: 22,
     fundacaoAno: 1985,
@@ -102,6 +103,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'pt',
     sigla: 'PT (FE Brasil)',
+    simbolo: '⭐️',
     nomeCompleto: 'Federação Brasil da Esperança (PT, PCdoB, PV)',
     numeroEleitoral: 13,
     fundacaoAno: 1980,
@@ -200,6 +202,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'uniao',
     sigla: 'UNIÃO',
+    simbolo: '🛡️',
     nomeCompleto: 'União Brasil',
     numeroEleitoral: 44,
     fundacaoAno: 2021,
@@ -298,6 +301,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'pp',
     sigla: 'PP',
+    simbolo: '🌾',
     nomeCompleto: 'Progressistas',
     numeroEleitoral: 11,
     fundacaoAno: 1995,
@@ -395,6 +399,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'psd',
     sigla: 'PSD',
+    simbolo: '💼',
     nomeCompleto: 'Partido Social Democrático',
     numeroEleitoral: 55,
     fundacaoAno: 2011,
@@ -482,6 +487,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'mdb',
     sigla: 'MDB',
+    simbolo: '⚖️',
     nomeCompleto: 'Movimento Democrático Brasileiro',
     numeroEleitoral: 15,
     fundacaoAno: 1966,
@@ -569,6 +575,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'republicanos',
     sigla: 'REPUBLICANOS',
+    simbolo: '🏛️',
     nomeCompleto: 'Republicanos',
     numeroEleitoral: 10,
     fundacaoAno: 2005,
@@ -656,6 +663,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'pode',
     sigla: 'PODE',
+    simbolo: '🤝',
     nomeCompleto: 'Podemos (fusão com PSC)',
     numeroEleitoral: 20,
     fundacaoAno: 1995,
@@ -712,6 +720,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'pdt',
     sigla: 'PDT',
+    simbolo: '🌹',
     nomeCompleto: 'Partido Democrático Trabalhista',
     numeroEleitoral: 12,
     fundacaoAno: 1979,
@@ -770,6 +779,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'psb',
     sigla: 'PSB',
+    simbolo: '🕊️',
     nomeCompleto: 'Partido Socialista Brasileiro',
     numeroEleitoral: 40,
     fundacaoAno: 1947,
@@ -827,6 +837,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'psol_rede',
     sigla: 'PSOL / REDE',
+    simbolo: '🌻',
     nomeCompleto: 'Federação PSOL e Rede Sustentabilidade',
     numeroEleitoral: 50,
     fundacaoAno: 2004,
@@ -885,6 +896,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'psdb_cid',
     sigla: 'PSDB / CIDADANIA',
+    simbolo: '🔷',
     nomeCompleto: 'Federação PSDB e Cidadania',
     numeroEleitoral: 45,
     fundacaoAno: 1988,
@@ -942,6 +954,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'novo',
     sigla: 'NOVO',
+    simbolo: '🔶',
     nomeCompleto: 'Partido Novo',
     numeroEleitoral: 30,
     fundacaoAno: 2011,
@@ -999,6 +1012,7 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
   {
     id: 'outros',
     sigla: 'SOLIDARIEDADE / AVANTE',
+    simbolo: '⚡',
     nomeCompleto: 'Solidariedade, Avante e Outras Legendas',
     numeroEleitoral: 77,
     fundacaoAno: 2013,

@@ -32,7 +32,7 @@ import { INITIAL_PARTIES } from '../data/parties';
 const STORAGE_KEY = 'planalto_saves';
 const MAX_SAVES = 5;
 
-function sanitizeGameState(state: GameState): GameState {
+export function sanitizeGameState(state: GameState): GameState {
   if (!state) return state;
 
   state = bindEntityToOffice(state);
@@ -41,7 +41,9 @@ function sanitizeGameState(state: GameState): GameState {
   rehydratePresetTraitsInState(state);
 
   try {
-    localStorage.removeItem('divergencia_game_state');
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      localStorage.removeItem('divergencia_game_state');
+    }
   } catch (e) {}
 
   if (typeof state.debugMode !== 'boolean') {
@@ -729,31 +731,114 @@ export const deleteGame = (id: string): void => {
   }
 };
 
+import bundledBaseGameConfig from '../data/customBaseParameters.json';
+
 export const BASE_GAME_PARAMS_KEY = 'brasim_base_game_parameters_v1';
 
-export const saveBaseGameParameters = (state: GameState): void => {
+let saveBaseGameDebounceTimer: any = null;
+
+export const saveBaseGameParameters = async (state: GameState, immediate: boolean = true): Promise<boolean> => {
   try {
     const sanitizedState = sanitizeGameState(state);
     // Salva a partida ativa em uso
     saveGame(sanitizedState);
-    // Grava como o novo baseline permanente do jogo base
+    // Grava como o novo baseline permanente do jogo base no navegador
     if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
       localStorage.setItem(BASE_GAME_PARAMS_KEY, JSON.stringify(sanitizedState));
     }
+
+    const doServerSync = async (): Promise<boolean> => {
+      if (typeof window !== 'undefined') {
+        try {
+          const res = await fetch('/api/save-base-game', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(sanitizedState)
+          });
+          if (res.ok) {
+            console.log('✅ [Storage] Parâmetros base sincronizados com src/data/customBaseParameters.json para exportação no Vercel!');
+            window.dispatchEvent(new CustomEvent('base-game-saved', { detail: { success: true, timestamp: Date.now() } }));
+            return true;
+          }
+        } catch (err) {
+          console.warn('ℹ️ Servidor de escrita local indisponível; parâmetros mantidos no localStorage e disponíveis para exportação manual.');
+        }
+      }
+      return false;
+    };
+
+    if (immediate) {
+      if (saveBaseGameDebounceTimer) clearTimeout(saveBaseGameDebounceTimer);
+      return await doServerSync();
+    } else {
+      if (saveBaseGameDebounceTimer) clearTimeout(saveBaseGameDebounceTimer);
+      saveBaseGameDebounceTimer = setTimeout(() => {
+        doServerSync();
+      }, 350);
+      return true;
+    }
   } catch (e) {
     console.error('Failed to save base game parameters:', e);
+    return false;
   }
 };
 
 export const getSavedBaseGameParameters = (): GameState | null => {
   try {
-    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
-    const raw = localStorage.getItem(BASE_GAME_PARAMS_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return sanitizeGameState(parsed);
+    // 1. Tenta carregar do localStorage do navegador atual
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(BASE_GAME_PARAMS_KEY);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 2) {
+            return sanitizeGameState(parsed);
+          }
+        } catch (err) {
+          console.error('Erro ao ler BASE_GAME_PARAMS_KEY do localStorage:', err);
+        }
+      }
+    }
+
+    // 2. Se o localStorage estiver limpo (ex: deploy novo no Vercel), usa os parâmetros embutidos no repositório
+    if (bundledBaseGameConfig && typeof bundledBaseGameConfig === 'object' && Object.keys(bundledBaseGameConfig).length > 2) {
+      return sanitizeGameState(bundledBaseGameConfig as any);
+    }
+
+    return null;
   } catch (e) {
     console.error('Failed to load base game parameters:', e);
     return null;
   }
+};
+
+/**
+ * Faz download das configurações completas do jogo base em formato JSON
+ */
+export const downloadBaseGameConfigJson = (state: GameState): void => {
+  try {
+    const sanitized = sanitizeGameState(state);
+    const jsonStr = JSON.stringify(sanitized, null, 2);
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `divergencia_dados_base_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error('Erro ao baixar configurações do jogo base:', e);
+  }
+};
+
+/**
+ * Importa e aplica configurações completas do jogo base a partir de texto JSON
+ */
+export const importBaseGameConfigFromJson = (jsonText: string): GameState => {
+  const parsed = JSON.parse(jsonText);
+  const sanitized = sanitizeGameState(parsed);
+  saveBaseGameParameters(sanitized);
+  return sanitized;
 };

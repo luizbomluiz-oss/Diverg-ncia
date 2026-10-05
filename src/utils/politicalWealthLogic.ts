@@ -293,12 +293,12 @@ export function syncCongressPresidenciesByWealth(state: GameState): {
   });
 
   scoredDeputies.sort((a, b) => b.totalScore - a.totalScore);
-  const bestDep = scoredDeputies[0] || {
+  const bestDep = scoredDeputies[0] || (activeDeputies[0] ? {
     dep: activeDeputies[0],
     partySigla: 'PP',
     personalCash: 42.5,
     totalScore: 100
-  };
+  } : null);
 
   if (bestDep && bestDep.dep) {
     const charId = bestDep.dep.characterId ?? resolveNumericCharacterId(bestDep.dep);
@@ -336,12 +336,12 @@ export function syncCongressPresidenciesByWealth(state: GameState): {
   });
 
   scoredSenators.sort((a, b) => b.totalScore - a.totalScore);
-  const bestSen = scoredSenators[0] || {
+  const bestSen = scoredSenators[0] || (activeSenators[0] ? {
     sen: activeSenators[0],
     partySigla: 'PSD',
     personalCash: 38.0,
     totalScore: 100
-  };
+  } : null);
 
   if (bestSen && bestSen.sen) {
     const charId = bestSen.sen.characterId ?? resolveNumericCharacterId(bestSen.sen);
@@ -357,16 +357,16 @@ export function syncCongressPresidenciesByWealth(state: GameState): {
 
   return {
     camara: {
-      nome: bestDep.dep.nome,
-      characterId: bestDep.dep.characterId || PRESET_CHARACTER_IDS.LIRA,
-      partySigla: bestDep.partySigla,
-      caixa: bestDep.personalCash
+      nome: bestDep?.dep?.nome || 'Arthur Lira',
+      characterId: bestDep?.dep?.characterId || PRESET_CHARACTER_IDS.LIRA,
+      partySigla: bestDep?.partySigla || 'PP',
+      caixa: bestDep?.personalCash || 42.5
     },
     senado: {
-      nome: bestSen.sen.nome,
-      characterId: bestSen.sen.characterId || PRESET_CHARACTER_IDS.PACHECO,
-      partySigla: bestSen.partySigla,
-      caixa: bestSen.personalCash
+      nome: bestSen?.sen?.nome || 'Rodrigo Pacheco',
+      characterId: bestSen?.sen?.characterId || PRESET_CHARACTER_IDS.PACHECO,
+      partySigla: bestSen?.partySigla || 'PSD',
+      caixa: bestSen?.personalCash || 38.0
     }
   };
 }

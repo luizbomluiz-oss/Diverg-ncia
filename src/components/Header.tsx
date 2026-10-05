@@ -15,8 +15,10 @@ import {
   Users,
   Zap,
   Sliders,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Save
 } from 'lucide-react';
+import { saveBaseGameParameters } from '../utils/storage';
 
 interface HeaderProps {
   state: GameState;
@@ -34,6 +36,7 @@ interface HeaderProps {
   onOpenDebugTraitEditor?: () => void;
   onOpenDebugPhotoLibrary?: () => void;
   onOpenUnifiedDebugHub?: () => void;
+  onSaveBaseGame?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -48,7 +51,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenDebugEntityEditor,
   onOpenDebugTraitEditor,
   onOpenDebugPhotoLibrary,
-  onOpenUnifiedDebugHub
+  onOpenUnifiedDebugHub,
+  onSaveBaseGame
 }) => {
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
   
@@ -213,6 +217,33 @@ export const Header: React.FC<HeaderProps> = ({
             <span>PAINEL DEBUG</span>
             <span className="text-[9px] px-1 py-0.2 rounded bg-amber-400 text-slate-950 font-black font-sans leading-none uppercase">
               HUB
+            </span>
+          </button>
+        )}
+
+        {/* Direct Save Base Game Button (Debug) */}
+        {state.debugMode && (
+          <button
+            onClick={() => {
+              sound.playSuccess();
+              if (onSaveBaseGame) {
+                onSaveBaseGame();
+              } else {
+                saveBaseGameParameters(state);
+              }
+            }}
+            style={{
+              background: 'linear-gradient(180deg, #065f46 0%, #064e3b 100%)',
+              border: '1.5px solid #10b981'
+            }}
+            className="h-9 font-bold shadow-[0_0_12px_rgba(16,185,129,0.35)] text-emerald-200 hover:brightness-125 text-xs font-mono px-2.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 select-none shrink-0"
+            title="Grava todas as edições no arquivo do repositório (src/data/customBaseParameters.json) para exportação direta ao Vercel"
+            id="header-save-base-game-btn"
+          >
+            <Save size={13} className="text-emerald-400" />
+            <span>SALVAR BASE</span>
+            <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-400 text-slate-950 font-black font-sans leading-none uppercase">
+              VERCEL
             </span>
           </button>
         )}
