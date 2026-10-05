@@ -1195,26 +1195,23 @@ export const BUILTIN_TRAITS: Record<string, Trait> = {
   },
   teste: {
     id: "teste",
-    name: "TESTE GLOBAL",
+    name: "TESTE",
     category: "personalidade",
     icon: "🌟",
-    description: "Traço de teste salvo em código-fonte direto",
-    statModifiers: {"charisma":3},
-    effects: {"popularSupport":5},
+    description: "Descrição dos efeitos comportamentais e institucionais deste traço.",
+    statModifiers: {},
+    effects: {},
     extraEffects: {}
   },
   fascist: {
-    id: 'fascist',
-    name: 'Fascista',
-    category: 'ideologia',
-    icon: '𓌏▌',
-    description: 'Ultrarradicalismo autoritário, nacionalismo extremado e aversão violenta à oposição democrática.',
-    statModifiers: {
-      strategy: 2,
-      articulation: -4,
-      integrity: -5
-    },
-    effects: { popularSupport: -20, stfOpinion: -35, congressOpinion: -30 }
+    id: "fascist",
+    name: "Fascista",
+    category: "ideologia",
+    icon: "𓌏▌",
+    description: "Ultrarradicalismo autoritário, nacionalismo extremado e aversão violenta à oposição democrática.",
+    statModifiers: {"articulation":-4,"integrity":-5,"strategy":2},
+    effects: {"popularSupport":-20,"congressOpinion":-30,"stfOpinion":-35},
+    extraEffects: {}
   },
   statist: {
     id: 'statist',

@@ -109,6 +109,12 @@ async function startServer() {
         console.log('✅ [Debug Hub] customEntities.json sincronizado nos arquivos do jogo!');
       }
 
+      if (data.events && (Array.isArray(data.events.events) || Array.isArray(data.events.deletedIds))) {
+        const eventsPath = path.resolve(process.cwd(), 'src/data/customEvents.json');
+        fs.writeFileSync(eventsPath, JSON.stringify(data.events, null, 2), 'utf-8');
+        console.log('✅ [Debug Hub] customEvents.json sincronizado nos arquivos do jogo!');
+      }
+
       res.json({ success: true, message: 'Parâmetros gravados nos arquivos do repositório para exportação no Vercel!' });
     } catch (err: any) {
       console.error('❌ Erro ao gravar parâmetros no arquivo:', err);
@@ -235,6 +241,60 @@ async function startServer() {
       list = list.filter(s => s.id !== id);
       fs.writeFileSync(symbolsPath, JSON.stringify(list, null, 2), 'utf-8');
       console.log(`✅ [Debug] Símbolo ${id} removido de src/data/customSymbols.json!`);
+      res.json({ success: true, id });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // API to save an event directly into customEvents.json
+  app.post('/api/save-event', (req, res) => {
+    try {
+      const event = req.body;
+      if (!event || !event.id) return res.status(400).json({ error: 'Evento inválido' });
+      const eventsPath = path.resolve(process.cwd(), 'src/data/customEvents.json');
+      let data: { events: any[]; deletedIds: string[] } = { events: [], deletedIds: [] };
+      if (fs.existsSync(eventsPath)) {
+        try { data = JSON.parse(fs.readFileSync(eventsPath, 'utf-8')); } catch (e) {}
+      }
+      if (!Array.isArray(data.events)) data.events = [];
+      if (!Array.isArray(data.deletedIds)) data.deletedIds = [];
+
+      // Remove dos deletados se estava lá
+      data.deletedIds = data.deletedIds.filter(id => id !== event.id);
+
+      const idx = data.events.findIndex(e => e.id === event.id);
+      if (idx >= 0) data.events[idx] = event;
+      else data.events.push(event);
+
+      fs.writeFileSync(eventsPath, JSON.stringify(data, null, 2), 'utf-8');
+      console.log(`✅ [Debug] Evento "${event.nome || event.id}" salvo em src/data/customEvents.json!`);
+      res.json({ success: true, event });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // API to delete an event directly from customEvents.json
+  app.post('/api/delete-event', (req, res) => {
+    try {
+      const { id } = req.body;
+      if (!id) return res.status(400).json({ error: 'ID inválido' });
+      const eventsPath = path.resolve(process.cwd(), 'src/data/customEvents.json');
+      let data: { events: any[]; deletedIds: string[] } = { events: [], deletedIds: [] };
+      if (fs.existsSync(eventsPath)) {
+        try { data = JSON.parse(fs.readFileSync(eventsPath, 'utf-8')); } catch (e) {}
+      }
+      if (!Array.isArray(data.events)) data.events = [];
+      if (!Array.isArray(data.deletedIds)) data.deletedIds = [];
+
+      data.events = data.events.filter(e => e.id !== id);
+      if (!data.deletedIds.includes(id)) {
+        data.deletedIds.push(id);
+      }
+
+      fs.writeFileSync(eventsPath, JSON.stringify(data, null, 2), 'utf-8');
+      console.log(`✅ [Debug] Evento ${id} removido e registrado em src/data/customEvents.json!`);
       res.json({ success: true, id });
     } catch (err: any) {
       res.status(500).json({ error: err.message });

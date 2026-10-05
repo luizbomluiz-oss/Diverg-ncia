@@ -5,6 +5,7 @@ import {
 import presidentEventsRaw from '../data/eventos/presidente/eventos_presidente.json';
 import governorEventsRaw from '../data/eventos/governador/eventos_governador.json';
 import mayorEventsRaw from '../data/eventos/prefeito/eventos_prefeito.json';
+import customEventsRepo from '../data/customEvents.json';
 
 const CUSTOM_EVENTS_STORAGE_KEY = 'brasim_custom_events_v2';
 const DELETED_EVENTS_STORAGE_KEY = 'brasim_deleted_events_v2';
@@ -58,32 +59,53 @@ export const DEFAULT_ALL_EVENTS: GameEvent[] = [
   ...DEFAULT_MAYOR_EVENTS
 ];
 
+// Eventos e exclusões salvos no repositório do jogo
+const repoCustomEvents: GameEvent[] = (customEventsRepo && Array.isArray((customEventsRepo as any).events))
+  ? (customEventsRepo as any).events
+  : [];
+
+const repoDeletedIds: string[] = (customEventsRepo && Array.isArray((customEventsRepo as any).deletedIds))
+  ? (customEventsRepo as any).deletedIds
+  : [];
+
 /**
- * Lê os eventos customizados salvos no localStorage
+ * Lê os eventos customizados salvos no localStorage + repositório
  */
 export function getSavedCustomEvents(): GameEvent[] {
+  const customMap = new Map<string, GameEvent>();
+  repoCustomEvents.forEach(e => customMap.set(e.id, e));
+
   try {
-    const raw = localStorage.getItem(CUSTOM_EVENTS_STORAGE_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as GameEvent[];
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(CUSTOM_EVENTS_STORAGE_KEY);
+      if (raw) {
+        const local = JSON.parse(raw) as GameEvent[];
+        local.forEach(e => customMap.set(e.id, e));
+      }
+    }
   } catch (e) {
     console.error('Erro ao ler eventos customizados:', e);
-    return [];
   }
+  return Array.from(customMap.values());
 }
 
 /**
- * Lê os IDs de eventos deletados pelo usuário
+ * Lê os IDs de eventos deletados pelo usuário + repositório
  */
 export function getDeletedEventIds(): string[] {
+  const set = new Set<string>(repoDeletedIds);
   try {
-    const raw = localStorage.getItem(DELETED_EVENTS_STORAGE_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as string[];
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(DELETED_EVENTS_STORAGE_KEY);
+      if (raw) {
+        const local = JSON.parse(raw) as string[];
+        local.forEach(id => set.add(id));
+      }
+    }
   } catch (e) {
     console.error('Erro ao ler IDs de eventos deletados:', e);
-    return [];
   }
+  return Array.from(set);
 }
 
 /**
@@ -91,7 +113,9 @@ export function getDeletedEventIds(): string[] {
  */
 export function saveCustomEventsList(events: GameEvent[]): void {
   try {
-    localStorage.setItem(CUSTOM_EVENTS_STORAGE_KEY, JSON.stringify(events));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(CUSTOM_EVENTS_STORAGE_KEY, JSON.stringify(events));
+    }
   } catch (e) {
     console.error('Erro ao salvar eventos customizados:', e);
   }
@@ -102,7 +126,9 @@ export function saveCustomEventsList(events: GameEvent[]): void {
  */
 export function saveDeletedEventIdsList(ids: string[]): void {
   try {
-    localStorage.setItem(DELETED_EVENTS_STORAGE_KEY, JSON.stringify(ids));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(DELETED_EVENTS_STORAGE_KEY, JSON.stringify(ids));
+    }
   } catch (e) {
     console.error('Erro ao salvar lista de deletados:', e);
   }
@@ -159,7 +185,7 @@ export function getGameEventById(eventId: string): GameEvent | undefined {
 }
 
 /**
- * Salva ou atualiza um evento (novo ou edição de existente)
+ * Salva ou atualiza um evento (novo ou edição de existente) e sincroniza nos arquivos do repositório
  */
 export function saveOrUpdateGameEvent(event: GameEvent): void {
   const customEvents = getSavedCustomEvents();
@@ -178,10 +204,21 @@ export function saveOrUpdateGameEvent(event: GameEvent): void {
   }
 
   saveCustomEventsList(customEvents);
+
+  // Sincroniza diretamente nos arquivos do servidor para que fique disponível a TODOS
+  try {
+    if (typeof fetch !== 'undefined') {
+      fetch('/api/save-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(event)
+      }).catch(() => {});
+    }
+  } catch (e) {}
 }
 
 /**
- * Exclui um evento do jogo (seja nativo ou customizado)
+ * Exclui um evento do jogo (seja nativo ou customizado) e sincroniza nos arquivos do repositório
  */
 export function deleteGameEvent(eventId: string): void {
   // 1. Remove da lista de customizados
@@ -194,6 +231,17 @@ export function deleteGameEvent(eventId: string): void {
     deletedIds.push(eventId);
     saveDeletedEventIdsList(deletedIds);
   }
+
+  // Sincroniza com os arquivos do repositório
+  try {
+    if (typeof fetch !== 'undefined') {
+      fetch('/api/delete-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: eventId })
+      }).catch(() => {});
+    }
+  } catch (e) {}
 }
 
 /**
