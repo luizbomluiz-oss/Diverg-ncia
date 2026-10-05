@@ -64,11 +64,17 @@ export const SuplentesDatabaseModal: React.FC<SuplentesDatabaseModalProps> = ({
   const filteredSuplentes = useMemo(() => {
     return sourceList
       .filter(s => {
-        const matchesSearch = 
-          s.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          s.estado.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          (s.biografia && s.biografia.toLowerCase().includes(searchTerm.toLowerCase())) ||
-          (s.historicoPosse && s.historicoPosse.deputadoCassadoNome.toLowerCase().includes(searchTerm.toLowerCase()));
+        const sTerm = (searchTerm || '').toLowerCase();
+        const sNome = (s.nome || '').toLowerCase();
+        const sEstado = (s.estado || s.uf || '').toLowerCase();
+        const sBio = (s.biografia || '').toLowerCase();
+        const sHist = (s.historicoPosse?.deputadoCassadoNome || '').toLowerCase();
+
+        const matchesSearch = !sTerm || 
+          sNome.includes(sTerm) ||
+          sEstado.includes(sTerm) ||
+          sBio.includes(sTerm) ||
+          sHist.includes(sTerm);
 
         const matchesParty = selectedParty === 'todos' || s.partidoId === selectedParty;
         const matchesEstado = selectedEstado === 'todos' || s.estado === selectedEstado;

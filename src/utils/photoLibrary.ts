@@ -1,4 +1,7 @@
 import { GameState, PhotoLibraryItem } from '../types';
+import customPhotosRepo from '../data/customPhotos.json';
+
+const repoCustomPhotos: PhotoLibraryItem[] = Array.isArray(customPhotosRepo) ? (customPhotosRepo as PhotoLibraryItem[]) : [];
 
 /**
  * Catálogo Oficial de Retratos e Fotos Pré-Carregadas no Sistema
@@ -76,19 +79,25 @@ export const BUILTIN_PHOTO_PRESETS: PhotoLibraryItem[] = [
 ];
 
 /**
- * Retorna todas as fotos da biblioteca (fotos oficiais embutidas + fotos customizadas importadas pelo usuário)
+ * Retorna todas as fotos da biblioteca (fotos oficiais embutidas + fotos do repositório + fotos customizadas da sessão)
  */
 export function getAllPhotoLibrary(state?: GameState): PhotoLibraryItem[] {
   const customPhotos = state?.photoLibrary || [];
-  const all = [...BUILTIN_PHOTO_PRESETS, ...customPhotos];
+  const map = new Map<string, PhotoLibraryItem>();
+
+  BUILTIN_PHOTO_PRESETS.forEach(p => map.set(p.id, p));
+  repoCustomPhotos.forEach(p => map.set(p.id, p));
+  customPhotos.forEach(p => map.set(p.id, p));
+
+  let all = Array.from(map.values());
   if (state?.deletedPhotoIds && Array.isArray(state.deletedPhotoIds)) {
-    return all.filter(p => !state.deletedPhotoIds!.includes(p.id));
+    all = all.filter(p => !state.deletedPhotoIds!.includes(p.id));
   }
   return all;
 }
 
 /**
- * Adiciona uma nova foto customizada à biblioteca de fotos do GameState
+ * Adiciona uma nova foto customizada à biblioteca de fotos do GameState e sincroniza nos arquivos do jogo
  */
 export function addPhotoToLibrary(
   state: GameState,
@@ -100,7 +109,7 @@ export function addPhotoToLibrary(
   }
 
   const id = `custom_photo_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
-  next.photoLibrary.push({
+  const newPhotoItem: PhotoLibraryItem = {
     id,
     name: photo.name.trim() || 'Foto Importada',
     url: photo.url.trim(),
@@ -109,13 +118,39 @@ export function addPhotoToLibrary(
     category: photo.category || 'politico',
     addedAt: Date.now(),
     isCustom: true
-  });
+  };
+
+  next.photoLibrary.unshift(newPhotoItem);
+
+  // Sincroniza diretamente no servidor de desenvolvimento
+  try {
+    if (typeof fetch !== 'undefined') {
+      fetch('/api/upload-photo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newPhotoItem.name,
+          dataUrl: newPhotoItem.url,
+          category: newPhotoItem.category,
+          gender: newPhotoItem.gender,
+          tags: newPhotoItem.tags
+        })
+      })
+      .then(res => res.json())
+      .then(resData => {
+        if (resData && resData.url) {
+          newPhotoItem.url = resData.url;
+        }
+      })
+      .catch(() => {});
+    }
+  } catch (e) {}
 
   return next;
 }
 
 /**
- * Remove uma foto da biblioteca (customizada ou nativa)
+ * Remove uma foto da biblioteca (customizada ou nativa) e sincroniza a exclusão
  */
 export function removePhotoFromLibrary(state: GameState, photoId: string): GameState {
   const next: GameState = JSON.parse(JSON.stringify(state));
@@ -126,6 +161,17 @@ export function removePhotoFromLibrary(state: GameState, photoId: string): GameS
   if (!next.deletedPhotoIds.includes(photoId)) {
     next.deletedPhotoIds.push(photoId);
   }
+
+  try {
+    if (typeof fetch !== 'undefined') {
+      fetch('/api/delete-photo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: photoId })
+      }).catch(() => {});
+    }
+  } catch (e) {}
+
   return next;
 }
 

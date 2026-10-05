@@ -3,6 +3,50 @@ import { createServer as createViteServer } from 'vite';
 import fs from 'fs';
 import path from 'path';
 
+function saveBase64Image(dataUrl: string, name: string): string {
+  if (!dataUrl || typeof dataUrl !== 'string') return dataUrl;
+  if (!dataUrl.startsWith('data:image/')) return dataUrl;
+
+  try {
+    const match = dataUrl.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+    if (!match) return dataUrl;
+
+    let ext = match[1].toLowerCase();
+    if (ext === 'jpeg') ext = 'jpg';
+    if (ext === 'svg+xml') ext = 'svg';
+
+    const safeName = (name || 'foto')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 30) || 'foto';
+
+    const filename = `${safeName}_${Date.now()}.${ext}`;
+    const photosDir = path.resolve(process.cwd(), 'public/photos');
+    if (!fs.existsSync(photosDir)) {
+      fs.mkdirSync(photosDir, { recursive: true });
+    }
+
+    const filePath = path.join(photosDir, filename);
+    const buffer = Buffer.from(match[2], 'base64');
+    fs.writeFileSync(filePath, buffer);
+    console.log(`📸 [Foto] Imagem salva fisicamente em public/photos/${filename}`);
+
+    const distPhotosDir = path.resolve(process.cwd(), 'dist/photos');
+    if (fs.existsSync(distPhotosDir)) {
+      fs.writeFileSync(path.join(distPhotosDir, filename), buffer);
+    }
+
+    return `/photos/${filename}`;
+  } catch (err) {
+    console.error('Erro ao salvar imagem base64:', err);
+    return dataUrl;
+  }
+}
+
 function syncTraitToTraitsDataTs(trait: any) {
   try {
     const tsPath = path.resolve(process.cwd(), 'src/data/traitsData.ts');
@@ -115,7 +159,39 @@ async function startServer() {
         console.log('✅ [Debug Hub] customEvents.json sincronizado nos arquivos do jogo!');
       }
 
-      res.json({ success: true, message: 'Parâmetros gravados nos arquivos do repositório para exportação no Vercel!' });
+      // Sincroniza biblioteca de fotos e converte imagens base64 em arquivos estáticos
+      if (Array.isArray(data.photoLibrary)) {
+        const customPhotos = data.photoLibrary.map((item: any) => {
+          if (item.url && item.url.startsWith('data:image/')) {
+            item.url = saveBase64Image(item.url, item.name || 'foto_custom');
+          }
+          return item;
+        });
+
+        const photosJsonPath = path.resolve(process.cwd(), 'src/data/customPhotos.json');
+        fs.writeFileSync(photosJsonPath, JSON.stringify(customPhotos, null, 2), 'utf-8');
+        console.log('✅ [Debug Hub] customPhotos.json sincronizado nos arquivos do jogo!');
+      }
+
+      // Converte fotos base64 de personagens para arquivos estáticos em public/photos/
+      const sanitizeEntityPhoto = (entity: any) => {
+        if (entity && entity.foto && typeof entity.foto === 'string' && entity.foto.startsWith('data:image/')) {
+          entity.foto = saveBase64Image(entity.foto, entity.nome || 'personagem');
+        }
+      };
+
+      if (data.presidente) sanitizeEntityPhoto(data.presidente);
+      if (data.vicePresidente) sanitizeEntityPhoto(data.vicePresidente);
+      if (Array.isArray(data.ministros)) data.ministros.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.deputados)) data.deputados.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.senadores)) data.senadores.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.governadores)) data.governadores.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.bancoSuplentes)) data.bancoSuplentes.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.bancoJuristas)) data.bancoJuristas.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.bancoPgr)) data.bancoPgr.forEach(sanitizeEntityPhoto);
+      if (data.stf && Array.isArray(data.stf.ministros)) data.stf.ministros.forEach(sanitizeEntityPhoto);
+
+      res.json({ success: true, message: 'Parâmetros e fotos gravados nos arquivos do repositório para exportação no Vercel!' });
     } catch (err: any) {
       console.error('❌ Erro ao gravar parâmetros no arquivo:', err);
       res.status(500).json({ success: false, error: err.message });
@@ -296,6 +372,94 @@ async function startServer() {
       fs.writeFileSync(eventsPath, JSON.stringify(data, null, 2), 'utf-8');
       console.log(`✅ [Debug] Evento ${id} removido e registrado em src/data/customEvents.json!`);
       res.json({ success: true, id });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // API to upload and physically save a photo into public/photos/
+  app.post('/api/upload-photo', (req, res) => {
+    try {
+      const { name, dataUrl, category, gender, tags } = req.body;
+      if (!dataUrl) return res.status(400).json({ error: 'URL da foto ausente' });
+
+      let staticUrl = dataUrl;
+      if (dataUrl.startsWith('data:image/')) {
+        staticUrl = saveBase64Image(dataUrl, name || 'foto_custom');
+      }
+
+      const photoItem = {
+        id: `custom_photo_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        name: name || 'Foto Importada',
+        url: staticUrl,
+        category: category || 'politico',
+        gender: gender || 'qualquer',
+        tags: Array.isArray(tags) ? tags : ['custom'],
+        addedAt: Date.now(),
+        isCustom: true
+      };
+
+      const photosJsonPath = path.resolve(process.cwd(), 'src/data/customPhotos.json');
+      let currentPhotos: any[] = [];
+      if (fs.existsSync(photosJsonPath)) {
+        try { currentPhotos = JSON.parse(fs.readFileSync(photosJsonPath, 'utf-8')); } catch (e) {}
+      }
+      if (!Array.isArray(currentPhotos)) currentPhotos = [];
+
+      currentPhotos.unshift(photoItem);
+      fs.writeFileSync(photosJsonPath, JSON.stringify(currentPhotos, null, 2), 'utf-8');
+      console.log(`📸 [Foto] Foto "${photoItem.name}" registrada em customPhotos.json com URL ${photoItem.url}!`);
+
+      res.json({ success: true, photo: photoItem, url: staticUrl });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // API to save a photo item into customPhotos.json
+  app.post('/api/save-photo', (req, res) => {
+    try {
+      const photo = req.body;
+      if (!photo || !photo.url) return res.status(400).json({ error: 'Foto inválida' });
+
+      if (photo.url.startsWith('data:image/')) {
+        photo.url = saveBase64Image(photo.url, photo.name || 'foto_custom');
+      }
+
+      const photosJsonPath = path.resolve(process.cwd(), 'src/data/customPhotos.json');
+      let list: any[] = [];
+      if (fs.existsSync(photosJsonPath)) {
+        try { list = JSON.parse(fs.readFileSync(photosJsonPath, 'utf-8')); } catch (e) {}
+      }
+      if (!Array.isArray(list)) list = [];
+
+      const idx = list.findIndex(p => p.id === photo.id || p.url === photo.url);
+      if (idx >= 0) list[idx] = { ...list[idx], ...photo };
+      else list.unshift(photo);
+
+      fs.writeFileSync(photosJsonPath, JSON.stringify(list, null, 2), 'utf-8');
+      console.log(`📸 [Foto] Foto "${photo.name}" atualizada em customPhotos.json!`);
+      res.json({ success: true, photo });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // API to delete a photo from customPhotos.json
+  app.post('/api/delete-photo', (req, res) => {
+    try {
+      const { id, url } = req.body;
+      const photosJsonPath = path.resolve(process.cwd(), 'src/data/customPhotos.json');
+      let list: any[] = [];
+      if (fs.existsSync(photosJsonPath)) {
+        try { list = JSON.parse(fs.readFileSync(photosJsonPath, 'utf-8')); } catch (e) {}
+      }
+      if (Array.isArray(list)) {
+        list = list.filter(p => p.id !== id && p.url !== url);
+        fs.writeFileSync(photosJsonPath, JSON.stringify(list, null, 2), 'utf-8');
+      }
+      console.log(`📸 [Foto] Foto ${id || url} removida de customPhotos.json!`);
+      res.json({ success: true, id, url });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }

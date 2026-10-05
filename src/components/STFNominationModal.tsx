@@ -87,16 +87,19 @@ export const STFNominationModal: React.FC<STFNominationModalProps> = ({
   const sourceJuristas = (state.bancoJuristas && state.bancoJuristas.length > 0) ? state.bancoJuristas : JURISTAS_DATABASE;
   const juristasFiltrados = sourceJuristas.filter(j => {
     // Não mostrar quem já é ministro ativo do STF
-    const isAlreadyMinister = state.stf.ministros.some(m => m.nome.toLowerCase() === j.nome.toLowerCase());
+    const isAlreadyMinister = state.stf.ministros.some(m => (m.nome || '').toLowerCase() === (j.nome || '').toLowerCase());
     if (isAlreadyMinister) return false;
 
     if (filtroPerfil !== 'todos' && j.perfil !== filtroPerfil) return false;
     if (buscaTexto.trim() !== '') {
       const q = buscaTexto.toLowerCase();
+      const jNome = (j.nome || '').toLowerCase();
+      const jCargo = (j.cargoAtual || '').toLowerCase();
+      const matchTraits = (j.traits || []).some(t => t && t.toLowerCase().includes(q));
       return (
-        j.nome.toLowerCase().includes(q) ||
-        j.cargoAtual.toLowerCase().includes(q) ||
-        j.traits.some(t => t.toLowerCase().includes(q))
+        jNome.includes(q) ||
+        jCargo.includes(q) ||
+        matchTraits
       );
     }
     return true;

@@ -256,8 +256,8 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
   const partyMap = useMemo(() => {
     const map = new Map<string, PoliticalParty>();
     parties.forEach(p => {
-      map.set(p.id.toLowerCase(), p);
-      map.set(p.sigla.toLowerCase(), p);
+      if (p.id) map.set(p.id.toLowerCase(), p);
+      if (p.sigla) map.set(p.sigla.toLowerCase(), p);
     });
     return map;
   }, [parties]);
@@ -278,12 +278,12 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
         id: String(fromPreset.characterId),
         characterId: fromPreset.characterId,
         nome: fromPreset.nome,
-        partidoId: fromPreset.partidoPadrao?.toLowerCase(),
+        partidoId: fromPreset.partidoPadrao ? fromPreset.partidoPadrao.toLowerCase() : undefined,
         partido: fromPreset.partidoPadrao,
         estado: fromPreset.characterId === PRESET_CHARACTER_IDS.LIRA ? 'AL' : 'MG',
         uf: fromPreset.characterId === PRESET_CHARACTER_IDS.LIRA ? 'AL' : 'MG',
         foto: explicitPhoto || (fromPreset.characterId === PRESET_CHARACTER_IDS.LIRA ? '/photos/arthur_lira.jpg' : '/photos/rodrigo_pacheco.jpg'),
-        dna: `char_${fromPreset.apelido.toLowerCase()}`,
+        dna: `char_${(fromPreset.apelido || fromPreset.nome || 'pol').toLowerCase()}`,
         cargo: house === 'camara' ? 'Presidente da Câmara dos Deputados' : 'Presidente do Senado Federal'
       };
     }
@@ -466,10 +466,15 @@ export const PlenarioHemiciclo: React.FC<PlenarioHemicicloProps> = ({
       }
 
       // Check search or filter match
-      const isSearchMatch = searchTerm === '' || 
-        deputy.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        uf.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (party?.sigla || '').toLowerCase().includes(searchTerm.toLowerCase());
+      const sTermLower = (searchTerm || '').toLowerCase();
+      const depNameLower = (deputy?.nome || '').toLowerCase();
+      const depUfLower = (uf || '').toLowerCase();
+      const partySiglaLower = (party?.sigla || '').toLowerCase();
+
+      const isSearchMatch = !sTermLower || 
+        depNameLower.includes(sTermLower) ||
+        depUfLower.includes(sTermLower) ||
+        partySiglaLower.includes(sTermLower);
 
       const isUfMatch = selectedUfFilter === 'TODAS' || uf === selectedUfFilter;
 

@@ -629,8 +629,8 @@ export default function App() {
       const target = e.target as HTMLElement | null;
       const isInputFocused = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
 
-      const keyLower = e.key.toLowerCase();
-      heldKeys.add(keyLower);
+      const keyLower = (e.key || '').toLowerCase();
+      if (keyLower) heldKeys.add(keyLower);
 
       // 1. Verificação Simultânea: Todas as teclas D, E, B, U, G pressionadas juntas
       if (
@@ -677,7 +677,9 @@ export default function App() {
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      heldKeys.delete(e.key.toLowerCase());
+      if (e.key) {
+        heldKeys.delete(e.key.toLowerCase());
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -969,8 +971,8 @@ export default function App() {
 
       // 3. Appoint party minister if offered
       if (agreement.ministerioCedido) {
-        const mNome = agreement.ministerioCedido.ministerioNome;
-        const existingMin = next.ministros.find(m => m.pasta.toLowerCase().includes(mNome.toLowerCase().slice(0, 8)) || m.id === agreement.ministerioCedido.ministerioId);
+        const mNome = (agreement.ministerioCedido.ministerioNome || '').toLowerCase();
+        const existingMin = next.ministros.find(m => (m.pasta || '').toLowerCase().includes(mNome.slice(0, 8)) || m.id === agreement.ministerioCedido.ministerioId);
         if (existingMin) {
           const availableDeps = next.deputados.filter(
             d => d.partidoId === agreement.partidoId && 
@@ -1249,7 +1251,8 @@ export default function App() {
       }
 
       // Party demands and bargaining impacts
-      const demandingParty = next.partidos.find(p => p.exigenciaMinisterio?.toLowerCase() === ministryName.toLowerCase());
+      const ministryClean = (ministryName || '').toLowerCase();
+      const demandingParty = next.partidos.find(p => (p.exigenciaMinisterio || '').toLowerCase() === ministryClean);
       if (demandingParty) {
         if (realCandidate.partidoId === demandingParty.id) {
           demandingParty.lealdade = Math.min(100, demandingParty.lealdade + 25);
@@ -1714,9 +1717,11 @@ export default function App() {
 
         if (fresh.partidos) {
           fresh.partidos.forEach(p => {
-            const isPlayerParty = p.sigla.toLowerCase().includes(pPartyStr) || 
-                                  p.id.toLowerCase() === pPartyStr ||
-                                  pPartyStr.includes(p.sigla.toLowerCase());
+            const pSiglaLower = (p.sigla || '').toLowerCase();
+            const pIdLower = (p.id || '').toLowerCase();
+            const isPlayerParty = (pSiglaLower && pPartyStr && pSiglaLower.includes(pPartyStr)) || 
+                                  pIdLower === pPartyStr ||
+                                  (pSiglaLower && pPartyStr && pPartyStr.includes(pSiglaLower));
             if (isPlayerParty) {
               p.posicaoAtual = 'base';
               p.lealdade = 95;

@@ -220,8 +220,8 @@ export function ReelectionModal({ state, onComplete }: ReelectionModalProps) {
                   Força Eleitoral: <strong className="text-rose-300">{baseForcaOponente}</strong>
                 </div>
                 <div className="mt-1 text-[10px] text-slate-500 flex items-center justify-center gap-1 flex-wrap">
-                  <span>Reputação: {oponente.reputacao}</span>
-                  {state.debugMode && <DebugBadge id={`trait_${oponente.reputacao.toLowerCase().replace(/[^a-z0-9]/g, '_')}`} />}
+                  <span>Reputação: {oponente.reputacao || 'Pragmático'}</span>
+                  {state.debugMode && <DebugBadge id={`trait_${(oponente.reputacao || 'pragmatico').toLowerCase().replace(/[^a-z0-9]/g, '_')}`} />}
                 </div>
               </div>
             </div>
