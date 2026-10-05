@@ -104,6 +104,15 @@ export const DebugSymbolLibraryModal: React.FC<DebugSymbolLibraryModalProps> = (
       category: newCategory
     });
 
+    const addedSymbol = nextState.customSymbols?.[nextState.customSymbols.length - 1];
+    if (addedSymbol && typeof window !== 'undefined') {
+      fetch('/api/save-symbol', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(addedSymbol)
+      }).catch(() => {});
+    }
+
     onUpdateState(nextState);
     sound.playClick();
     if (onToast) onToast(`✨ Símbolo "${newChar}" adicionado à biblioteca com sucesso!`);
@@ -378,6 +387,15 @@ export const DebugSymbolLibraryModal: React.FC<DebugSymbolLibraryModalProps> = (
                     const id = symbolToDelete.id;
                     const char = symbolToDelete.char;
                     setSymbolToDelete(null);
+
+                    if (typeof window !== 'undefined') {
+                      fetch('/api/delete-symbol', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ id })
+                      }).catch(() => {});
+                    }
+
                     const nextState = removeCustomSymbol(state, id);
                     onUpdateState(nextState);
                     sound.playClick();

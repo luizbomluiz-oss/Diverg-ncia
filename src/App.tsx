@@ -395,6 +395,15 @@ export default function App() {
   };
 
   const handleSaveDebugTrait = (trait: Trait) => {
+    // Persiste imediatamente no arquivo físico src/data/customTraits.json
+    if (typeof window !== 'undefined') {
+      fetch('/api/save-trait', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(trait)
+      }).catch(() => {});
+    }
+
     setGameState(prev => {
       if (!prev) return null;
       const next: GameState = {
@@ -411,6 +420,15 @@ export default function App() {
   };
 
   const handleDeleteDebugTrait = (traitId: string) => {
+    // Remove imediatamente do arquivo físico src/data/customTraits.json
+    if (typeof window !== 'undefined') {
+      fetch('/api/delete-trait', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: traitId })
+      }).catch(() => {});
+    }
+
     setGameState(prev => {
       if (!prev) return prev;
       const strId = String(traitId).trim();

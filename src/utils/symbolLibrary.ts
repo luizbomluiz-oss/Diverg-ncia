@@ -1,6 +1,7 @@
 import { GameState, CustomSymbolItem } from '../types';
+import customSymbolsJson from '../data/customSymbols.json';
 
-export const BUILTIN_SYMBOLS: CustomSymbolItem[] = [
+const BASE_SYMBOLS: CustomSymbolItem[] = [
   // 🌟 Virtudes, Honra & Reputação
   { id: 'sym_estrela_ouro', char: '🌟', name: 'Estrela Dourada', category: 'virtude' },
   { id: 'sym_coroa', char: '👑', name: 'Coroa Imperial', category: 'virtude' },
@@ -122,6 +123,11 @@ export const BUILTIN_SYMBOLS: CustomSymbolItem[] = [
   { id: 'sym_bandeira_onu', char: '🇺🇳', name: 'Organização das Nações Unidas', category: 'bandeira' },
   { id: 'sym_bandeira_branca', char: '🏳️', name: 'Bandeira Branca', category: 'bandeira' },
   { id: 'sym_bandeira_pirata', char: '🏴‍☠️', name: 'Bandeira Pirata', category: 'bandeira' }
+];
+
+export const BUILTIN_SYMBOLS: CustomSymbolItem[] = [
+  ...BASE_SYMBOLS,
+  ...(Array.isArray(customSymbolsJson) ? (customSymbolsJson as CustomSymbolItem[]) : [])
 ];
 
 /**

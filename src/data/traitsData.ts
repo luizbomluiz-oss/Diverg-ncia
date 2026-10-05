@@ -1,5 +1,6 @@
 // src/data/traitsData.ts
 import { Trait } from '../types/character';
+import customTraitsJson from './customTraits.json';
 
 /**
  * Mapeamento de Traits Incompatíveis (Polaridades Mutuamente Exclusivas)
@@ -290,7 +291,7 @@ export const TRAIT_ANTAGONISM: Record<string, string[]> = {
   outsider: ['coronel', 'corruptible', 'decano', 'great_articulator']
 };
 
-export const INITIAL_TRAITS: Record<string, Trait> = {
+export const BUILTIN_TRAITS: Record<string, Trait> = {
   dedo_duro: {
     id: 'dedo_duro',
     name: 'Dedo-duro',
@@ -1192,11 +1193,21 @@ export const INITIAL_TRAITS: Record<string, Trait> = {
     },
     effects: { popularSupport: -10, marketConfidence: -35, congressOpinion: -25 }
   },
+  teste: {
+    id: "teste",
+    name: "TESTE GLOBAL",
+    category: "personalidade",
+    icon: "🌟",
+    description: "Traço de teste salvo em código-fonte direto",
+    statModifiers: {"charisma":3},
+    effects: {"popularSupport":5},
+    extraEffects: {}
+  },
   fascist: {
     id: 'fascist',
     name: 'Fascista',
     category: 'ideologia',
-    icon: '🦅',
+    icon: '𓌏▌',
     description: 'Ultrarradicalismo autoritário, nacionalismo extremado e aversão violenta à oposição democrática.',
     statModifiers: {
       strategy: 2,
@@ -1283,4 +1294,13 @@ export const INITIAL_TRAITS: Record<string, Trait> = {
     },
     effects: { popularSupport: 15, congressOpinion: -20 }
   }
+};
+
+/**
+ * Traços iniciais do jogo base, unindo os traços nativos a quaisquer traços adicionados/modificados no repositório.
+ * Desta forma, traços salvos ficam disponíveis nativamente para TODOS os jogadores que acessarem o site.
+ */
+export const INITIAL_TRAITS: Record<string, Trait> = {
+  ...BUILTIN_TRAITS,
+  ...((customTraitsJson as Record<string, Trait>) || {})
 };

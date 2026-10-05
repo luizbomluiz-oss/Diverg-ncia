@@ -1,6 +1,7 @@
 import { PoliticalParty } from '../types';
+import customPartiesJson from './customParties.json';
 
-export const INITIAL_PARTIES: PoliticalParty[] = [
+export const BUILTIN_PARTIES: PoliticalParty[] = [
   {
     id: 'pl',
     sigla: 'PL',
@@ -1067,3 +1068,19 @@ export const INITIAL_PARTIES: PoliticalParty[] = [
     exigenciaMinisterio: 'Secretaria de Relações Institucionais'
   }
 ];
+
+/**
+ * Partidos iniciais do jogo base, unindo os partidos nativos às customizações salvas nos arquivos do projeto.
+ * Fica automaticamente disponível para todos os jogadores que acessarem o site.
+ */
+export const INITIAL_PARTIES: PoliticalParty[] = (() => {
+  const customMap = new Map<string, PoliticalParty>();
+  if (Array.isArray(customPartiesJson)) {
+    customPartiesJson.forEach((p: any) => {
+      if (p && p.id) customMap.set(p.id, p);
+    });
+  }
+  return BUILTIN_PARTIES.map(p => customMap.get(p.id) || p).concat(
+    Array.isArray(customPartiesJson) ? (customPartiesJson as PoliticalParty[]).filter(p => !BUILTIN_PARTIES.some(b => b.id === p.id)) : []
+  );
+})();

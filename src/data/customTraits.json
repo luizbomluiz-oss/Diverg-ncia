@@ -1,0 +1,33 @@
+{
+  "teste": {
+    "id": "teste",
+    "name": "TESTE GLOBAL",
+    "category": "personalidade",
+    "icon": "🌟",
+    "description": "Traço de teste salvo em código-fonte direto",
+    "statModifiers": {
+      "charisma": 3
+    },
+    "effects": {
+      "popularSupport": 5
+    }
+  },
+  "fascist": {
+    "id": "fascist",
+    "name": "Fascista",
+    "category": "ideologia",
+    "icon": "𓌏▌",
+    "description": "Ultrarradicalismo autoritário, nacionalismo extremado e aversão violenta à oposição democrática.",
+    "statModifiers": {
+      "articulation": -4,
+      "integrity": -5,
+      "strategy": 2
+    },
+    "effects": {
+      "popularSupport": -20,
+      "congressOpinion": -30,
+      "stfOpinion": -35
+    },
+    "extraEffects": {}
+  }
+}

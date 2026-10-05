@@ -124,6 +124,14 @@ export const DebugPartyFlagEditorModal: React.FC<DebugPartyFlagEditorModalProps>
           espectro: partyEspectro as any,
           posicaoAtual: partyPosicao as any
         };
+
+        if (typeof window !== 'undefined') {
+          fetch('/api/save-party', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(nextState.partidos[idx])
+          }).catch(() => {});
+        }
       }
     }
 

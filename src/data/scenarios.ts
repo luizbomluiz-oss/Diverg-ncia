@@ -21,6 +21,7 @@ import { getInitialPreexistingSlots } from '../utils/industrySlotLogic';
 import { getPoliticianDynamicAge, getPoliticianDynamicHealth } from '../utils/politicianEvaluator';
 import { bindEntityToOffice } from '../utils/entityResolver';
 import { getSavedBaseGameParameters } from '../utils/storage';
+import customEntitiesJson from './customEntities.json';
 
 export interface PresetScenario {
   id: string;
@@ -611,6 +612,14 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
     if (customBaseParams.photoLibrary) initialGameState.photoLibrary = customBaseParams.photoLibrary;
     if (customBaseParams.customTraits) initialGameState.customTraits = customBaseParams.customTraits;
     if (customBaseParams.customEntities) initialGameState.customEntities = customBaseParams.customEntities;
+    if (Array.isArray(customEntitiesJson) && customEntitiesJson.length > 0) {
+      if (!Array.isArray(initialGameState.customEntities)) initialGameState.customEntities = [];
+      customEntitiesJson.forEach((e: any) => {
+        if (e && !initialGameState.customEntities!.some(c => c.id === e.id)) {
+          initialGameState.customEntities!.push(e);
+        }
+      });
+    }
     if (customBaseParams.characters) {
       initialGameState.characters = {
         ...(initialGameState.characters || {}),
