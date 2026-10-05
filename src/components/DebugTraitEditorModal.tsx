@@ -37,6 +37,8 @@ interface DebugTraitEditorModalProps {
   onClose: () => void;
   onSaveTrait: (trait: Trait) => void;
   onDeleteTrait?: (traitId: string) => void;
+  onRestoreTraits?: () => void;
+  onOpenSymbolLibrary?: (onSelect: (char: string) => void) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -59,12 +61,16 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
   onClose,
   onSaveTrait,
   onDeleteTrait,
+  onRestoreTraits,
+  onOpenSymbolLibrary,
   onToast
 }) => {
   const [activeTab, setActiveTab] = useState<'editor' | 'library' | 'json'>('editor');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
   const [copied, setCopied] = useState(false);
+  const [traitToDelete, setTraitToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
 
   // Form State
   const [isEditingExisting, setIsEditingExisting] = useState(false);
@@ -93,7 +99,7 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
 
   const allTraits = useMemo(() => {
     return getAllAvailableTraits(state);
-  }, [state, state.customTraits]);
+  }, [state, state.customTraits, state.deletedTraitIds]);
 
   // Load selected trait into form
   const loadTraitIntoForm = (idToLoad: string) => {
@@ -207,7 +213,8 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
 
   const handleSave = () => {
     if (!name.trim()) {
-      alert('Por favor, informe um nome para o traço.');
+      sound.playError();
+      if (onToast) onToast('⚠️ Por favor, informe um nome para o traço antes de salvar.');
       return;
     }
     sound.playClick();
@@ -360,24 +367,39 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-mono font-bold text-amber-400 uppercase mb-1">
-                      Ícone / Emoji
-                    </label>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-mono font-bold text-amber-400 uppercase">
+                        Símbolo / Ícone do Traço
+                      </label>
+                      {onOpenSymbolLibrary && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenSymbolLibrary((sym) => setIcon(sym))}
+                          className="text-[10px] font-mono text-amber-400 hover:text-amber-300 underline cursor-pointer flex items-center gap-1"
+                        >
+                          <Sparkles size={11} />
+                          <span>Abrir Biblioteca</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-14 h-12 rounded-xl bg-black/60 border-2 border-amber-500/50 flex items-center justify-center text-3xl shadow-inner shrink-0">
+                        {icon}
+                      </div>
                       <input
                         type="text"
                         value={icon}
                         onChange={e => setIcon(e.target.value)}
-                        className="w-14 text-center bg-[#1c1109] border border-[#3d2512] rounded p-2 text-sm focus:outline-none focus:border-amber-500"
+                        className="w-16 text-center bg-[#1c1109] border border-[#3d2512] rounded p-2 text-xl focus:outline-none focus:border-amber-500 font-mono"
                         maxLength={4}
                       />
                       <div className="flex flex-wrap gap-1 flex-1">
-                        {PRESET_ICONS.slice(0, 8).map(emo => (
+                        {PRESET_ICONS.slice(0, 10).map(emo => (
                           <button
                             key={emo}
                             type="button"
                             onClick={() => setIcon(emo)}
-                            className="p-1 rounded bg-[#24160d] hover:bg-[#3d2512] text-xs border border-amber-900/40"
+                            className="p-1 rounded bg-[#24160d] hover:bg-[#3d2512] text-base border border-amber-900/40 hover:scale-110 transition-transform cursor-pointer"
                           >
                             {emo}
                           </button>
@@ -609,8 +631,10 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
                   {/* Rendered Badge & Card */}
                   <div className="bg-[#24160d] border border-[#c5a059]/40 rounded-lg p-3.5 space-y-2">
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl">{icon}</span>
+                      <div className="flex items-center gap-3">
+                        <div className="w-14 h-14 rounded-xl bg-black/60 border-2 border-amber-500/50 flex items-center justify-center text-3xl sm:text-4xl shadow-md shrink-0">
+                          {icon}
+                        </div>
                         <div>
                           <h4 className="font-serif font-bold text-sm text-amber-200">
                             {name || 'Nome do Traço'}
@@ -665,19 +689,16 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
                 </div>
 
                 {/* Delete / Actions */}
-                {isCustomTrait && onDeleteTrait && (
+                {onDeleteTrait && traitId && (
                   <button
                     type="button"
                     onClick={() => {
-                      if (confirm(`Deseja excluir o traço customizado "${name}"?`)) {
-                        onDeleteTrait(traitId);
-                        handleStartNewTrait();
-                      }
+                      setTraitToDelete({ id: traitId, name: name || traitId });
                     }}
-                    className="w-full py-2 rounded bg-red-950/60 hover:bg-red-900 border border-red-700 text-red-300 text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
+                    className="w-full py-2.5 rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-700 text-red-200 hover:text-red-100 text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
                   >
                     <Trash2 size={14} />
-                    <span>Excluir Traço Customizado</span>
+                    <span>Excluir Traço do Jogo</span>
                   </button>
                 )}
               </div>
@@ -726,22 +747,43 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
                 </div>
               </div>
 
+              {/* Deleted Traits Restore Banner */}
+              {state.deletedTraitIds && state.deletedTraitIds.length > 0 && onRestoreTraits && (
+                <div className="p-3 rounded-lg bg-amber-950/40 border border-amber-600/50 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-mono">
+                  <div className="flex items-center gap-2 text-amber-300">
+                    <span>⚠️</span>
+                    <span>Há <strong>{state.deletedTraitIds.length}</strong> traço(s) excluído(s) do jogo.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowRestoreConfirm(true);
+                    }}
+                    className="px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold uppercase text-[11px] transition-all cursor-pointer"
+                  >
+                    Restaurar Traços Excluídos
+                  </button>
+                </div>
+              )}
+
               {/* Grid of Traits */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {filteredTraits.map(t => {
+                {filteredTraits.map((t, idx) => {
                   const isCustom = Boolean(state.customTraits && state.customTraits[t.id]);
                   return (
                     <div
-                      key={t.id}
+                      key={`trait-card-${t.id || 'trait'}-${idx}`}
                       onClick={() => loadTraitIntoForm(t.id)}
-                      className="bg-[#180f08] hover:bg-[#24160d] border border-[#3d2512] hover:border-[#d4af37] p-3 rounded-lg cursor-pointer transition-all flex flex-col justify-between group"
+                      className="bg-[#180f08] hover:bg-[#24160d] border border-[#3d2512] hover:border-[#d4af37] p-3 rounded-lg cursor-pointer transition-all flex flex-col justify-between group relative"
                     >
                       <div className="space-y-1.5">
                         <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-lg">{t.icon || '🌟'}</span>
-                            <div>
-                              <h4 className="font-serif font-bold text-xs text-amber-200 group-hover:text-amber-300">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-11 h-11 rounded-lg bg-black/60 border border-amber-500/40 flex items-center justify-center text-2xl sm:text-3xl shrink-0 shadow-inner group-hover:scale-110 transition-transform">
+                              {t.icon || '🌟'}
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="font-serif font-bold text-xs text-amber-200 group-hover:text-amber-300 truncate">
                                 {t.name}
                               </h4>
                               <span className={`text-[9px] font-mono px-1 py-0.2 rounded border ${getCategoryBadgeColor(t.category)}`}>
@@ -749,15 +791,30 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
                               </span>
                             </div>
                           </div>
-                          {isCustom ? (
-                            <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-600 font-bold">
-                              Custom
-                            </span>
-                          ) : (
-                            <span className="text-[9px] font-mono text-slate-500">
-                              #{t.id}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isCustom ? (
+                              <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-600 font-bold">
+                                Custom
+                              </span>
+                            ) : (
+                              <span className="text-[9px] font-mono text-slate-500">
+                                #{t.id}
+                              </span>
+                            )}
+                            {onDeleteTrait && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setTraitToDelete({ id: t.id, name: t.name });
+                                }}
+                                className="p-1 rounded bg-red-950/60 hover:bg-red-900 text-red-400 hover:text-red-200 border border-red-900/60 transition-colors ml-1 cursor-pointer"
+                                title="Excluir este traço do jogo"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         <p className="text-[11px] text-slate-400 font-sans line-clamp-2 leading-relaxed">
@@ -820,6 +877,117 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
             </button>
           </div>
         </div>
+        {/* In-App Confirmation Modal: Delete Trait */}
+        {traitToDelete && (
+          <div 
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-150"
+            onClick={(e) => { e.stopPropagation(); setTraitToDelete(null); }}
+          >
+            <div 
+              className="bg-[#180e08] border-2 border-red-600/90 rounded-xl p-5 max-w-md w-full shadow-2xl space-y-4 text-slate-100 relative"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3 text-red-400">
+                <div className="p-2.5 rounded-lg bg-red-950/90 border border-red-700/80 text-red-300">
+                  <Trash2 size={22} />
+                </div>
+                <div>
+                  <h3 className="font-serif font-bold text-base text-red-200">Excluir Traço do Jogo?</h3>
+                  <p className="text-xs text-red-400/90 font-mono">Remoção permanente da simulação</p>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-[#0e0704] border border-red-900/50 text-xs font-mono space-y-1.5">
+                <div>Traço: <strong className="text-amber-300">{traitToDelete.name}</strong></div>
+                <div>ID: <strong className="text-slate-300">#{traitToDelete.id}</strong></div>
+                <p className="text-[11px] text-slate-400 pt-1 border-t border-red-950/60 leading-relaxed">
+                  O traço será retirado de todas as listas e seletores, e desvinculado de todas as autoridades e personagens que o possuem no jogo.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setTraitToDelete(null)}
+                  className="px-4 py-2 rounded-lg bg-[#2c1d11] hover:bg-[#3d2817] text-slate-300 text-xs font-bold border border-slate-700 transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = traitToDelete.id;
+                    const tName = traitToDelete.name;
+                    setTraitToDelete(null);
+                    if (onDeleteTrait) {
+                      onDeleteTrait(id);
+                      sound.playClick();
+                      if (onToast) onToast(`🗑️ Traço "${tName}" excluído do jogo com sucesso!`);
+                      handleStartNewTrait();
+                    }
+                  }}
+                  className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-bold transition-all cursor-pointer shadow-lg flex items-center gap-1.5"
+                >
+                  <Trash2 size={14} />
+                  <span>Confirmar Exclusão</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* In-App Confirmation Modal: Restore All Deleted Traits */}
+        {showRestoreConfirm && (
+          <div 
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-150"
+            onClick={(e) => { e.stopPropagation(); setShowRestoreConfirm(false); }}
+          >
+            <div 
+              className="bg-[#180e08] border-2 border-amber-600/90 rounded-xl p-5 max-w-md w-full shadow-2xl space-y-4 text-slate-100 relative"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3 text-amber-400">
+                <div className="p-2.5 rounded-lg bg-amber-950/90 border border-amber-700/80 text-amber-300">
+                  <Zap size={22} />
+                </div>
+                <div>
+                  <h3 className="font-serif font-bold text-base text-amber-200">Restaurar Traços Excluídos?</h3>
+                  <p className="text-xs text-amber-400/90 font-mono">Recuperação de traços originais</p>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-[#0e0704] border border-amber-900/50 text-xs font-mono space-y-1.5">
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  Todos os <strong>{state.deletedTraitIds?.length || 0}</strong> traços excluídos retornarão à biblioteca do jogo e estarão novamente disponíveis para todos os políticos.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRestoreConfirm(false)}
+                  className="px-4 py-2 rounded-lg bg-[#2c1d11] hover:bg-[#3d2817] text-slate-300 text-xs font-bold border border-slate-700 transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRestoreConfirm(false);
+                    if (onRestoreTraits) {
+                      onRestoreTraits();
+                      sound.playClick();
+                      if (onToast) onToast('🔄 Todos os traços foram restaurados com sucesso!');
+                    }
+                  }}
+                  className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-black transition-all cursor-pointer shadow-lg flex items-center gap-1.5 uppercase font-mono"
+                >
+                  <span>Confirmar Restauração</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

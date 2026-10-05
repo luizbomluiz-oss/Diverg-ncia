@@ -32,7 +32,7 @@ import {
   listAllEntitiesInGameState,
   createEntityInGameState
 } from '../utils/entityDebugger';
-import { getAllAvailableTraits, getTraitDefinition, openDebugTraitEditor } from '../utils/traitEvaluator';
+import { getAllAvailableTraits, getTraitDefinition, openDebugTraitEditor, normalizeTraitId } from '../utils/traitEvaluator';
 import { openDebugPhotoLibrary } from '../utils/photoLibrary';
 import { sound } from '../utils/audio';
 
@@ -43,6 +43,7 @@ interface DebugEntityEditorModalProps {
   onClose: () => void;
   onSave: (category: EntityDebugCategory, entityId: string | number, updated: EditableEntityFields) => void;
   onCreateEntity?: (newEntity: EditableEntityFields, targetRole: { type: any; detail?: string }) => void;
+  onDeleteEntity?: (entityId: string | number) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -79,6 +80,7 @@ export const DebugEntityEditorModal: React.FC<DebugEntityEditorModalProps> = ({
   onClose,
   onSave,
   onCreateEntity,
+  onDeleteEntity,
   onToast
 }) => {
   const [activeTab, setActiveTab] = useState<'form' | 'list' | 'json'>('form');
@@ -86,6 +88,7 @@ export const DebugEntityEditorModal: React.FC<DebugEntityEditorModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [traitSearch, setTraitSearch] = useState('');
   const [entitySearch, setEntitySearch] = useState('');
+  const [entityToDelete, setEntityToDelete] = useState<{ id: string | number; name: string } | null>(null);
 
   // Target Role Binding for Creation
   const [targetRoleType, setTargetRoleType] = useState<
@@ -102,7 +105,8 @@ export const DebugEntityEditorModal: React.FC<DebugEntityEditorModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      alert('Por favor, selecione uma imagem válida (JPG, PNG, WEBP).');
+      sound.playError();
+      if (onToast) onToast('⚠️ Por favor, selecione uma imagem válida (JPG, PNG, WEBP).');
       return;
     }
     const reader = new FileReader();
@@ -655,19 +659,19 @@ export const DebugEntityEditorModal: React.FC<DebugEntityEditorModalProps> = ({
 
                   {/* Active Traits Badges */}
                   <div className="flex flex-wrap gap-1.5">
-                    {formData.traits.map(tId => {
-                      const tDef = getTraitDefinition(tId, state);
+                    {Array.from(new Set((formData.traits || []).map(normalizeTraitId))).map((tIdStr: string, idx: number) => {
+                      const tDef = getTraitDefinition(tIdStr, state);
                       return (
                         <span 
-                          key={tId}
-                          className="px-2 py-1 rounded bg-[#2c1d11] text-amber-300 border border-amber-500/40 text-xs font-mono flex items-center gap-1.5 shadow-sm"
+                          key={`debug-trait-${tIdStr}_${idx}`}
+                          className="px-3 py-1.5 rounded-lg bg-[#2c1d11] text-amber-300 border border-amber-500/40 text-xs font-mono flex items-center gap-2 shadow-sm"
                         >
-                          <span>{tDef.icon || '🌟'}</span>
-                          <span>{tDef.name}</span>
+                          <span className="text-xl sm:text-2xl leading-none">{tDef.icon || '🌟'}</span>
+                          <span className="font-bold">{tDef.name}</span>
                           <button
                             type="button"
-                            onClick={() => handleRemoveTrait(tId)}
-                            className="hover:text-red-400 text-slate-400 ml-1 cursor-pointer"
+                            onClick={() => handleRemoveTrait(tIdStr)}
+                            className="hover:text-red-400 text-slate-400 ml-1.5 cursor-pointer text-sm font-bold"
                           >
                             &times;
                           </button>
@@ -806,9 +810,25 @@ export const DebugEntityEditorModal: React.FC<DebugEntityEditorModalProps> = ({
                       </div>
                     </div>
 
-                    <span className="text-xs text-amber-400 font-bold group-hover:translate-x-1 transition-transform">
-                      ✏️
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs text-amber-400 font-bold group-hover:translate-x-0.5 transition-transform">
+                        ✏️
+                      </span>
+                      {onDeleteEntity && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const targetId = ent.characterId || ent.id;
+                            setEntityToDelete({ id: targetId, name: ent.nome });
+                          }}
+                          className="p-1 rounded bg-red-950/60 hover:bg-red-900 text-red-400 hover:text-red-200 border border-red-900/60 transition-colors ml-1 cursor-pointer"
+                          title="Excluir esta entidade do jogo"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -844,6 +864,19 @@ export const DebugEntityEditorModal: React.FC<DebugEntityEditorModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {!isCreatingNew && onDeleteEntity && (formData.characterId || formData.id) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const targetId = formData.characterId || formData.id;
+                  setEntityToDelete({ id: targetId, name: formData.nome });
+                }}
+                className="px-3.5 py-2 rounded text-xs font-bold bg-red-950/80 hover:bg-red-900 text-red-200 border border-red-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow"
+              >
+                <Trash2 size={14} />
+                <span>Excluir Entidade</span>
+              </button>
+            )}
             <button
               onClick={onClose}
               className="px-3.5 py-2 rounded text-xs font-bold bg-[#2c1d11] hover:bg-[#3d2817] text-slate-300 border border-slate-700 transition-colors cursor-pointer"
@@ -859,6 +892,65 @@ export const DebugEntityEditorModal: React.FC<DebugEntityEditorModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* In-App Confirmation Modal: Delete Entity */}
+        {entityToDelete && (
+          <div 
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-150"
+            onClick={(e) => { e.stopPropagation(); setEntityToDelete(null); }}
+          >
+            <div 
+              className="bg-[#180e08] border-2 border-red-600/90 rounded-xl p-5 max-w-md w-full shadow-2xl space-y-4 text-slate-100 relative"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3 text-red-400">
+                <div className="p-2.5 rounded-lg bg-red-950/90 border border-red-700/80 text-red-300">
+                  <Trash2 size={22} />
+                </div>
+                <div>
+                  <h3 className="font-serif font-bold text-base text-red-200">Excluir Personagem / Entidade?</h3>
+                  <p className="text-xs text-red-400/90 font-mono">Remoção permanente da simulação</p>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-[#0e0704] border border-red-900/50 text-xs font-mono space-y-1.5">
+                <div>Personagem: <strong className="text-amber-300">{entityToDelete.name}</strong></div>
+                <div>ID: <strong className="text-slate-300">#{entityToDelete.id}</strong></div>
+                <p className="text-[11px] text-slate-400 pt-1 border-t border-red-950/60 leading-relaxed">
+                  Esta autoridade será removida das listas de cargos, bancos de suplentes/juristas e não participará mais dos eventos do jogo.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEntityToDelete(null)}
+                  className="px-4 py-2 rounded-lg bg-[#2c1d11] hover:bg-[#3d2817] text-slate-300 text-xs font-bold border border-slate-700 transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = entityToDelete.id;
+                    const entName = entityToDelete.name;
+                    setEntityToDelete(null);
+                    if (onDeleteEntity) {
+                      onDeleteEntity(targetId);
+                      sound.playClick();
+                      if (onToast) onToast(`🗑️ Entidade "${entName}" excluída do jogo!`);
+                      onClose();
+                    }
+                  }}
+                  className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-bold transition-all cursor-pointer shadow-lg flex items-center gap-1.5"
+                >
+                  <Trash2 size={14} />
+                  <span>Confirmar Exclusão</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

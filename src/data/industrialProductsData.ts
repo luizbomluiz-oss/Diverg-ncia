@@ -405,10 +405,17 @@ export function calculateIndustrialProductPrice(
     impostoIndustria?: number;
     impostoRenda?: number;
     impostoUnicoAtivo?: boolean;
+    customProdutosParametros?: Record<string, any>;
   } = 33.0,
   monthlyInflationPct: number = 0.35,
-  cumulativePriceIndex?: number
+  cumulativePriceIndex?: number,
+  customProductOverrides?: Record<string, any>
 ): CalculatedProductPrice {
+  const overrides = customProductOverrides || (typeof taxRateOrState === 'object' && taxRateOrState?.customProdutosParametros ? taxRateOrState.customProdutosParametros : undefined);
+  const customParam = overrides?.[product.id];
+
+  const effectiveBasePrice = customParam?.precoBaseUnitario ?? product.precoBaseUnitario;
+
   const segment = segments.find(s => s.id === product.segmentoId);
   const priceIndex = segment ? segment.indicePreco : 100;
   
@@ -468,13 +475,13 @@ export function calculateIndustrialProductPrice(
     subsidyDiscount = Math.min(0.30, subsidyDiscount + upstreamDiscount);
   }
 
-  const precoCalculado = product.precoBaseUnitario * indMultiplier * taxMultiplier * infMultiplier * (1 - subsidyDiscount);
+  const precoCalculado = effectiveBasePrice * indMultiplier * taxMultiplier * infMultiplier * (1 - subsidyDiscount);
   const precoAtualUnitario = Math.max(1, Number(precoCalculado.toFixed(2)));
-  const variacaoPct = Number((((precoAtualUnitario - product.precoBaseUnitario) / product.precoBaseUnitario) * 100).toFixed(1));
+  const variacaoPct = Number((((precoAtualUnitario - effectiveBasePrice) / effectiveBasePrice) * 100).toFixed(1));
 
   // Determine monthly spending per class using perfilConsumo directly or fallback to consumoMensalPorClasse
-  const perfil = product.perfilConsumo;
-  const consumo = product.consumoMensalPorClasse;
+  const perfil = customParam?.perfilConsumo || product.perfilConsumo;
+  const consumo = customParam?.consumoMensalPorClasse || product.consumoMensalPorClasse;
 
   const gastosMensaisPorClasse = {
     classe_e: Math.round(precoAtualUnitario * (consumo ? consumo.classe_e : (perfil ? perfil.classeE * 10 : 1))),

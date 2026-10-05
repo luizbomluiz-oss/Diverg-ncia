@@ -1001,7 +1001,9 @@ export function createEntityInGameState(
         partido: baseEntityData.partido,
         uf: baseEntityData.uf || 'SP',
         foto: baseEntityData.foto,
-        idade: baseEntityData.idade || 52,
+        idade: baseEntityData.idade || 50,
+        idadeInicial: baseEntityData.idade || 50,
+        anoNascimento: 2026 - (baseEntityData.idade || 50),
         competencia: baseEntityData.competencia ?? 65,
         traits: baseEntityData.traits,
         biografia: baseEntityData.biografia || 'Candidato no Banco de Governadores.'

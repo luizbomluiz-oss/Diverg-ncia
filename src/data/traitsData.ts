@@ -713,7 +713,7 @@ export const INITIAL_TRAITS: Record<string, Trait> = {
     effects: { congressOpinion: 20 }
   },
   orador_nato: {
-    id: 'master_orator',
+    id: 'orador_nato',
     name: 'Orador Nato',
     category: 'personalidade',
     icon: '📢',
@@ -939,7 +939,7 @@ export const INITIAL_TRAITS: Record<string, Trait> = {
     }
   },
   ex_magistrado: {
-    id: 'magistrate',
+    id: 'ex_magistrado',
     name: 'Ex-Magistrado',
     category: 'profession',
     icon: '⚖️',

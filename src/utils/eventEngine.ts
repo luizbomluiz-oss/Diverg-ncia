@@ -352,6 +352,31 @@ export function applyGameEventDecision(
     next.pontosPoder = Math.max(0, (next.pontosPoder || 0) + e.pontosPoder);
   }
 
+  // 5.1 Efeitos Interpessoais entre Personagens (Afeto / Lealdade)
+  if (e.efeitoRelacaoPersonagens) {
+    processInterpersonalRelationEffect(next, e.efeitoRelacaoPersonagens);
+  }
+
+  // 5.2 Efeitos de Ação Fatal / Crítica (Assassinato / Prisão / Cassação)
+  if (e.efeitoAcaoFatalPersonagem) {
+    processFatalActionEffect(next, e.efeitoAcaoFatalPersonagem);
+  }
+
+  // 5.3 Surgimento / Posse de Personagem em Cargo Específico
+  if (e.surgirPersonagemEmCargo) {
+    processCharacterSpawnEffect(next, e.surgirPersonagemEmCargo);
+  }
+
+  // 5.4 Efeito de Notoriedade Política, Tentativa de Golpe e Concessão de Buffs
+  if (e.efeitoNotoriedadeGolpe) {
+    processNotorietyCoupEffect(next, e.efeitoNotoriedadeGolpe);
+  }
+
+  // 5.5 Mudar Personagem Jogável (Passar a Jogar com o Personagem - Legado)
+  if (e.mudarPersonagemJogavel) {
+    processSwitchPlayableCharacterEffect(next, e.personagemJogavelAlvoId);
+  }
+
   // 6. Processar Disparo de Gatilhos para Outros Eventos (Event Chains)
   const triggers = option.disparaGatilhos;
   if (triggers) {
@@ -430,4 +455,372 @@ export function applyGameEventDecision(
     optionText: option.texto || option.nome || '',
     title: decision.titulo
   };
+}
+
+/**
+ * Busca uma entidade por ID, nome, cargo ou escolhe aleatoriamente
+ */
+export function findEntityByIdOrRole(state: GameState, idOrRole?: string | number): any | null {
+  if (!state) return null;
+
+  if (idOrRole === 'presidente' && state.presidente) return state.presidente;
+  if (idOrRole === 'pgr' && state.pgr) return state.pgr;
+
+  const allList: any[] = [];
+  if (state.presidente) allList.push(state.presidente);
+  if (state.pgr) allList.push(state.pgr);
+  if (Array.isArray(state.ministros)) allList.push(...state.ministros);
+  if (Array.isArray(state.deputados)) allList.push(...state.deputados);
+  if (Array.isArray(state.senadores)) allList.push(...state.senadores);
+  if (Array.isArray(state.governadores)) allList.push(...state.governadores);
+  if (state.stf && Array.isArray(state.stf.ministros)) allList.push(...state.stf.ministros);
+  if (Array.isArray(state.bancoSuplentes)) allList.push(...state.bancoSuplentes);
+  if (Array.isArray(state.bancoJuristas)) allList.push(...state.bancoJuristas);
+  if (state.prefeitos && typeof state.prefeitos === 'object') {
+    allList.push(...Object.values(state.prefeitos));
+  }
+
+  if (!idOrRole || idOrRole === 'aleatorio') {
+    if (allList.length === 0) return null;
+    const randomIndex = Math.floor(Math.random() * allList.length);
+    return allList[randomIndex];
+  }
+
+  const strId = String(idOrRole).toLowerCase();
+  return allList.find(e => 
+    String(e.id || '').toLowerCase() === strId ||
+    String(e.characterId || '').toLowerCase() === strId ||
+    (e.nome && e.nome.toLowerCase().includes(strId))
+  ) || allList[0] || null;
+}
+
+/**
+ * Processa alterações de relação / afeto / lealdade entre Personagem A e Personagem B
+ */
+export function processInterpersonalRelationEffect(state: GameState, effect: any): void {
+  if (!effect) return;
+
+  const entA = findEntityByIdOrRole(state, effect.personagemAId);
+  const entB = findEntityByIdOrRole(state, effect.personagemBId);
+
+  if (entA && effect.alterarLealdadeA !== undefined) {
+    const val = Number(effect.alterarLealdadeA);
+    if (typeof entA.fidelidadeGoverno === 'number') entA.fidelidadeGoverno = Math.max(0, Math.min(100, entA.fidelidadeGoverno + val));
+    if (typeof entA.lealdade === 'number') entA.lealdade = Math.max(0, Math.min(100, entA.lealdade + val));
+    if (typeof entA.alinhamentoGoverno === 'number') entA.alinhamentoGoverno = Math.max(0, Math.min(100, entA.alinhamentoGoverno + val));
+  }
+
+  if (entB && effect.alterarLealdadeB !== undefined) {
+    const val = Number(effect.alterarLealdadeB);
+    if (typeof entB.fidelidadeGoverno === 'number') entB.fidelidadeGoverno = Math.max(0, Math.min(100, entB.fidelidadeGoverno + val));
+    if (typeof entB.lealdade === 'number') entB.lealdade = Math.max(0, Math.min(100, entB.lealdade + val));
+    if (typeof entB.alinhamentoGoverno === 'number') entB.alinhamentoGoverno = Math.max(0, Math.min(100, entB.alinhamentoGoverno + val));
+  }
+
+  if (entA && entB && effect.alterarAfeto !== undefined) {
+    const val = Number(effect.alterarAfeto);
+    if (typeof entA.relacaoPresidente === 'number') entA.relacaoPresidente = Math.max(0, Math.min(100, entA.relacaoPresidente + val));
+    if (typeof entB.relacaoPresidente === 'number') entB.relacaoPresidente = Math.max(0, Math.min(100, entB.relacaoPresidente + val));
+  }
+}
+
+/**
+ * Processa ações críticas / fatas (assassinato, morte misteriosa, prisão, cassação, demissão)
+ */
+export function processFatalActionEffect(state: GameState, effect: any): void {
+  if (!effect || !effect.tipoAcao || effect.tipoAcao === 'nenhuma') return;
+
+  const targetB = findEntityByIdOrRole(state, effect.personagemAlvoId);
+  if (!targetB) return;
+
+  const bNome = targetB.nome || targetB.name || 'Figura Pública';
+  const tipo = effect.tipoAcao;
+
+  if (!state.noticiasRecentes) state.noticiasRecentes = [];
+
+  if (tipo === 'assassinato' || tipo === 'morte_misteriosa') {
+    targetB.falecido = true;
+    targetB.causaMorte = tipo === 'assassinato' ? 'Atentado / Assassinato Político' : 'Morte Misteriosa';
+
+    state.noticiasRecentes.unshift({
+      manchete: `🚨 NOTÍCIA BOMBÁSTICA: Atentado fatal contra ${bNome} provoca comoção nacional!`,
+      jornal: 'Folha de Brasília',
+      tipo: 'ruim'
+    });
+
+    // Remove das listas ativas para abrir vaga
+    if (Array.isArray(state.ministros)) {
+      state.ministros = state.ministros.filter(m => m.id !== targetB.id && m.nome !== bNome);
+    }
+    if (state.stf && Array.isArray(state.stf.ministros)) {
+      const beforeCount = state.stf.ministros.length;
+      state.stf.ministros = state.stf.ministros.filter(j => j.id !== targetB.id && j.nome !== bNome);
+      if (beforeCount > state.stf.ministros.length) {
+        state.stf.vagasAbertas = (state.stf.vagasAbertas || 0) + 1;
+      }
+    }
+  } else if (tipo === 'prisao' || tipo === 'cassacao' || tipo === 'demissao' || tipo === 'renuncia') {
+    targetB.cassado = true;
+    targetB.preso = tipo === 'prisao';
+
+    state.noticiasRecentes.unshift({
+      manchete: `⚡ DECISÃO CRÍTICA: ${bNome} é oficialmente afastado(a) de suas funções públicas!`,
+      jornal: 'Diário Oficial da União',
+      tipo: 'ruim'
+    });
+
+    if (Array.isArray(state.ministros)) {
+      state.ministros = state.ministros.filter(m => m.id !== targetB.id && m.nome !== bNome);
+    }
+    if (state.stf && Array.isArray(state.stf.ministros)) {
+      const beforeCount = state.stf.ministros.length;
+      state.stf.ministros = state.stf.ministros.filter(j => j.id !== targetB.id && j.nome !== bNome);
+      if (beforeCount > state.stf.ministros.length) {
+        state.stf.vagasAbertas = (state.stf.vagasAbertas || 0) + 1;
+      }
+    }
+  }
+}
+
+/**
+ * Processa o surgimento / posse imediata de um personagem em determinado cargo
+ */
+export function processCharacterSpawnEffect(state: GameState, spawn: any): void {
+  if (!spawn || !spawn.cargoAlvo) return;
+
+  const cargo = spawn.cargoAlvo;
+  let newChar: any = null;
+
+  // 1. Localiza ou cria a entidade
+  if (spawn.modoOrigem === 'selecionar_banco' && spawn.personagemId) {
+    const searchBanks = [
+      ...(state.bancoSuplentes || []),
+      ...(state.bancoJuristas || []),
+      ...(state.bancoMinistraveis || []),
+      ...(state.customEntities || [])
+    ];
+    newChar = searchBanks.find(b => String(b.id) === String(spawn.personagemId) || b.nome === spawn.personagemId);
+  }
+
+  if (!newChar) {
+    const pNome = spawn.nomeCustom || 'Político Emergente';
+    const pSigla = spawn.partidoSigla || 'MDB';
+    newChar = {
+      id: `spawn_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      characterId: Math.floor(Math.random() * 90000) + 10000,
+      nome: pNome,
+      sobrenome: '',
+      partido: pSigla,
+      partidoSigla: pSigla,
+      ideologia: spawn.ideologia || 'centro',
+      foto: spawn.fotoCustom || '/photos/prefeito_generic.jpg',
+      idade: 48,
+      lealdade: 60,
+      fidelidadeGoverno: 60,
+      alinhamentoGoverno: 60
+    };
+  }
+
+  if (!state.noticiasRecentes) state.noticiasRecentes = [];
+
+  // 2. Empossa no cargo alvo
+  if (cargo === 'MINISTRO') {
+    const pastaTarget = spawn.pastaOuLocalidadeId || 'fazenda';
+    if (!Array.isArray(state.ministros)) state.ministros = [];
+    
+    // Procura se a pasta já existe
+    const foundIdx = state.ministros.findIndex(m => (m as any).pastaId === pastaTarget || m.id === pastaTarget || m.pasta.toLowerCase().includes(pastaTarget.toLowerCase()));
+    const newMinisterObj: any = {
+      id: newChar.id || `min_${pastaTarget}`,
+      characterId: newChar.characterId || 5001,
+      nome: newChar.nome,
+      pasta: `Ministério da ${pastaTarget.toUpperCase()}`,
+      partido: newChar.partido || newChar.partidoSigla || 'MDB',
+      partidoSigla: newChar.partidoSigla || newChar.partido || 'MDB',
+      perfil: 'politico_centrao',
+      competencia: 70,
+      forcaPolitica: 20,
+      lealdade: 60,
+      lealdadePresidencial: 60,
+      lealdadePartidaria: 60,
+      integridade: 70,
+      foto: newChar.foto || '/photos/arthur_lira.jpg',
+      biografia: 'Nomeado por despacho executivo.'
+    };
+
+    if (foundIdx !== -1) {
+      state.ministros[foundIdx] = newMinisterObj;
+    } else {
+      state.ministros.push(newMinisterObj);
+    }
+
+    state.noticiasRecentes.unshift({
+      manchete: `📜 NOMEAÇÃO OFICIAL: ${newChar.nome} assume o ${newMinisterObj.pasta}!`,
+      jornal: 'Diário Oficial da União',
+      tipo: 'boa'
+    });
+  } else if (cargo === 'PGR') {
+    state.pgr = {
+      ...state.pgr,
+      id: newChar.id || 'pgr_novo',
+      nome: newChar.nome,
+      foto: newChar.foto || '/photos/paulo_gonet.jpg',
+      alinhamentoGoverno: 60,
+      autonomia: 70
+    };
+    state.noticiasRecentes.unshift({
+      manchete: `⚖️ NOVO PGR: ${newChar.nome} assume a Procuradoria-Geral da República!`,
+      jornal: 'Diário Oficial da União',
+      tipo: 'boa'
+    });
+  } else if (cargo === 'STF') {
+    if (!state.stf) state.stf = { ministros: [], climaHarmonia: 60 };
+    if (!Array.isArray(state.stf.ministros)) state.stf.ministros = [];
+
+    const newJustice: any = {
+      id: newChar.id || `stf_${Date.now()}`,
+      characterId: newChar.characterId || 2001,
+      nome: newChar.nome,
+      indicadoPor: 'Presidência da República',
+      idade: newChar.idade || 55,
+      perfil: 'garantista',
+      alinhamento: 60,
+      foto: newChar.foto || '/photos/luiz_fux.jpg',
+      biografia: 'Ministro do Supremo Tribunal Federal.'
+    };
+
+    if (state.stf.ministros.length >= 11) {
+      state.stf.ministros.pop(); // substitui o último
+    }
+    state.stf.ministros.push(newJustice);
+    state.stf.vagasAbertas = Math.max(0, 11 - state.stf.ministros.length);
+
+    state.noticiasRecentes.unshift({
+      manchete: `🏛️ POSSE NO STF: ${newChar.nome} toma posse como Ministro do Supremo Tribunal Federal!`,
+      jornal: 'Supremo Tribunal Federal',
+      tipo: 'boa'
+    });
+  } else if (cargo === 'GOVERNADOR') {
+    const ufTarget = spawn.pastaOuLocalidadeId || 'SP';
+    if (!Array.isArray(state.governadores)) state.governadores = [];
+    
+    const govIdx = state.governadores.findIndex(g => g.uf === ufTarget);
+    const newGovObj = {
+      id: newChar.id || `gov_${ufTarget.toLowerCase()}`,
+      characterId: newChar.characterId || 6001,
+      nome: newChar.nome,
+      partido: newChar.partido || 'MDB',
+      foto: newChar.foto || '/photos/tarcisio_freitas.jpg',
+      uf: ufTarget,
+      estado: ufTarget,
+      regiao: 'sudeste',
+      aprovacaoLocal: 60,
+      relacaoPresidente: 60
+    };
+
+    if (govIdx !== -1) {
+      state.governadores[govIdx] = newGovObj as any;
+    } else {
+      state.governadores.push(newGovObj as any);
+    }
+
+    state.noticiasRecentes.unshift({
+      manchete: `🏛️ NOVO GOVERNADOR: ${newChar.nome} assume o Governo do Estado de ${ufTarget}!`,
+      jornal: 'Diário Oficial do Estado',
+      tipo: 'boa'
+    });
+  }
+}
+
+/**
+ * Processa Notoriedade Política, Tentativa de Golpe e Concessão de Buffs/Debuffs
+ */
+export function processNotorietyCoupEffect(state: GameState, effect: any): void {
+  if (!effect) return;
+
+  const target = findEntityByIdOrRole(state, effect.personagemId || 'oposicao');
+  if (!target) return;
+
+  const tNome = target.nome || target.name || 'Figura Política';
+
+  if (!state.noticiasRecentes) state.noticiasRecentes = [];
+
+  // 1. Notoriedade e prestígio
+  if (effect.notoriedadeDelta) {
+    target.notoriedade = Math.max(0, Math.min(100, (target.notoriedade || 50) + effect.notoriedadeDelta));
+  }
+  if (effect.mudarPrestigio) {
+    target.prestigio = Math.max(0, Math.min(100, (target.prestigio || 50) + effect.mudarPrestigio));
+  }
+  if (effect.mudarPopularidade) {
+    target.popularidade = Math.max(0, Math.min(100, (target.popularidade || 50) + effect.mudarPopularidade));
+  }
+
+  // 2. Traços/Buffs
+  if (!Array.isArray(target.traits)) target.traits = [];
+  if (Array.isArray(effect.concederBuffsTracos)) {
+    for (const tr of effect.concederBuffsTracos) {
+      if (!target.traits.includes(tr)) target.traits.push(tr);
+    }
+  }
+  if (Array.isArray(effect.removerDebuffsTracos)) {
+    target.traits = target.traits.filter((t: string) => !effect.removerDebuffsTracos.includes(t));
+  }
+
+  // 3. Tentativa de Golpe de Estado
+  if (effect.tentativaGolpeState) {
+    state.riscoGolpeInsubordinacao = Math.min(100, (state.riscoGolpeInsubordinacao || 20) + 40);
+    state.noticiasRecentes.unshift({
+      manchete: `🚨 TENTATIVA DE GOLPE: Movimentação insubordinada liderada por ${tNome} abala as estruturas de Brasília!`,
+      jornal: 'Agência Nacional de Notícias',
+      tipo: 'ruim'
+    });
+  } else if (effect.notoriedadeDelta && effect.notoriedadeDelta > 20) {
+    state.noticiasRecentes.unshift({
+      manchete: `🔥 NOTORIEDADE EM ALTA: ${tNome} ganha imensa projeção política e movimenta a oposição!`,
+      jornal: 'Folha de Brasília',
+      tipo: 'boa'
+    });
+  }
+
+  // 4. Registro de Legado
+  if (effect.descricaoLegado) {
+    if (!state.legadosPoliticos) state.legadosPoliticos = [];
+    state.legadosPoliticos.unshift({
+      id: `legado_${Date.now()}`,
+      titulo: `Legado de ${tNome}`,
+      personagemNome: tNome,
+      descricao: effect.descricaoLegado,
+      ano: state.ano || 2026,
+      mes: state.mes || 1
+    });
+  }
+}
+
+/**
+ * Processa a troca de personagem jogável (Transição de Liderança / Legado)
+ */
+export function processSwitchPlayableCharacterEffect(state: GameState, targetId?: string | number): void {
+  const targetChar = findEntityByIdOrRole(state, targetId || 'oposicao');
+  if (!targetChar) return;
+
+  const oldPresidentName = state.presidente?.nome || 'Anterior Presidente';
+  const newName = targetChar.nome || targetChar.name || 'Novo Lider';
+
+  // Atualiza os dados da presidência jogável
+  if (state.presidente) {
+    state.presidente.nome = newName;
+    if (targetChar.partido || targetChar.partidoSigla) state.presidente.partido = targetChar.partido || targetChar.partidoSigla;
+    if (targetChar.ideologia) state.presidente.ideologia = targetChar.ideologia;
+    if (targetChar.foto) state.presidente.foto = targetChar.foto;
+    if (targetChar.traits) state.presidente.traits = targetChar.traits;
+    if (targetChar.characterId) state.presidente.characterId = targetChar.characterId;
+  }
+
+  if (!state.noticiasRecentes) state.noticiasRecentes = [];
+  state.noticiasRecentes.unshift({
+    manchete: `🎮 NOVA ERA POLÍTICA: ${newName} assume a Liderança Suprema do Governo, sucedendo ${oldPresidentName}!`,
+    jornal: 'Diário Oficial da União',
+    tipo: 'boa'
+  });
 }

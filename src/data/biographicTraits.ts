@@ -386,6 +386,8 @@ export function getBiographicTraitsForPolitician(
  * 3. Traços dinâmicos de governo são mantidos e acumulados separadamente.
  * 4. Para personagens gerados aleatoriamente (prefeitos, suplentes), se já possuem traços, NÃO são recalculados.
  */
+import { normalizeTraitId } from '../utils/traitEvaluator';
+
 export function lockAndEnsurePoliticianTraits(personagem: any): string[] {
   if (!personagem) return ['pragmatic', 'charismatic'];
 
@@ -397,25 +399,27 @@ export function lockAndEnsurePoliticianTraits(personagem: any): string[] {
 
   if (biographicPreset && biographicPreset.length > 0) {
     // É uma figura pública conhecida!
-    personagem.traitsBiograficos = [...biographicPreset];
+    const normalizedBio = Array.from(new Set(biographicPreset.map(t => normalizeTraitId(t)).filter(Boolean)));
+    personagem.traitsBiograficos = normalizedBio;
 
     // Preserva quaisquer traços dinâmicos já adquiridos
     const existingTraits: string[] = Array.isArray(personagem.traits)
-      ? personagem.traits.map((t: any) => typeof t === 'string' ? t : t?.id).filter(Boolean)
+      ? personagem.traits.map((t: any) => normalizeTraitId(typeof t === 'string' ? t : t?.id)).filter(Boolean)
       : [];
 
-    const existingDynamic = existingTraits.filter(t => !biographicPreset.includes(t) && !isBiographicTrait(t));
+    const existingDynamic = existingTraits.filter(t => !normalizedBio.includes(t) && !isBiographicTrait(t));
     personagem.traitsDinamicos = Array.isArray(personagem.traitsDinamicos)
-      ? Array.from(new Set([...personagem.traitsDinamicos, ...existingDynamic]))
+      ? Array.from(new Set(personagem.traitsDinamicos.map(t => normalizeTraitId(t)).concat(existingDynamic)))
       : existingDynamic;
 
-    personagem.traits = Array.from(new Set([...personagem.traitsBiograficos, ...personagem.traitsDinamicos]));
-    return personagem.traits;
+    const merged = Array.from(new Set([...personagem.traitsBiograficos, ...personagem.traitsDinamicos]));
+    personagem.traits = merged;
+    return merged;
   }
 
-  // Se já possui traits configuradas e não vazias, mantenha-as de forma imutável!
+  // Se já possui traits configuradas e não vazias, mantenha-as de forma imutável e deduplicadas!
   if (Array.isArray(personagem.traits) && personagem.traits.length > 0) {
-    const cleanList = personagem.traits.map((t: any) => typeof t === 'string' ? t : t?.id).filter(Boolean);
+    const cleanList = Array.from(new Set(personagem.traits.map((t: any) => normalizeTraitId(typeof t === 'string' ? t : t?.id)).filter(Boolean))) as string[];
     if (cleanList.length > 0) {
       personagem.traits = cleanList;
       return cleanList;

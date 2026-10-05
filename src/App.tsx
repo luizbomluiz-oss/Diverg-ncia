@@ -91,9 +91,13 @@ import { ExecutiveEventModal } from './components/ExecutiveEventModal';
 import { iniciarConversaComPGR, executarOpcaoConversaPGR } from './utils/desvioCorrupcaoLogic';
 import { DebugEntityEditorModal } from './components/DebugEntityEditorModal';
 import { DebugTraitEditorModal } from './components/DebugTraitEditorModal';
+import { normalizeTraitId } from './utils/traitEvaluator';
 import { DebugPhotoLibraryModal } from './components/DebugPhotoLibraryModal';
 import { DebugEventLauncherModal } from './components/DebugEventLauncherModal';
 import { DebugLawEditorModal } from './components/DebugLawEditorModal';
+import { UnifiedDebugHubModal } from './components/UnifiedDebugHubModal';
+import { DebugPartyFlagEditorModal } from './components/DebugPartyFlagEditorModal';
+import { DebugSymbolLibraryModal } from './components/DebugSymbolLibraryModal';
 import { 
   updateEntityInGameState, 
   createEntityInGameState, 
@@ -302,6 +306,10 @@ export default function App() {
   const [debugPhotoSelectCallback, setDebugPhotoSelectCallback] = useState<((url: string) => void) | null>(null);
   const [isDebugEventLauncherOpen, setIsDebugEventLauncherOpen] = useState<boolean>(false);
   const [isDebugLawEditorOpen, setIsDebugLawEditorOpen] = useState<boolean>(false);
+  const [isDebugPartyFlagEditorOpen, setIsDebugPartyFlagEditorOpen] = useState<boolean>(false);
+  const [isDebugSymbolLibraryOpen, setIsDebugSymbolLibraryOpen] = useState<boolean>(false);
+  const [debugSymbolSelectCallback, setDebugSymbolSelectCallback] = useState<((symbol: string) => void) | null>(null);
+  const [isUnifiedDebugHubOpen, setIsUnifiedDebugHubOpen] = useState<boolean>(false);
 
   // Sincronização e proteção de abas ativas com base na esfera do cargo do jogador
   useEffect(() => {
@@ -387,13 +395,132 @@ export default function App() {
 
   const handleDeleteDebugTrait = (traitId: string) => {
     setGameState(prev => {
-      if (!prev || !prev.customTraits) return prev;
-      const nextCustom = { ...prev.customTraits };
-      delete nextCustom[traitId];
+      if (!prev) return prev;
+      const strId = String(traitId).trim();
+      const normId = normalizeTraitId(strId);
+
+      const nextCustom = { ...(prev.customTraits || {}) };
+      delete nextCustom[strId];
+      delete nextCustom[normId];
+
+      const deletedList = Array.from(new Set([...(prev.deletedTraitIds || []), strId, normId]));
+
+      const cleanTraits = (traitsArr?: string[]) => {
+        if (!traitsArr || !Array.isArray(traitsArr)) return traitsArr;
+        return traitsArr.filter(t => t !== strId && normalizeTraitId(t) !== normId);
+      };
+
+      // Clean prefeitos Record<string, Prefeito> safely
+      let cleanPrefeitos = prev.prefeitos;
+      if (prev.prefeitos && typeof prev.prefeitos === 'object') {
+        const nextPrefeitos: Record<string, any> = {};
+        for (const [key, p] of Object.entries(prev.prefeitos)) {
+          if (p && typeof p === 'object') {
+            nextPrefeitos[key] = {
+              ...p,
+              traits: cleanTraits((p as any).traits)
+            };
+          }
+        }
+        cleanPrefeitos = nextPrefeitos;
+      }
+
+      // Clean STF justices safely
+      let cleanStf = prev.stf;
+      if (prev.stf && typeof prev.stf === 'object') {
+        cleanStf = {
+          ...prev.stf,
+          ministros: Array.isArray(prev.stf.ministros)
+            ? prev.stf.ministros.map(m => ({ ...m, traits: cleanTraits(m.traits) }))
+            : prev.stf.ministros
+        };
+      }
+
       const next: GameState = {
         ...prev,
-        customTraits: nextCustom
+        customTraits: nextCustom,
+        deletedTraitIds: deletedList,
+        presidente: prev.presidente ? { ...prev.presidente, traits: cleanTraits(prev.presidente.traits) } : prev.presidente,
+        ministros: prev.ministros ? prev.ministros.map(m => ({ ...m, traits: cleanTraits(m.traits) })) : prev.ministros,
+        governadores: prev.governadores ? prev.governadores.map(g => ({ ...g, traits: cleanTraits(g.traits) })) : prev.governadores,
+        prefeitos: cleanPrefeitos,
+        bancoSuplentes: prev.bancoSuplentes ? prev.bancoSuplentes.map(s => ({ ...s, traits: cleanTraits(s.traits) })) : prev.bancoSuplentes,
+        bancoJuristas: prev.bancoJuristas ? prev.bancoJuristas.map(j => ({ ...j, traits: cleanTraits(j.traits) })) : prev.bancoJuristas,
+        customEntities: prev.customEntities ? prev.customEntities.map(e => ({ ...e, traits: cleanTraits(e.traits) })) : prev.customEntities,
+        deputados: prev.deputados ? prev.deputados.map(d => ({ ...d, traits: cleanTraits(d.traits) })) : prev.deputados,
+        senadores: prev.senadores ? prev.senadores.map(s => ({ ...s, traits: cleanTraits(s.traits) })) : prev.senadores,
+        stf: cleanStf,
+        pgr: prev.pgr ? { ...prev.pgr, traits: cleanTraits(prev.pgr.traits) } : prev.pgr,
       };
+
+      saveGame(next);
+      return next;
+    });
+  };
+
+  const handleRestoreDebugTraits = () => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const next: GameState = {
+        ...prev,
+        deletedTraitIds: []
+      };
+      saveGame(next);
+      return next;
+    });
+  };
+
+  const handleDeleteDebugEntity = (entityId: string | number) => {
+    setGameState(prev => {
+      if (!prev) return prev;
+      const strId = String(entityId).trim();
+      const deletedEntities = Array.from(new Set([...(prev.deletedEntityIds || []), strId]));
+
+      const filterList = (list?: any[]) => {
+        if (!list || !Array.isArray(list)) return list;
+        return list.filter(item => String(item.id) !== strId && String(item.characterId) !== strId && String(item.nome) !== strId);
+      };
+
+      // Filter prefeitos Record<string, Prefeito> safely
+      let nextPrefeitos = prev.prefeitos;
+      if (prev.prefeitos && typeof prev.prefeitos === 'object') {
+        const updatedPrefeitos: Record<string, any> = {};
+        for (const [key, p] of Object.entries(prev.prefeitos)) {
+          if (p && typeof p === 'object') {
+            if (
+              String((p as any).id) !== strId &&
+              String((p as any).characterId) !== strId &&
+              String((p as any).nome) !== strId &&
+              key !== strId
+            ) {
+              updatedPrefeitos[key] = p;
+            }
+          }
+        }
+        nextPrefeitos = updatedPrefeitos;
+      }
+
+      // Filter STF justices safely
+      let nextStf = prev.stf;
+      if (prev.stf && typeof prev.stf === 'object') {
+        nextStf = {
+          ...prev.stf,
+          ministros: filterList(prev.stf.ministros) || []
+        };
+      }
+
+      const next: GameState = {
+        ...prev,
+        deletedEntityIds: deletedEntities,
+        bancoSuplentes: filterList(prev.bancoSuplentes),
+        bancoJuristas: filterList(prev.bancoJuristas),
+        customEntities: filterList(prev.customEntities),
+        ministros: filterList(prev.ministros) || [],
+        governadores: filterList(prev.governadores) || [],
+        prefeitos: nextPrefeitos,
+        stf: nextStf,
+      };
+
       saveGame(next);
       return next;
     });
@@ -1995,6 +2122,7 @@ export default function App() {
           setDebugPhotoSelectCallback(null);
           setIsDebugPhotoLibraryOpen(true);
         }}
+        onOpenUnifiedDebugHub={() => setIsUnifiedDebugHubOpen(true)}
       />
 
       {/* Static Compact Square Vertical Navigation Rail on the Right (No Scrollbar) */}
@@ -2563,6 +2691,7 @@ export default function App() {
           onClose={() => setDebugEditorEntityId(null)}
           onSave={handleSaveDebugEntity}
           onCreateEntity={handleCreateDebugEntity}
+          onDeleteEntity={handleDeleteDebugEntity}
           onToast={showToast}
         />
       )}
@@ -2576,6 +2705,7 @@ export default function App() {
           onClose={() => setIsDebugTraitEditorOpen(false)}
           onSaveTrait={handleSaveDebugTrait}
           onDeleteTrait={handleDeleteDebugTrait}
+          onRestoreTraits={handleRestoreDebugTraits}
           onToast={showToast}
         />
       )}
@@ -2613,6 +2743,34 @@ export default function App() {
           onClose={() => setIsDebugLawEditorOpen(false)}
           state={gameState}
           onUpdateState={(updater) => setGameState(prev => prev ? updater(prev) : prev)}
+          onShowToast={showToast}
+        />
+      )}
+
+      {/* Unified Debug Hub & Base Parameters Modal */}
+      {gameState && isUnifiedDebugHubOpen && (
+        <UnifiedDebugHubModal
+          isOpen={isUnifiedDebugHubOpen}
+          onClose={() => setIsUnifiedDebugHubOpen(false)}
+          state={gameState}
+          onUpdateGameState={(nextState) => {
+            setGameState(nextState);
+            saveGame(nextState);
+          }}
+          onOpenEntityEditor={(entityId) => {
+            setDebugEditorEntityId(entityId || 'new');
+          }}
+          onOpenPhotoLibrary={() => {
+            setDebugPhotoSelectCallback(null);
+            setIsDebugPhotoLibraryOpen(true);
+          }}
+          onOpenTraitEditor={() => {
+            setDebugTraitId(null);
+            setIsDebugTraitEditorOpen(true);
+          }}
+          onOpenEventLauncher={() => setIsDebugEventLauncherOpen(true)}
+          onOpenLawEditor={() => setIsDebugLawEditorOpen(true)}
+          onToggleDebugMode={handleToggleDebugMode}
           onShowToast={showToast}
         />
       )}

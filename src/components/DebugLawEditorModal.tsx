@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { GameState, LawProject, LegislativeType } from '../types';
 import { sound } from '../utils/audio';
-import { X, Sparkles, Scale, Plus, CheckCircle2, Zap, Layers, Check } from 'lucide-react';
+import { X, Sparkles, Scale, Plus, CheckCircle2, Zap, Layers, Check, Trash2 } from 'lucide-react';
 import { COMISSOES_PERMANENTES } from '../data/commissions';
 
 interface DebugLawEditorModalProps {
@@ -96,6 +96,7 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
 
   // Committees Tramitation
   const [comissoesTramitacao, setComissoesTramitacao] = useState<string[]>(['CCJC', 'CFT', 'CDE']);
+  const [lawToDelete, setLawToDelete] = useState<{ id: string; title: string } | null>(null);
 
   if (!isOpen) return null;
 
@@ -222,6 +223,10 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
     onClose();
   };
 
+  const handleDeleteExistingLaw = (lawId: string, lawTitle: string) => {
+    setLawToDelete({ id: lawId, title: lawTitle });
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
       <div 
@@ -267,6 +272,35 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
             ))}
           </div>
         </div>
+
+        {/* Existing Laws Management in Debug Mode */}
+        {state.leis && state.leis.length > 0 && (
+          <div className="mb-6 p-3 rounded-lg bg-[#120703] border border-amber-900/60 space-y-2">
+            <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-wider block">
+              📜 Leis Ativas / Em Tramitação no Jogo ({state.leis.length}) &bull; Clique na lixeira para excluir:
+            </span>
+            <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto scrollbar-thin p-1">
+              {state.leis.map((law, idx) => (
+                <div
+                  key={`${law.id}_${idx}`}
+                  className="px-2.5 py-1.5 rounded bg-[#1f1008] border border-amber-900/60 text-xs font-mono text-amber-200 flex items-center gap-2 shadow-sm"
+                >
+                  <span className="font-bold text-amber-400">{law.tipo}:</span>
+                  <span className="truncate max-w-[240px]" title={law.titulo}>{law.titulo}</span>
+                  <span className="text-[10px] text-slate-400">({law.status})</span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteExistingLaw(law.id, law.titulo)}
+                    className="p-1 rounded bg-red-950/70 hover:bg-red-900 text-red-300 hover:text-red-100 border border-red-800/60 transition-colors ml-1 cursor-pointer"
+                    title="Excluir esta lei do jogo"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Form Fields */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
@@ -485,6 +519,65 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
             Sancionar / Promulgar Imediatamente
           </button>
         </div>
+
+        {/* In-App Confirmation Modal: Delete Law */}
+        {lawToDelete && (
+          <div 
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-150"
+            onClick={(e) => { e.stopPropagation(); setLawToDelete(null); }}
+          >
+            <div 
+              className="bg-[#180e08] border-2 border-red-600/90 rounded-xl p-5 max-w-md w-full shadow-2xl space-y-4 text-slate-100 relative"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3 text-red-400">
+                <div className="p-2.5 rounded-lg bg-red-950/90 border border-red-700/80 text-red-300">
+                  <Trash2 size={22} />
+                </div>
+                <div>
+                  <h3 className="font-serif font-bold text-base text-red-200">Excluir Proposição / Lei?</h3>
+                  <p className="text-xs text-red-400/90 font-mono">Remoção permanente da simulação</p>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-[#0e0704] border border-red-900/50 text-xs font-mono space-y-1.5">
+                <div>Título: <strong className="text-amber-300">{lawToDelete.title}</strong></div>
+                <div>ID: <strong className="text-slate-300">#{lawToDelete.id}</strong></div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setLawToDelete(null)}
+                  className="px-4 py-2 rounded-lg bg-[#2c1d11] hover:bg-[#3d2817] text-slate-300 text-xs font-bold border border-slate-700 transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = lawToDelete.id;
+                    const lTitle = lawToDelete.title;
+                    setLawToDelete(null);
+                    sound.playClick();
+                    onUpdateState(prev => {
+                      const next = JSON.parse(JSON.stringify(prev)) as GameState;
+                      if (next.leis) {
+                        next.leis = next.leis.filter(l => l.id !== id);
+                      }
+                      return next;
+                    });
+                    onShowToast(`🗑️ Lei "${lTitle}" excluída do jogo!`);
+                  }}
+                  className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-bold transition-all cursor-pointer shadow-lg flex items-center gap-1.5"
+                >
+                  <Trash2 size={14} />
+                  <span>Confirmar Exclusão</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

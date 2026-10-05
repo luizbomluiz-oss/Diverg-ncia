@@ -14,6 +14,7 @@ import {
   Scale,
   Users,
   Zap,
+  Sliders,
   Image as ImageIcon
 } from 'lucide-react';
 
@@ -32,6 +33,7 @@ interface HeaderProps {
   onOpenDebugEntityEditor?: () => void;
   onOpenDebugTraitEditor?: () => void;
   onOpenDebugPhotoLibrary?: () => void;
+  onOpenUnifiedDebugHub?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -45,7 +47,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenDebugLawEditor,
   onOpenDebugEntityEditor,
   onOpenDebugTraitEditor,
-  onOpenDebugPhotoLibrary
+  onOpenDebugPhotoLibrary,
+  onOpenUnifiedDebugHub
 }) => {
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
   
@@ -184,19 +187,24 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             onClick={() => {
               sound.playClick();
-              onToggleDebugMode?.();
+              if (onOpenUnifiedDebugHub) {
+                onOpenUnifiedDebugHub();
+              } else {
+                onToggleDebugMode?.();
+              }
             }}
             style={{
               background: 'linear-gradient(180deg, #523112 0%, #2b1706 100%)',
               border: '1.5px solid #f59e0b'
             }}
-            className="h-9 font-bold shadow-[0_0_10px_rgba(234,179,8,0.35)] text-amber-200 text-xs font-mono px-2 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 select-none shrink-0"
-            title="Desativar Modo de Depuração"
-            id="header-debug-toggle-btn"
+            className="h-9 font-bold shadow-[0_0_10px_rgba(234,179,8,0.35)] text-amber-200 text-xs font-mono px-2.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 select-none shrink-0"
+            title="Abrir Painel Unificado de Depuração e Parâmetros Base"
+            id="header-debug-hub-btn"
           >
-            <span>🐞 DEBUG</span>
+            <Sliders size={14} className="text-amber-400 animate-pulse" />
+            <span>PAINEL DEBUG</span>
             <span className="text-[9px] px-1 py-0.2 rounded bg-amber-400 text-slate-950 font-black font-sans leading-none uppercase">
-              ON
+              HUB
             </span>
           </button>
         )}

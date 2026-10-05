@@ -80,7 +80,11 @@ export const BUILTIN_PHOTO_PRESETS: PhotoLibraryItem[] = [
  */
 export function getAllPhotoLibrary(state?: GameState): PhotoLibraryItem[] {
   const customPhotos = state?.photoLibrary || [];
-  return [...BUILTIN_PHOTO_PRESETS, ...customPhotos];
+  const all = [...BUILTIN_PHOTO_PRESETS, ...customPhotos];
+  if (state?.deletedPhotoIds && Array.isArray(state.deletedPhotoIds)) {
+    return all.filter(p => !state.deletedPhotoIds!.includes(p.id));
+  }
+  return all;
 }
 
 /**
@@ -111,12 +115,17 @@ export function addPhotoToLibrary(
 }
 
 /**
- * Remove uma foto da biblioteca customizada
+ * Remove uma foto da biblioteca (customizada ou nativa)
  */
 export function removePhotoFromLibrary(state: GameState, photoId: string): GameState {
   const next: GameState = JSON.parse(JSON.stringify(state));
-  if (!Array.isArray(next.photoLibrary)) return next;
-  next.photoLibrary = next.photoLibrary.filter(p => p.id !== photoId);
+  if (Array.isArray(next.photoLibrary)) {
+    next.photoLibrary = next.photoLibrary.filter(p => p.id !== photoId);
+  }
+  if (!next.deletedPhotoIds) next.deletedPhotoIds = [];
+  if (!next.deletedPhotoIds.includes(photoId)) {
+    next.deletedPhotoIds.push(photoId);
+  }
   return next;
 }
 

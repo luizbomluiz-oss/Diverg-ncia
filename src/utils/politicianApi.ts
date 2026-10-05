@@ -1,8 +1,9 @@
 // Utility to fetch official portraits for both Governors, Jurists, and PGR Candidates from Wikipedia REST API
 
-const portraitCache: Record<string, string> = JSON.parse(
-  localStorage.getItem('wiki_politician_portraits') || '{}'
-);
+const portraitCache: Record<string, string> =
+  typeof window !== 'undefined' && typeof localStorage !== 'undefined'
+    ? JSON.parse(localStorage.getItem('wiki_politician_portraits') || '{}')
+    : {};
 
 export const POLITICIAN_WIKI_MAP: Record<string, string> = {
   // Congress Leaders
@@ -275,7 +276,9 @@ export const EXPLICIT_PORTRAITS: Record<string, string> = {
     delete portraitCache[key];
   }
 });
-localStorage.setItem('wiki_politician_portraits', JSON.stringify(portraitCache));
+if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+  localStorage.setItem('wiki_politician_portraits', JSON.stringify(portraitCache));
+}
 
 export async function fetchPoliticianPortrait(keyOrName: string | number | undefined | null): Promise<string> {
   if (!keyOrName) return 'https://ui-avatars.com/api/?name=Politico&background=0f172a&color=fbbf24&size=250&bold=true';

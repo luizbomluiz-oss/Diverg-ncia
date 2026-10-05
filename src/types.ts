@@ -20,15 +20,24 @@ export interface PhotoLibraryItem {
 
 export type Ideology = 
   | 'extrema_esquerda'
+  | 'comunismo'
   | 'esquerda' 
+  | 'trabalhismo'
+  | 'desenvolvimentismo'
   | 'social_democrata'
-  | 'centro' 
-  | 'direita'
-  | 'liberal' 
-  | 'conservador' 
-  | 'extrema_direita'
   | 'ecologista'
-  | 'libertario';
+  | 'centro' 
+  | 'liberal' 
+  | 'libertario'
+  | 'anarquismo'
+  | 'centro_direita'
+  | 'direita'
+  | 'nacionalismo'
+  | 'conservador' 
+  | 'teocracia'
+  | 'integralismo'
+  | 'extrema_direita'
+  | 'fascismo';
 
 export type RegionId = 'norte' | 'nordeste' | 'centro_oeste' | 'sudeste' | 'sul';
 
@@ -182,6 +191,7 @@ export interface EconomicIndicators {
   orcamentoLivre: number; // R$ Billions available for projects/emendas (e.g., 45)
   superavitDeficit: number; // R$ Billions primary balance (e.g., -28)
   reservaInternacional: number; // USD Billions (e.g., 345)
+  reservasInternacionaisBi?: number; // USD Billions (alias)
   confiancaEmpresarial: number; // 0-100
 
   // Salário Mínimo & Política Salarial
@@ -413,6 +423,8 @@ export interface Party extends BaseEntity {
   // Legacy & Enhanced PoliticalParty compatibility properties
   nomeCompleto: string;
   cor: string;
+  simbolo?: string; // Símbolo, emoji ou ícone do partido
+  logoUrl?: string; // Imagem ou logotipo customizado
   deputados: number;
   senadores: number;
   espectro: 'extrema_esquerda' | 'esquerda' | 'centro_esquerda' | 'centro' | 'centro_direita' | 'direita' | 'extrema_direita';
@@ -1199,6 +1211,61 @@ export interface GameEventOptionEffects {
   pontosPoder?: number;
   classes?: Partial<Record<SocialClass, number>>;
   regioes?: Partial<Record<RegionId, number>>;
+  efeitoRelacaoPersonagens?: InterpersonalEffect;
+  efeitoAcaoFatalPersonagem?: FatalCharacterActionEffect;
+  surgirPersonagemEmCargo?: CharacterSpawnEffect;
+  mudarPersonagemJogavel?: boolean;
+  personagemJogavelAlvoId?: string | number;
+  efeitoNotoriedadeGolpe?: NotorietyCoupEffect;
+}
+
+export interface NotorietyCoupEffect {
+  personagemId?: string | number;
+  notoriedadeDelta?: number;
+  tentativaGolpeState?: boolean;
+  descricaoLegado?: string;
+  concederBuffsTracos?: string[];
+  removerDebuffsTracos?: string[];
+  mudarPrestigio?: number;
+  mudarPopularidade?: number;
+}
+
+export interface EventCharacterBinding {
+  personagemAId?: string | number; // ID ou "aleatorio" ou "presidente" ou "pgr"
+  personagemANome?: string;
+  personagemARole?: string;
+  personagemBId?: string | number; // ID ou "aleatorio" ou "oposicao"
+  personagemBNome?: string;
+  personagemBRole?: string;
+  condicaoAfinidadeMin?: number;
+  condicaoAfinidadeMax?: number;
+  condicaoLealdadeMin?: number;
+}
+
+export interface InterpersonalEffect {
+  personagemAId?: string | number;
+  personagemBId?: string | number;
+  alterarAfeto?: number; // +/- afeto/afinidade entre A e B
+  alterarLealdadeA?: number; // +/- lealdade de A
+  alterarLealdadeB?: number; // +/- lealdade de B
+}
+
+export interface FatalCharacterActionEffect {
+  tipoAcao: 'nenhuma' | 'assassinato' | 'morte_misteriosa' | 'prisao' | 'cassacao' | 'demissao' | 'renuncia' | 'afastamento';
+  personagemAgenteId?: string | number; // Personagem A
+  personagemAlvoId?: string | number;  // Personagem B
+  descricaoMotivo?: string;
+}
+
+export interface CharacterSpawnEffect {
+  cargoAlvo: 'PRESIDENTE' | 'PGR' | 'MINISTRO' | 'GOVERNADOR' | 'DEPUTADO' | 'SENADOR' | 'STF' | 'PREFEITO';
+  pastaOuLocalidadeId?: string; // ex: 'fazenda', 'SP', 'pref-sp-sao-paulo'
+  modoOrigem: 'selecionar_banco' | 'gerar_aleatorio';
+  personagemId?: string | number; // do banco de suplentes / juristas / candidatos
+  nomeCustom?: string;
+  partidoSigla?: string;
+  ideologia?: string;
+  fotoCustom?: string;
 }
 
 export interface GameEventOption {
@@ -1221,6 +1288,7 @@ export interface GameEvent {
   origem?: string;
   urgencia?: 'alta' | 'media' | 'baixa';
   gatilhos?: GameEventTrigger;
+  vinculoPersonagens?: EventCharacterBinding;
   opcoes: GameEventOption[];
 }
 
@@ -1527,6 +1595,35 @@ export interface CargoSlotsState {
   [key: string]: any;
 }
 
+export interface FactoryLevelParameters {
+  producaoBasePorNivelBi?: number; // Produção em R$ Bi/ano por nível (ex: 0.20 Bi/nível)
+  fatorCrescimentoNivelPct?: number; // % de ganho por nível adicional (ex: 65%)
+  fatorLucratividadeMargemPct?: number; // Margem de lucro estimada % (ex: 18%)
+  fatorArrecadacaoImpostoPct?: number; // Impostos gerados % (ex: 4.5%)
+  multiplicadorProdutividadeGlobal?: number; // Multiplicador de produção (ex: 1.0)
+  custoConstrucaoBi?: number; // Custo de construção R$ Bi
+  tempoConstrucaoMeses?: number; // Meses de obras
+}
+
+export interface CustomEconomicFormulas {
+  sensibilidadePibInfra?: number; // Multiplicador de crescimento do PIB por obras/PAC (padrão 1.0)
+  sensibilidadePibConsumo?: number; // Elasticidade do consumo no PIB (padrão 1.0)
+  sensibilidadeInflacaoDolar?: number; // Transmissão de alta do dólar para IPCA (padrão 1.0)
+  sensibilidadeInflacaoSelic?: number; // Damping de alta da Selic na inflação (padrão 1.0)
+  multiplicadorArrecadacaoImpostos?: number; // Eficiência de arrecadação fiscal (padrão 1.0)
+  crescimentoOrganicoInercialPibBi?: number; // Crescimento base inercial do PIB R$ Bi/mês (padrão 5.0)
+  sensibilidadeEmpregoPib?: number; // Geração de empregos por alta do PIB (padrão 1.0)
+  fatorImpactoCargaTributaria?: number; // Freada no investimento por impostos altos (padrão 1.0)
+}
+
+export interface CustomSymbolItem {
+  id: string;
+  char: string;
+  name: string;
+  category: 'virtude' | 'ideologia' | 'gestao' | 'instituicao' | 'obscuro' | 'partido' | 'bandeira' | 'outro';
+  isCustom?: boolean;
+}
+
 export interface GameState {
   id: string;
   debugMode?: boolean; // Global debug & inspection mode toggle
@@ -1598,8 +1695,48 @@ export interface GameState {
   bancoPrefeitos?: any[];
   bancoMinistraveis?: any[];
   customTraits?: Record<string, TraitObject>;
+  deletedTraitIds?: string[];
+  deletedEntityIds?: string[];
+  deletedPhotoIds?: string[];
+  deletedSymbolIds?: string[];
   customEntities?: any[];
   photoLibrary?: PhotoLibraryItem[];
+  customSymbols?: CustomSymbolItem[];
+  countryFlag?: string; // Flag do país (emoji ou imagem URL)
+  countryName?: string; // Nome do país (ex: Brasil)
+  countryCoatOfArms?: string; // Brasão da república (URL)
+  parametrosFabricasCustom?: Record<string, FactoryLevelParameters>;
+  formulasEconomicasCustom?: CustomEconomicFormulas;
+  fatorProducaoGlobalPorNivel?: number;
+  fatorMargemLucroGlobal?: number;
+  fatorArrecadacaoImpostoGlobal?: number;
+  fatorCrescimentoPibBase?: number;
+  fatorSensibilidadeSelicPib?: number;
+  fatorSensibilidadeInflacaoPib?: number;
+  fatorSensibilidadeImpostosPib?: number;
+  dividaPublicaPctPib?: number;
+  riscoPaisEmbi?: number;
+  salarioMinimoProposto?: number;
+  polarizacaoPolitica?: number;
+  riscoGolpeInsubordinacao?: number;
+  espectroParametrosCustom?: Record<string, any>;
+  customProdutosParametros?: Record<string, {
+    precoBaseUnitario?: number;
+    volumeUnidadesPorNivelAnual?: number;
+    disponibilidadeSuprimentoPct?: number;
+    custoUnitarioProducao?: number;
+    margemLucroPct?: number;
+    perfilConsumo?: PerfilConsumoClasses;
+    consumoMensalPorClasse?: {
+      classe_e: number;
+      classe_d: number;
+      classe_c: number;
+      classe_b: number;
+      classe_a: number;
+    };
+  }>;
+  modoCalculoPibFabrica?: 'atrelado_ao_produto' | 'taxa_base_nivel';
+  legadosPoliticos?: any[];
   pgr: PGRProfile;
   inqueritosMPF?: InqueritoMPF[];
   historicoInqueritosMPF?: InqueritoMPF[];

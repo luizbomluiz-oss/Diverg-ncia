@@ -49,7 +49,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
   onSaveSuccess,
   onShowToast
 }) => {
-  const [activeTab, setActiveTab] = useState<'dados' | 'gatilhos' | 'opcoes' | 'cadeia'>('dados');
+  const [activeTab, setActiveTab] = useState<'dados' | 'gatilhos' | 'opcoes' | 'personagens' | 'cadeia'>('dados');
   
   // Event State
   const [id, setId] = useState('');
@@ -73,6 +73,14 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
   const [tagsExigidasStr, setTagsExigidasStr] = useState('');
   const [tagsBloqueadasStr, setTagsBloqueadasStr] = useState('');
   const [eventosPreviosStr, setEventosPreviosStr] = useState('');
+
+  // Vínculo entre Personagens
+  const [vinculoAtivo, setVinculoAtivo] = useState(false);
+  const [personagemAId, setPersonagemAId] = useState<string>('presidente');
+  const [personagemBId, setPersonagemBId] = useState<string>('oposicao');
+  const [condicaoAfinidadeMin, setCondicaoAfinidadeMin] = useState<number | undefined>(undefined);
+  const [condicaoAfinidadeMax, setCondicaoAfinidadeMax] = useState<number | undefined>(undefined);
+  const [condicaoLealdadeMin, setCondicaoLealdadeMin] = useState<number | undefined>(undefined);
 
   // Opções
   const [opcoes, setOpcoes] = useState<GameEventOption[]>([]);
@@ -106,6 +114,17 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
       setTagsBloqueadasStr((g.tagsBloqueadas || []).join(', '));
       setEventosPreviosStr((g.eventosPrevios || []).join(', '));
 
+      if (initialEvent.vinculoPersonagens) {
+        setVinculoAtivo(true);
+        setPersonagemAId(String(initialEvent.vinculoPersonagens.personagemAId || 'presidente'));
+        setPersonagemBId(String(initialEvent.vinculoPersonagens.personagemBId || 'oposicao'));
+        setCondicaoAfinidadeMin(initialEvent.vinculoPersonagens.condicaoAfinidadeMin);
+        setCondicaoAfinidadeMax(initialEvent.vinculoPersonagens.condicaoAfinidadeMax);
+        setCondicaoLealdadeMin(initialEvent.vinculoPersonagens.condicaoLealdadeMin);
+      } else {
+        setVinculoAtivo(false);
+      }
+
       setOpcoes(JSON.parse(JSON.stringify(initialEvent.opcoes || [])));
     } else {
       // Novo Evento Padrão
@@ -130,6 +149,13 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
       setTagsExigidasStr('');
       setTagsBloqueadasStr('');
       setEventosPreviosStr('');
+
+      setVinculoAtivo(false);
+      setPersonagemAId('presidente');
+      setPersonagemBId('oposicao');
+      setCondicaoAfinidadeMin(undefined);
+      setCondicaoAfinidadeMax(undefined);
+      setCondicaoLealdadeMin(undefined);
 
       setOpcoes([
         {
@@ -236,6 +262,68 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
     setOpcoes(updated);
   };
 
+  const handleUpdateOptionInterpersonalEffect = (field: string, val: any) => {
+    const updated = [...opcoes];
+    const current = updated[selectedOptionIndex].efeitos || {};
+    const rel = { ...(current.efeitoRelacaoPersonagens || {}), [field]: val };
+    current.efeitoRelacaoPersonagens = rel;
+    updated[selectedOptionIndex].efeitos = current;
+    setOpcoes(updated);
+  };
+
+  const handleUpdateOptionFatalEffect = (field: string, val: any) => {
+    const updated = [...opcoes];
+    const current = updated[selectedOptionIndex].efeitos || {};
+    const fatal = { ...(current.efeitoAcaoFatalPersonagem || { tipoAcao: 'nenhuma' }), [field]: val };
+    if (val === 'nenhuma' && field === 'tipoAcao') {
+      delete current.efeitoAcaoFatalPersonagem;
+    } else {
+      current.efeitoAcaoFatalPersonagem = fatal;
+    }
+    updated[selectedOptionIndex].efeitos = current;
+    setOpcoes(updated);
+  };
+
+  const handleUpdateOptionSpawnEffect = (field: string, val: any) => {
+    const updated = [...opcoes];
+    const current = updated[selectedOptionIndex].efeitos || {};
+    if (val === null) {
+      delete current.surgirPersonagemEmCargo;
+    } else {
+      const spawn = { ...(current.surgirPersonagemEmCargo || { cargoAlvo: 'MINISTRO', modoOrigem: 'gerar_aleatorio' }), [field]: val };
+      current.surgirPersonagemEmCargo = spawn;
+    }
+    updated[selectedOptionIndex].efeitos = current;
+    setOpcoes(updated);
+  };
+
+  const handleUpdateOptionNotorietyCoupEffect = (field: string, val: any) => {
+    const updated = [...opcoes];
+    const current = updated[selectedOptionIndex].efeitos || {};
+    if (val === null) {
+      delete current.efeitoNotoriedadeGolpe;
+    } else {
+      const coup = { ...(current.efeitoNotoriedadeGolpe || { notoriedadeDelta: 25 }), [field]: val };
+      current.efeitoNotoriedadeGolpe = coup;
+    }
+    updated[selectedOptionIndex].efeitos = current;
+    setOpcoes(updated);
+  };
+
+  const handleUpdateOptionSwitchPlayable = (enabled: boolean, targetId?: string) => {
+    const updated = [...opcoes];
+    const current = updated[selectedOptionIndex].efeitos || {};
+    if (enabled) {
+      current.mudarPersonagemJogavel = true;
+      current.personagemJogavelAlvoId = targetId || 'oposicao';
+    } else {
+      delete current.mudarPersonagemJogavel;
+      delete current.personagemJogavelAlvoId;
+    }
+    updated[selectedOptionIndex].efeitos = current;
+    setOpcoes(updated);
+  };
+
   // Salvar Evento
   const handleSave = () => {
     if (!id.trim()) {
@@ -287,6 +375,13 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
       origem: origem.trim() || undefined,
       descricao: descricao.trim(),
       gatilhos: trigger,
+      vinculoPersonagens: vinculoAtivo ? {
+        personagemAId,
+        personagemBId,
+        condicaoAfinidadeMin,
+        condicaoAfinidadeMax,
+        condicaoLealdadeMin
+      } : undefined,
       opcoes
     };
 
@@ -374,6 +469,18 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
           </button>
 
           <button
+            onClick={() => { sound.playClick(); setActiveTab('personagens'); }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold uppercase transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'personagens'
+                ? 'bg-amber-600 text-white shadow-md'
+                : 'bg-slate-800/80 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Users size={13} />
+            <span>4. Vínculo & Personagens</span>
+          </button>
+
+          <button
             onClick={() => { sound.playClick(); setActiveTab('cadeia'); }}
             className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold uppercase transition-all flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'cadeia'
@@ -382,7 +489,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
             }`}
           >
             <Link size={13} />
-            <span>4. Eventos em Cadeia</span>
+            <span>5. Eventos em Cadeia</span>
           </button>
         </div>
 
@@ -830,7 +937,538 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
             </div>
           )}
 
-          {/* TAB 4: EVENTOS EM CADEIA (EVENT CHAINS) */}
+          {/* TAB 4: VÍNCULO & PERSONAGENS */}
+          {activeTab === 'personagens' && (
+            <div className="space-y-5 animate-fade-in">
+              <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 leading-relaxed flex items-start gap-2.5">
+                <Users size={18} className="text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="text-amber-300 font-bold block mb-0.5">
+                    Sistema Interpessoal, Ações Fatais & Posse de Cargos
+                  </strong>
+                  Vincule eventos a personagens específicos ou aleatórios, crie rivalidades, atritos, assassinatos/prisões ou emposse novas figuras públicas nos ministérios e governos.
+                </div>
+              </div>
+
+              {/* CARD 1: VÍNCULO DE GATILHO ENTRE PERSONAGENS */}
+              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                  <div>
+                    <strong className="text-xs font-mono text-amber-400 font-bold block">
+                      1. Vincular Gatilho do Evento a 2 Personagens?
+                    </strong>
+                    <span className="text-[10px] text-slate-400 font-sans">
+                      Se ativado, o evento só dispara se os 2 personagens especificados atingirem a condição interpessoal exigida.
+                    </span>
+                  </div>
+
+                  <input
+                    type="checkbox"
+                    checked={vinculoAtivo}
+                    onChange={e => setVinculoAtivo(e.target.checked)}
+                    className="w-5 h-5 accent-amber-500 cursor-pointer"
+                  />
+                </div>
+
+                {vinculoAtivo && (
+                  <div className="space-y-3 pt-1 animate-fade-in">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">
+                          Personagem A (Agente / Origem):
+                        </label>
+                        <select
+                          value={personagemAId}
+                          onChange={e => setPersonagemAId(e.target.value)}
+                          className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-slate-200"
+                        >
+                          <optgroup label="Cargos do Governo">
+                            <option value="presidente">Presidente da República</option>
+                            <option value="vice_presidente">Vice-Presidente</option>
+                            <option value="pgr">Procurador-Geral (PGR)</option>
+                            <option value="stf_presidente">Presidente do STF</option>
+                            <option value="stf_aleatorio">Ministro do STF (Aleatório)</option>
+                            <option value="ministro_fazenda">Ministro da Fazenda</option>
+                            <option value="ministro_justica">Ministro da Justiça</option>
+                            <option value="ministro_aleatorio">Ministro de Estado (Aleatório)</option>
+                            <option value="deputado_lider_gov">Líder do Governo na Câmara</option>
+                            <option value="deputado_oposicao">Líder da Oposição</option>
+                            <option value="deputado_aleatorio">Deputado Federal (Aleatório)</option>
+                            <option value="senador_aleatorio">Senador da República (Aleatório)</option>
+                            <option value="governador_sp">Governador de São Paulo</option>
+                            <option value="governador_aleatorio">Governador Estadual (Aleatório)</option>
+                            <option value="prefeito_aleatorio">Prefeito Municipal (Aleatório)</option>
+                          </optgroup>
+                          <optgroup label="Banco de Personagens Conhecidos (Preset)">
+                            <option value="1001">Luiz Inácio Lula da Silva</option>
+                            <option value="1002">Flávio Bolsonaro</option>
+                            <option value="1003">Romeu Zema</option>
+                            <option value="1004">Pablo Marçal</option>
+                            <option value="1005">Ronaldo Caiado</option>
+                            <option value="1006">Tarcísio de Freitas</option>
+                            <option value="1007">Ciro Gomes</option>
+                            <option value="1008">Fernando Haddad</option>
+                            <option value="1009">Guilherme Boulos</option>
+                            <option value="1010">Marina Silva</option>
+                            <option value="1011">Geraldo Alckmin</option>
+                            <option value="1012">Simone Tebet</option>
+                            <option value="1013">Ratinho Júnior</option>
+                            <option value="1014">Eduardo Leite</option>
+                            <option value="1015">Flávio Dino</option>
+                            <option value="1016">Sergio Moro</option>
+                            <option value="1017">Tabata Amaral</option>
+                            <option value="1018">Arthur Lira</option>
+                            <option value="1019">Paulo Gonet</option>
+                            <option value="1020">Luiz Fux</option>
+                          </optgroup>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">
+                          Personagem B (Alvo / Interação):
+                        </label>
+                        <select
+                          value={personagemBId}
+                          onChange={e => setPersonagemBId(e.target.value)}
+                          className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-slate-200"
+                        >
+                          <optgroup label="Cargos do Governo">
+                            <option value="oposicao">Líder da Oposição</option>
+                            <option value="presidente">Presidente da República</option>
+                            <option value="pgr">Procurador-Geral (PGR)</option>
+                            <option value="stf_aleatorio">Ministro do STF (Aleatório)</option>
+                            <option value="ministro_fazenda">Ministro da Fazenda</option>
+                            <option value="ministro_justica">Ministro da Justiça</option>
+                            <option value="ministro_aleatorio">Ministro de Estado (Aleatório)</option>
+                            <option value="deputado_lider_gov">Líder do Governo na Câmara</option>
+                            <option value="deputado_aleatorio">Deputado Federal (Aleatório)</option>
+                            <option value="senador_aleatorio">Senador da República (Aleatório)</option>
+                            <option value="governador_aleatorio">Governador Estadual (Aleatório)</option>
+                          </optgroup>
+                          <optgroup label="Banco de Personagens Conhecidos (Preset)">
+                            <option value="1001">Luiz Inácio Lula da Silva</option>
+                            <option value="1002">Flávio Bolsonaro</option>
+                            <option value="1003">Romeu Zema</option>
+                            <option value="1004">Pablo Marçal</option>
+                            <option value="1005">Ronaldo Caiado</option>
+                            <option value="1006">Tarcísio de Freitas</option>
+                            <option value="1007">Ciro Gomes</option>
+                            <option value="1008">Fernando Haddad</option>
+                            <option value="1009">Guilherme Boulos</option>
+                            <option value="1010">Marina Silva</option>
+                            <option value="1011">Geraldo Alckmin</option>
+                            <option value="1012">Simone Tebet</option>
+                            <option value="1013">Ratinho Júnior</option>
+                            <option value="1014">Eduardo Leite</option>
+                            <option value="1015">Flávio Dino</option>
+                            <option value="1016">Sergio Moro</option>
+                            <option value="1017">Tabata Amaral</option>
+                            <option value="1018">Arthur Lira</option>
+                            <option value="1019">Paulo Gonet</option>
+                            <option value="1020">Luiz Fux</option>
+                          </optgroup>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">Afinidade Mínima entre A e B:</label>
+                        <input
+                          type="number"
+                          min="-100"
+                          max="100"
+                          value={condicaoAfinidadeMin ?? ''}
+                          onChange={e => setCondicaoAfinidadeMin(e.target.value ? Number(e.target.value) : undefined)}
+                          placeholder="ex: -50 (Inimizade)"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-slate-200"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">Afinidade Máxima entre A e B:</label>
+                        <input
+                          type="number"
+                          min="-100"
+                          max="100"
+                          value={condicaoAfinidadeMax ?? ''}
+                          onChange={e => setCondicaoAfinidadeMax(e.target.value ? Number(e.target.value) : undefined)}
+                          placeholder="ex: 20 (Relação Fria)"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-slate-200"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">Lealdade Mínima do Agente A:</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={condicaoLealdadeMin ?? ''}
+                          onChange={e => setCondicaoLealdadeMin(e.target.value ? Number(e.target.value) : undefined)}
+                          placeholder="ex: 30"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-slate-200"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* SELETOR DE OPÇÃO PARA AÇÕES ABAIXO */}
+              <div className="space-y-2 pt-1">
+                <label className="text-[11px] font-mono text-slate-300 font-bold block">
+                  Selecione a Opção de Escolha que Aplicará os Efeitos Interpessoais/Fatais:
+                </label>
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
+                  {opcoes.map((opt, idx) => (
+                    <button
+                      key={opt.id || idx}
+                      onClick={() => { sound.playClick(); setSelectedOptionIndex(idx); }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold uppercase transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                        selectedOptionIndex === idx
+                          ? 'bg-amber-600 text-white shadow-md'
+                          : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <span>Opção {String.fromCharCode(65 + idx)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {currentOption && (
+                <div className="space-y-4">
+                  {/* CARD 2: MUDANÇA DE RELAÇÃO INTERPESSOAL */}
+                  <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3">
+                    <strong className="text-xs font-mono text-sky-400 font-bold block border-b border-slate-800 pb-2">
+                      2. Efeitos na Relação Interpessoal (Opção {String.fromCharCode(65 + selectedOptionIndex)})
+                    </strong>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">
+                          Alterar Afeto/Afinidade (A ↔ B):
+                        </label>
+                        <input
+                          type="number"
+                          step="5"
+                          value={currentOption.efeitos?.efeitoRelacaoPersonagens?.alterarAfeto ?? ''}
+                          onChange={e => handleUpdateOptionInterpersonalEffect('alterarAfeto', e.target.value ? Number(e.target.value) : undefined)}
+                          placeholder="+20 ou -30"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-sky-300"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">
+                          Alterar Lealdade do Personagem A:
+                        </label>
+                        <input
+                          type="number"
+                          step="5"
+                          value={currentOption.efeitos?.efeitoRelacaoPersonagens?.alterarLealdadeA ?? ''}
+                          onChange={e => handleUpdateOptionInterpersonalEffect('alterarLealdadeA', e.target.value ? Number(e.target.value) : undefined)}
+                          placeholder="+15 ou -15"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-emerald-400"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">
+                          Alterar Lealdade do Personagem B:
+                        </label>
+                        <input
+                          type="number"
+                          step="5"
+                          value={currentOption.efeitos?.efeitoRelacaoPersonagens?.alterarLealdadeB ?? ''}
+                          onChange={e => handleUpdateOptionInterpersonalEffect('alterarLealdadeB', e.target.value ? Number(e.target.value) : undefined)}
+                          placeholder="+15 ou -15"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-emerald-400"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* CARD 3: AÇÕES CRÍTICAS E FATAIS */}
+                  <div className="p-4 rounded-xl bg-slate-900/90 border border-rose-900/50 space-y-3">
+                    <strong className="text-xs font-mono text-rose-400 font-bold block border-b border-slate-800 pb-2 flex items-center gap-1.5">
+                      <span>💀 3. Ação Fatal ou Afastamento Crítico de Personagem</span>
+                    </strong>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] font-mono text-slate-400 block mb-1">
+                          Tipo de Ação Fatal / Crítica:
+                        </label>
+                        <select
+                          value={currentOption.efeitos?.efeitoAcaoFatalPersonagem?.tipoAcao || 'nenhuma'}
+                          onChange={e => handleUpdateOptionFatalEffect('tipoAcao', e.target.value)}
+                          className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-rose-300 font-bold"
+                        >
+                          <option value="nenhuma">-- Nenhuma Ação Fatal --</option>
+                          <option value="assassinato">🗡️ Assassinato / Atentado (Morte do Alvo)</option>
+                          <option value="morte_misteriosa">💀 Morte em Circunstâncias Misteriosas</option>
+                          <option value="prisao">🚔 Prisão Decretada / Encarceramento</option>
+                          <option value="cassacao">🏛️ Cassação do Mandato Político</option>
+                          <option value="demissao">📜 Exoneração / Demissão do Cargo</option>
+                          <option value="renuncia">🚪 Renúncia Forçada</option>
+                          <option value="afastamento">🛑 Afastamento Cautelar do Cargo</option>
+                        </select>
+                      </div>
+
+                      {currentOption.efeitos?.efeitoAcaoFatalPersonagem?.tipoAcao && currentOption.efeitos?.efeitoAcaoFatalPersonagem?.tipoAcao !== 'nenhuma' && (
+                        <div>
+                          <label className="text-[10px] font-mono text-slate-400 block mb-1">
+                            Motivo / Justificativa do Ocorrido:
+                          </label>
+                          <input
+                            type="text"
+                            value={currentOption.efeitos?.efeitoAcaoFatalPersonagem?.descricaoMotivo || ''}
+                            onChange={e => handleUpdateOptionFatalEffect('descricaoMotivo', e.target.value)}
+                            placeholder="ex: Emboscada em rodovia após denúncias da PGR"
+                            className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs text-slate-200 font-mono"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* CARD 4: POSSE / SURGIMENTO DE NOVO PERSONAGEM EM CARGO */}
+                  <div className="p-4 rounded-xl bg-slate-900/90 border border-purple-900/50 space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                      <strong className="text-xs font-mono text-purple-300 font-bold flex items-center gap-1.5">
+                        <span>🎖️ 4. Posse / Surgimento de Novo Personagem em Cargo</span>
+                      </strong>
+
+                      <button
+                        onClick={() => {
+                          if (currentOption.efeitos?.surgirPersonagemEmCargo) {
+                            handleUpdateOptionSpawnEffect('', null);
+                          } else {
+                            handleUpdateOptionSpawnEffect('cargoAlvo', 'MINISTRO');
+                          }
+                        }}
+                        className="text-xs font-mono text-purple-400 hover:text-purple-300 underline cursor-pointer"
+                      >
+                        {currentOption.efeitos?.surgirPersonagemEmCargo ? 'Remover Surgimento' : '+ Ativar Posse de Cargo'}
+                      </button>
+                    </div>
+
+                    {currentOption.efeitos?.surgirPersonagemEmCargo && (
+                      <div className="space-y-3 animate-fade-in">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="text-[10px] font-mono text-slate-400 block mb-1">Cargo Alvo a Ocupar:</label>
+                            <select
+                              value={currentOption.efeitos.surgirPersonagemEmCargo.cargoAlvo || 'MINISTRO'}
+                              onChange={e => handleUpdateOptionSpawnEffect('cargoAlvo', e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-slate-200"
+                            >
+                              <option value="MINISTRO">MINISTRO DE ESTADO</option>
+                              <option value="PGR">PROCURADOR-GERAL (PGR)</option>
+                              <option value="STF">MINISTRO DO STF</option>
+                              <option value="GOVERNADOR">GOVERNADOR ESTADUAL</option>
+                              <option value="DEPUTADO">DEPUTADO FEDERAL</option>
+                              <option value="SENADOR">SENADOR DA REPÚBLICA</option>
+                              <option value="PREFEITO">PREFEITO MUNICIPAL</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] font-mono text-slate-400 block mb-1">Pasta / UF / Localidade:</label>
+                            <input
+                              type="text"
+                              value={currentOption.efeitos.surgirPersonagemEmCargo.pastaOuLocalidadeId || ''}
+                              onChange={e => handleUpdateOptionSpawnEffect('pastaOuLocalidadeId', e.target.value)}
+                              placeholder="ex: fazenda, justica, SP, rj"
+                              className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-slate-200"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] font-mono text-slate-400 block mb-1">Nome da Nova Autoridade:</label>
+                            <input
+                              type="text"
+                              value={currentOption.efeitos.surgirPersonagemEmCargo.nomeCustom || ''}
+                              onChange={e => handleUpdateOptionSpawnEffect('nomeCustom', e.target.value)}
+                              placeholder="ex: Ciro Gomes, Geraldo Alckmin"
+                              className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs text-slate-100 font-serif font-bold"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="text-[10px] font-mono text-slate-400 block mb-1">Sigla do Partido:</label>
+                            <input
+                              type="text"
+                              value={currentOption.efeitos.surgirPersonagemEmCargo.partidoSigla || ''}
+                              onChange={e => handleUpdateOptionSpawnEffect('partidoSigla', e.target.value.toUpperCase())}
+                              placeholder="ex: MDB, PT, PL, PSD"
+                              className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-slate-200"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] font-mono text-slate-400 block mb-1">Ideologia:</label>
+                            <select
+                              value={currentOption.efeitos.surgirPersonagemEmCargo.ideologia || 'centro'}
+                              onChange={e => handleUpdateOptionSpawnEffect('ideologia', e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-slate-200"
+                            >
+                              <option value="esquerda">Esquerda</option>
+                              <option value="centro_esquerda">Centro-Esquerda</option>
+                              <option value="centro">Centro</option>
+                              <option value="centro_direita">Centro-Direita</option>
+                              <option value="direita">Direita</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] font-mono text-slate-400 block mb-1">Preset de Foto Local:</label>
+                            <select
+                              value={currentOption.efeitos.surgirPersonagemEmCargo.fotoCustom || ''}
+                              onChange={e => handleUpdateOptionSpawnEffect('fotoCustom', e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-slate-200"
+                            >
+                              <option value="/photos/prefeito_generic.jpg">Foto Genérica Político</option>
+                              <option value="/photos/arthur_lira.jpg">Arthur Lira</option>
+                              <option value="/photos/tarcisio_freitas.jpg">Tarcísio de Freitas</option>
+                              <option value="/photos/paulo_gonet.jpg">Paulo Gonet</option>
+                              <option value="/photos/luiz_fux.jpg">Luiz Fux</option>
+                              <option value="/photos/rodrigo_pacheco.jpg">Rodrigo Pacheco</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* CARD 5: NOTORIEDADE POLÍTICA, TENTATIVA DE GOLPE & BUFFS/DEBUFFS */}
+                  <div className="p-4 rounded-xl bg-slate-900/90 border border-amber-900/50 space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                      <strong className="text-xs font-mono text-amber-300 font-bold flex items-center gap-1.5">
+                        <span>🔥 5. Notoriedade Política, Golpe de Estado & Buffs/Debuffs</span>
+                      </strong>
+
+                      <button
+                        onClick={() => {
+                          if (currentOption.efeitos?.efeitoNotoriedadeGolpe) {
+                            handleUpdateOptionNotorietyCoupEffect('', null);
+                          } else {
+                            handleUpdateOptionNotorietyCoupEffect('notoriedadeDelta', 25);
+                          }
+                        }}
+                        className="text-xs font-mono text-amber-400 hover:text-amber-300 underline cursor-pointer"
+                      >
+                        {currentOption.efeitos?.efeitoNotoriedadeGolpe ? 'Remover Notoriedade/Golpe' : '+ Ativar Notoriedade/Golpe'}
+                      </button>
+                    </div>
+
+                    {currentOption.efeitos?.efeitoNotoriedadeGolpe && (
+                      <div className="space-y-3 animate-fade-in">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="text-[10px] font-mono text-slate-400 block mb-1">Personagem Alvo:</label>
+                            <select
+                              value={currentOption.efeitos.efeitoNotoriedadeGolpe.personagemId || 'oposicao'}
+                              onChange={e => handleUpdateOptionNotorietyCoupEffect('personagemId', e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-slate-200"
+                            >
+                              <option value="oposicao">Líder da Oposição</option>
+                              <option value="presidente">Presidente da República</option>
+                              <option value="pgr">Procurador-Geral (PGR)</option>
+                              <option value="1001">Lula da Silva</option>
+                              <option value="1002">Flávio Bolsonaro</option>
+                              <option value="1003">Romeu Zema</option>
+                              <option value="1004">Pablo Marçal</option>
+                              <option value="1006">Tarcísio de Freitas</option>
+                              <option value="1007">Ciro Gomes</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] font-mono text-slate-400 block mb-1">Delta de Notoriedade (+/-):</label>
+                            <input
+                              type="number"
+                              value={currentOption.efeitos.efeitoNotoriedadeGolpe.notoriedadeDelta ?? 25}
+                              onChange={e => handleUpdateOptionNotorietyCoupEffect('notoriedadeDelta', Number(e.target.value))}
+                              className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-amber-300 font-bold"
+                            />
+                          </div>
+
+                          <div className="flex items-center pt-4">
+                            <label className="flex items-center gap-2 cursor-pointer text-xs font-mono text-rose-300 font-bold">
+                              <input
+                                type="checkbox"
+                                checked={!!currentOption.efeitos.efeitoNotoriedadeGolpe.tentativaGolpeState}
+                                onChange={e => handleUpdateOptionNotorietyCoupEffect('tentativaGolpeState', e.target.checked)}
+                                className="w-4 h-4 accent-rose-500 cursor-pointer"
+                              />
+                              <span>🚨 Marcar como Tentativa de Golpe</span>
+                            </label>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-mono text-slate-400 block mb-1">Descrição do Legado Criado:</label>
+                          <input
+                            type="text"
+                            value={currentOption.efeitos.efeitoNotoriedadeGolpe.descricaoLegado || ''}
+                            onChange={e => handleUpdateOptionNotorietyCoupEffect('descricaoLegado', e.target.value)}
+                            placeholder="ex: Início do movimento patriótico das ruas ou intentona golpista"
+                            className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs text-slate-200 font-mono"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* CARD 6: MUDAR PERSONAGEM JOGÁVEL (LEGADO) */}
+                  <div className="p-4 rounded-xl bg-slate-900/90 border border-sky-900/50 space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                      <strong className="text-xs font-mono text-sky-300 font-bold flex items-center gap-1.5">
+                        <span>🎮 6. Mudar Personagem Jogável (Transição / Legado)</span>
+                      </strong>
+
+                      <input
+                        type="checkbox"
+                        checked={!!currentOption.efeitos?.mudarPersonagemJogavel}
+                        onChange={e => handleUpdateOptionSwitchPlayable(e.target.checked, currentOption.efeitos?.personagemJogavelAlvoId as string)}
+                        className="w-4 h-4 accent-sky-500 cursor-pointer"
+                      />
+                    </div>
+
+                    {currentOption.efeitos?.mudarPersonagemJogavel && (
+                      <div className="space-y-2 animate-fade-in">
+                        <p className="text-[11px] text-slate-400">
+                          Ao escolher esta opção, o jogador assumirá o controle direto do personagem selecionado abaixo, permitindo jogar com ele no comando do país!
+                        </p>
+                        <select
+                          value={currentOption.efeitos?.personagemJogavelAlvoId || 'oposicao'}
+                          onChange={e => handleUpdateOptionSwitchPlayable(true, e.target.value)}
+                          className="w-full px-3 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-xs font-mono text-sky-300 font-bold"
+                        >
+                          <option value="oposicao">Líder da Oposição</option>
+                          <option value="1001">Luiz Inácio Lula da Silva</option>
+                          <option value="1002">Flávio Bolsonaro</option>
+                          <option value="1003">Romeu Zema</option>
+                          <option value="1004">Pablo Marçal</option>
+                          <option value="1005">Ronaldo Caiado</option>
+                          <option value="1006">Tarcísio de Freitas</option>
+                          <option value="1007">Ciro Gomes</option>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 5: EVENTOS EM CADEIA (EVENT CHAINS) */}
           {activeTab === 'cadeia' && (
             <div className="space-y-4 animate-fade-in">
               <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-600/40 text-xs text-slate-300 leading-relaxed flex items-start gap-2.5">

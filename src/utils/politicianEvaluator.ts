@@ -159,7 +159,43 @@ export const KNOWN_POLITICIANS_REAL_BIRTH: Array<{ keywords: string[]; birthYear
   { keywords: ['celso sabino'], birthYear: 1978, birthMonth: 8 },
   { keywords: ['anielle franco'], birthYear: 1984, birthMonth: 5 },
   { keywords: ['luciana santos'], birthYear: 1965, birthMonth: 12 },
-  { keywords: ['carlos favaro'], birthYear: 1969, birthMonth: 10 }
+  { keywords: ['carlos favaro'], birthYear: 1969, birthMonth: 10 },
+
+  // Todos os 27 Governadores de Estado do Brasil
+  { keywords: ['claudio castro'], birthYear: 1979, birthMonth: 3 },
+  { keywords: ['renato casagrande', 'casagrande'], birthYear: 1960, birthMonth: 12 },
+  { keywords: ['ratinho junior', 'ratinho jr'], birthYear: 1981, birthMonth: 4 },
+  { keywords: ['jorginho mello'], birthYear: 1956, birthMonth: 7 },
+  { keywords: ['eduardo riedel', 'riedel'], birthYear: 1972, birthMonth: 7 },
+  { keywords: ['mauro mendes'], birthYear: 1964, birthMonth: 4 },
+  { keywords: ['ibaneis rocha', 'ibaneis'], birthYear: 1971, birthMonth: 7 },
+  { keywords: ['jeronimo rodrigues', 'jeronimo'], birthYear: 1965, birthMonth: 4 },
+  { keywords: ['raquel lyra'], birthYear: 1978, birthMonth: 12 },
+  { keywords: ['elmano de freitas', 'elmano'], birthYear: 1970, birthMonth: 4 },
+  { keywords: ['carlos brandao'], birthYear: 1958, birthMonth: 6 },
+  { keywords: ['joao azevedo'], birthYear: 1953, birthMonth: 8 },
+  { keywords: ['fatima bezerra'], birthYear: 1955, birthMonth: 5 },
+  { keywords: ['paulo dantas'], birthYear: 1979, birthMonth: 3 },
+  { keywords: ['fabio mitidieri'], birthYear: 1977, birthMonth: 2 },
+  { keywords: ['rafael fonteles'], birthYear: 1985, birthMonth: 5 },
+  { keywords: ['wilson lima'], birthYear: 1976, birthMonth: 6 },
+  { keywords: ['wanderlei barbosa'], birthYear: 1964, birthMonth: 3 },
+  { keywords: ['marcos rocha'], birthYear: 1968, birthMonth: 8 },
+  { keywords: ['gladson cameli'], birthYear: 1978, birthMonth: 3 },
+  { keywords: ['clecio luis'], birthYear: 1972, birthMonth: 4 },
+  { keywords: ['antonio denarium', 'denarium'], birthYear: 1964, birthMonth: 3 },
+
+  // Prefeitos de Capitais e Cidades Estratégicas
+  { keywords: ['ricardo nunes'], birthYear: 1967, birthMonth: 11 },
+  { keywords: ['eduardo paes'], birthYear: 1969, birthMonth: 11 },
+  { keywords: ['fuad noman'], birthYear: 1947, birthMonth: 6 },
+  { keywords: ['sebastiao melo'], birthYear: 1958, birthMonth: 3 },
+  { keywords: ['rafael greca'], birthYear: 1956, birthMonth: 3 },
+  { keywords: ['joao campos'], birthYear: 1993, birthMonth: 11 },
+  { keywords: ['bruno reis'], birthYear: 1977, birthMonth: 5 },
+  { keywords: ['topazio neto'], birthYear: 1962, birthMonth: 4 },
+  { keywords: ['abelardo camarinha', 'camarinha'], birthYear: 1952, birthMonth: 3 },
+  { keywords: ['farid madi'], birthYear: 1964, birthMonth: 2 }
 ];
 
 /**
@@ -206,8 +242,7 @@ export function resolveCanonicalPoliticianBirth(personagem: any): { birthYear: n
     const preset = PRESET_POLITICIANS_MAP[Number(idStrKey)];
     if (preset) {
       const pName = preset.nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const pSob = (preset.sobrenome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      if ((pName && rawName.includes(pName)) || (pSob && rawName.includes(pSob))) {
+      if (pName && rawName === pName) {
         return { birthYear: hist.birthYear, birthMonth: hist.birthMonth };
       }
     }
@@ -238,17 +273,19 @@ export function getPoliticianDynamicAge(personagem: any, currentYear: number = 2
     return Math.max(18, age);
   }
 
-  // 2. Se o personagem possui anoNascimento registrado ou idade registrada, calcula deterministicamente a partir da baseline
-  if (typeof personagem.anoNascimento !== 'number') {
+  // 2. Se o personagem possui anoNascimento registrado ou idade registrada, calcula deterministicamente a partir da baseline de 2026
+  if (typeof personagem.anoNascimento !== 'number' || isNaN(personagem.anoNascimento) || personagem.anoNascimento > 2008 || personagem.anoNascimento < 1920) {
     if (typeof personagem.idadeInicial === 'number' && personagem.idadeInicial > 0) {
       personagem.anoNascimento = 2026 - personagem.idadeInicial;
-    } else if (typeof personagem.idade === 'number' && personagem.idade > 0) {
-      // Se a entidade já possui uma idade calculada no ano corrente da simulação
-      const baseAge = (personagem.idade > 85 || personagem.idade < 18) ? 48 : personagem.idade;
-      personagem.anoNascimento = currentYear - baseAge;
-      personagem.idadeInicial = baseAge - (currentYear - 2026);
+    } else if (typeof personagem.idade === 'number' && personagem.idade >= 18 && personagem.idade <= 85) {
+      // FIX CRÍTICO: Calcula a idade que o personagem tinha na baseline de 2026!
+      // Se a simulação já avançou alguns anos (currentYear > 2026), desconta a diferença para obter a idadeInicial em 2026.
+      const elapsedYears = Math.max(0, currentYear - 2026);
+      const baseAgeIn2026 = Math.max(18, Math.min(85, personagem.idade - elapsedYears));
+      personagem.anoNascimento = 2026 - baseAgeIn2026;
+      personagem.idadeInicial = baseAgeIn2026;
     } else {
-      personagem.anoNascimento = currentYear - 50;
+      personagem.anoNascimento = 1976; // Idade padrão de 50 anos no início em 2026
       personagem.idadeInicial = 50;
     }
   }

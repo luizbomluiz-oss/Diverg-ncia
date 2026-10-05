@@ -11,6 +11,10 @@ export interface IdeologyProfile {
   buffs: string[];
   debuffs: string[];
   partidosCompativeis: string[]; // Lista de siglas/identificadores de partidos compatíveis
+  espectroCoordenadas?: {
+    economico: number; // -100 (Esquerda Coletivista) a +100 (Direita Livre Mercado)
+    autoritario: number; // -100 (Libertário / Anti-Estado) a +100 (Autoritário / Totalitário)
+  };
   impactoInicial: {
     classes?: Partial<Record<SocialClass, number>>;
     grupos?: Partial<Record<SpecialGroup, number>>;
@@ -184,6 +188,32 @@ export const IDEOLOGY_PROFILES: Record<Ideology, IdeologyProfile> = {
       orcamento: 0
     },
     efeitoMensalDescricao: 'Leis passam com ampla margem no Congresso, desde que a liberação de emendas e emendas Pix permaneça em dia.'
+  },
+
+  centro_direita: {
+    id: 'centro_direita',
+    nome: 'Centro-Direita Moderado / Reformista & Fiscal',
+    rotuloCurto: 'Centro-Direita',
+    espectro: 'centro_direita',
+    cor: '#2563eb',
+    icone: '🏛️',
+    descricao: 'Prioriza responsabilidade fiscal, incentivo ao empreendedorismo, reforma tributária e governabilidade pragmática com o setor produtivo.',
+    buffs: [
+      '📈 Confiança da Faria Lima: +25 com Mercado Financeiro e +20 com Empresários.',
+      '🏛️ Diálogo Institucional: Facilidade em construir bancada no Congresso.'
+    ],
+    debuffs: [
+      '✊ Tensão com Sindicatos: Cobrança constante por gastos em serviços públicos.'
+    ],
+    partidosCompativeis: ['UNIÃO', 'PP', 'PSD', 'PSDB / CIDADANIA', 'MDB'],
+    espectroCoordenadas: { economico: +40, autoritario: +10 },
+    impactoInicial: {
+      classes: { classe_ab: 20, classe_c: 10, classe_de: -5 },
+      grupos: { mercado: 25, empresarios: 20, agro: 20, sindicatos: -15 },
+      governabilidade: 15,
+      mercadoConfianca: 20
+    },
+    efeitoMensalDescricao: 'Clima de estabilidade empresarial e bom trânsito no parlamento com reformas econômicas graduais.'
   },
 
   direita: {
@@ -398,6 +428,212 @@ export const IDEOLOGY_PROFILES: Record<Ideology, IdeologyProfile> = {
       mercadoConfianca: 40
     },
     efeitoMensalDescricao: 'Excelente dinâmica com mercados inovadores e empreendedores digitais, mas imensa dificuldade para manter maiorias estáveis no parlamento sem negociar emendas.'
+  },
+
+  comunismo: {
+    id: 'comunismo',
+    nome: 'Comunismo / Marxismo-Leninismo',
+    rotuloCurto: 'Comunismo',
+    espectro: 'extrema_esquerda',
+    cor: '#b91c1c',
+    icone: '🛠️',
+    descricao: 'Estatização total dos meios de produção, eliminação do capital privado, conselhos de trabalhadores e soberania popular intransigente.',
+    buffs: [
+      '✊ Hegemonia Operária: +50 de apoio de Sindicatos e +45 de Operários.',
+      '🍞 Garantia de Emprego Total: Controle estatal rígido sobre a produção e preços essenciais.'
+    ],
+    debuffs: [
+      '📉 Fuga Massiva de Capital: -50 com Mercado Financeiro e Empresários.',
+      '⚔️ Tensão Militar Máxima: Alto risco de conspiração e oposição das Forças Armadas.'
+    ],
+    partidosCompativeis: ['PCB', 'PCO', 'UP', 'PSOL / REDE'],
+    espectroCoordenadas: { economico: -90, autoritario: +75 },
+    impactoInicial: {
+      classes: { classe_de: 30, classe_ab: -35 },
+      grupos: { sindicatos: 50, operarios: 45, mercado: -50, empresarios: -50, militares_seguranca: -30 },
+      governabilidade: -20,
+      mercadoConfianca: -40
+    },
+    efeitoMensalDescricao: 'Controle direto sobre setores estratégicos da economia, com bloqueios financeiros do exterior e boicote do grande empresariado.'
+  },
+
+  trabalhismo: {
+    id: 'trabalhismo',
+    nome: 'Trabalhismo Getulista / Nacional-Populismo',
+    rotuloCurto: 'Trabalhismo',
+    espectro: 'centro_esquerda',
+    cor: '#c2410c',
+    icone: '🏭',
+    descricao: 'Defesa das leis trabalhistas (CLT), industrialização pesada impulsionada pelo Estado e valorização da cultura e souveraineté nacional.',
+    buffs: [
+      '🛠️ Proteção CLT: +35 com Operários e +30 na Classe D/E.',
+      '🏭 Apoio à Indústria Nacional: Incentivos à produção fabril e substituição de importações.'
+    ],
+    debuffs: [
+      '📉 Desconfiança Neoliberal: Relação morna com analistas de mercado da Faria Lima.',
+      '💸 Pressão por Encargos: Empresas reclamam do peso das obrigações trabalhistas.'
+    ],
+    partidosCompativeis: ['PDT', 'PT', 'PSB', 'SOLIDARIEDADE / AVANTE'],
+    espectroCoordenadas: { economico: -50, autoritario: +30 },
+    impactoInicial: {
+      classes: { classe_de: 25, classe_c: 15, classe_ab: -10 },
+      grupos: { operarios: 35, sindicatos: 30, professores: 20, mercado: -15 },
+      governabilidade: 10,
+      mercadoConfianca: -10
+    },
+    efeitoMensalDescricao: 'Forte carisma popular e valorização do trabalho formal com constantes demandas por reajuste do piso salarial.'
+  },
+
+  desenvolvimentismo: {
+    id: 'desenvolvimentismo',
+    nome: 'Desenvolvimentismo Nacional / Neokeynesianismo',
+    rotuloCurto: 'Desenvolvimentista',
+    espectro: 'centro_esquerda',
+    cor: '#d97706',
+    icone: '🏗️',
+    descricao: 'Grandes obras de infraestrutura, investimento público maciço e cooperação pública-privada para acelerar o crescimento do PIB.',
+    buffs: [
+      '🏗️ Canteiros de Obras: Aumento da oferta de empregos na construção civil e infraestrutura.',
+      '🤝 Aliança Industrial: Boa aprovação da indústria pesada e empreiteiras.'
+    ],
+    debuffs: [
+      '📊 Alerta do Teto de Gastos: Risco constante de déficit público e pressão inflacionária.'
+    ],
+    partidosCompativeis: ['MDB', 'PSD', 'PT', 'PDT', 'PSB'],
+    espectroCoordenadas: { economico: -40, autoritario: +10 },
+    impactoInicial: {
+      classes: { classe_c: 20, classe_de: 15 },
+      grupos: { empresarios: 15, operarios: 25, mercado: -10 },
+      governabilidade: 15,
+      mercadoConfianca: -5
+    },
+    efeitoMensalDescricao: 'Aceleração de projetos de infraestrutura regional e forte geração de vagas de trabalho.'
+  },
+
+  anarquismo: {
+    id: 'anarquismo',
+    nome: 'Anarco-Capitalismo / Agorismo Anti-Estatista',
+    rotuloCurto: 'Anarco-Capitalismo',
+    espectro: 'direita',
+    cor: '#ca8a04',
+    icone: '🏴',
+    descricao: 'Abolição completa do Estado, descentralização radical, tributação zero e mercado inteiramente autorregulado por contratos privados.',
+    buffs: [
+      '⚡ Zero Carga Tributária: Aprovação máxima de investidores crypto e livre mercado.',
+      '🔓 Liberdade Contratual Absoluta: Fim total de burocracias e regulações.'
+    ],
+    debuffs: [
+      '🏛️ Paralisação Institucional: Oposição ferrenha de todos os três Poderes da República.'
+    ],
+    partidosCompativeis: ['NOVO', 'PRTB'],
+    espectroCoordenadas: { economico: +95, autoritario: -95 },
+    impactoInicial: {
+      classes: { classe_ab: 35, classe_de: -25 },
+      grupos: { mercado: 50, servidores: -50, sindicatos: -40 },
+      governabilidade: -30,
+      mercadoConfianca: 45
+    },
+    efeitoMensalDescricao: 'Inovação privada vertiginosa acompanhada de crise institucional iminente com os poderes constituídos.'
+  },
+
+  nacionalismo: {
+    id: 'nacionalismo',
+    nome: 'Nacional-Conservadorismo Patriótico',
+    rotuloCurto: 'Nacionalista',
+    espectro: 'direita',
+    cor: '#1e40af',
+    icone: '🇧🇷',
+    descricao: 'Defesa intransigente das fronteiras nacionais, soberania econômica, forças de defesa e incentivo ao produto brasileiro.',
+    buffs: [
+      '🎖️ Apoio Militar & Policial: +40 de lealdade das forças armadas e de segurança pública.',
+      '🛡️ Proteção do Mercadão Interno: Barreiras tarifárias em favor das fábricas nacionais.'
+    ],
+    debuffs: [
+      '🌐 Atrito Diplomático: Dificuldades em acórdos comerciais multilaterais e globais.'
+    ],
+    partidosCompativeis: ['PL', 'PRTB', 'PP', 'UNIÃO'],
+    espectroCoordenadas: { economico: +10, autoritario: +60 },
+    impactoInicial: {
+      classes: { classe_c: 15, classe_ab: 10 },
+      grupos: { militares_seguranca: 40, agro: 25, empresarios: 20 },
+      governabilidade: 10
+    },
+    efeitoMensalDescricao: 'Forte coesão nacionalista e apoio militar sólido, enfrentando ressalvas de organismos internacionais.'
+  },
+
+  teocracia: {
+    id: 'teocracia',
+    nome: 'Teocracia Conservadora / Estado Confessional',
+    rotuloCurto: 'Teocrático',
+    espectro: 'extrema_direita',
+    cor: '#581c87',
+    icone: '✝️',
+    descricao: 'Leis pautadas estritamente em preceitos religiosos, apoio às bancadas evangélicas e católicas tradicionais e defesa dos costumes.',
+    buffs: [
+      '⛪ Base Religiosa Fervorosa: +50 com lideranças evangélicas e comunidades tradicionais.'
+    ],
+    debuffs: [
+      '⚖️ Guerra Aberta com o Judiciário: Choque constante com decisões laicas da Suprema Corte.'
+    ],
+    partidosCompativeis: ['REPUBLICANOS', 'PL', 'PRTB'],
+    espectroCoordenadas: { economico: +20, autoritario: +85 },
+    impactoInicial: {
+      classes: { classe_c: 20 },
+      grupos: { evangelicos: 50, professores: -35, advogados: -30 },
+      governabilidade: 5,
+      stfHarmonia: -25
+    },
+    efeitoMensalDescricao: 'Mobilização fervorosa nas igrejas e templos, com protestos contínuos de setores acadêmicos e do STF.'
+  },
+
+  integralismo: {
+    id: 'integralismo',
+    nome: 'Integralismo Nacional / Corporativismo Social',
+    rotuloCurto: 'Integralismo',
+    espectro: 'extrema_direita',
+    cor: '#15803d',
+    icone: 'Σ',
+    descricao: 'Lema "Deus, Pátria e Família", corporativismo de classes sob tutela do Estado e forte mobilização cívico-nacionalista.',
+    buffs: [
+      '🛡️ Disciplina Civil e Ordem: Alta estabilidade interna e forte combate à criminalidade urbana.'
+    ],
+    debuffs: [
+      '🌐 Rejeição Internacional Massiva: Isolamento diplomático e sanções econômicas severas.'
+    ],
+    partidosCompativeis: ['PRTB', 'PL'],
+    espectroCoordenadas: { economico: -10, autoritario: +85 },
+    impactoInicial: {
+      classes: { classe_c: 15, classe_ab: -10 },
+      grupos: { militares_seguranca: 35, evangelicos: 30, sindicatos: -35 },
+      governabilidade: -10,
+      stfHarmonia: -30
+    },
+    efeitoMensalDescricao: 'Estatização corporativa do diálogo com sindicatos sob supervisão rígida das forças de ordem.'
+  },
+
+  fascismo: {
+    id: 'fascismo',
+    nome: 'Fascismo Corporativo / Estado Totalitário',
+    rotuloCurto: 'Fascismo',
+    espectro: 'extrema_direita',
+    cor: '#18181b',
+    icone: '🦅',
+    descricao: 'Estado totalitário militarizado, culto supremo à liderança do Chefe de Estado, controle da imprensa e partido único nacional.',
+    buffs: [
+      '⚡ Poder Executivo Absoluto: Veto soberano sobre decisões parlamentares e judiciais.'
+    ],
+    debuffs: [
+      '💥 Risco de Insurreição e Guerra Civil: Rejeição social extrema em capitais e universidades.'
+    ],
+    partidosCompativeis: ['PRTB'],
+    espectroCoordenadas: { economico: 0, autoritario: +95 },
+    impactoInicial: {
+      classes: { classe_ab: -25, classe_de: -25 },
+      grupos: { militares_seguranca: 45, professores: -50, sindicatos: -50, advogados: -40 },
+      governabilidade: -25,
+      stfHarmonia: -45
+    },
+    efeitoMensalDescricao: 'Mobilização e repressão centralizada, sob permanente vigilância de organismos internacionais de direitos humanos.'
   }
 };
 

@@ -20,6 +20,7 @@ import { rollActions } from '../utils/actionLogic';
 import { getInitialPreexistingSlots } from '../utils/industrySlotLogic';
 import { getPoliticianDynamicAge, getPoliticianDynamicHealth } from '../utils/politicianEvaluator';
 import { bindEntityToOffice } from '../utils/entityResolver';
+import { getSavedBaseGameParameters } from '../utils/storage';
 
 export interface PresetScenario {
   id: string;
@@ -592,6 +593,28 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
   if (Array.isArray(initialGameState.governadores)) initialGameState.governadores.forEach(updateInitialEntityAgeAndHealth);
   if (Array.isArray(initialGameState.bancoSuplentes)) initialGameState.bancoSuplentes.forEach(updateInitialEntityAgeAndHealth);
   if (initialGameState.stf?.ministros) initialGameState.stf.ministros.forEach(updateInitialEntityAgeAndHealth);
+
+  // Reconcilia e aplica parâmetros base salvos no Modo Debug pelo jogador
+  const customBaseParams = getSavedBaseGameParameters();
+  if (customBaseParams) {
+    if (customBaseParams.photoLibrary) initialGameState.photoLibrary = customBaseParams.photoLibrary;
+    if (customBaseParams.customTraits) initialGameState.customTraits = customBaseParams.customTraits;
+    if (customBaseParams.customEntities) initialGameState.customEntities = customBaseParams.customEntities;
+    if (customBaseParams.popularidade) initialGameState.popularidade = { ...initialGameState.popularidade, ...customBaseParams.popularidade };
+    if (customBaseParams.economia) initialGameState.economia = { ...initialGameState.economia, ...customBaseParams.economia };
+    if (customBaseParams.stf) initialGameState.stf = { ...initialGameState.stf, ...customBaseParams.stf };
+    if (customBaseParams.pgr) initialGameState.pgr = { ...initialGameState.pgr, ...customBaseParams.pgr };
+    if (customBaseParams.bancoSuplentes) initialGameState.bancoSuplentes = customBaseParams.bancoSuplentes;
+    if (customBaseParams.bancoJuristas) initialGameState.bancoJuristas = customBaseParams.bancoJuristas;
+    if (customBaseParams.bancoDeputados) initialGameState.bancoDeputados = customBaseParams.bancoDeputados;
+    if (customBaseParams.bancoSenadores) initialGameState.bancoSenadores = customBaseParams.bancoSenadores;
+    if (customBaseParams.bancoGovernadores) initialGameState.bancoGovernadores = customBaseParams.bancoGovernadores;
+    if (customBaseParams.bancoPrefeitos) initialGameState.bancoPrefeitos = customBaseParams.bancoPrefeitos;
+    if (customBaseParams.parametrosFabricasCustom) initialGameState.parametrosFabricasCustom = customBaseParams.parametrosFabricasCustom;
+    if (customBaseParams.fatorProducaoGlobalPorNivel !== undefined) initialGameState.fatorProducaoGlobalPorNivel = customBaseParams.fatorProducaoGlobalPorNivel;
+    if (customBaseParams.fatorMargemLucroGlobal !== undefined) initialGameState.fatorMargemLucroGlobal = customBaseParams.fatorMargemLucroGlobal;
+    if (customBaseParams.fatorArrecadacaoImpostoGlobal !== undefined) initialGameState.fatorArrecadacaoImpostoGlobal = customBaseParams.fatorArrecadacaoImpostoGlobal;
+  }
 
   return initialGameState;
 }

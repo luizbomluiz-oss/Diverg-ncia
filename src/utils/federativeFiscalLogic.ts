@@ -314,24 +314,18 @@ export function calculateTerritorialGDP(state: GameState): {
 }
 
 /**
- * 2 e 3. Métrica de Endividamento (% do PIB) e Decaimento Composto Assintótico
+ * 2 e 3. Métrica de Endividamento (% do PIB) e Eficiência Federativa Estável (Fixada em 100%)
  */
 export function calculateFiscalEfficiency(caixaBi: number, pibBi: number): {
   percentualDivida: number;
   fatorEficiencia: number;
 } {
   const pibSeguro = Math.max(0.1, pibBi);
-  if (caixaBi >= 0) {
-    return { percentualDivida: 0, fatorEficiencia: 1.0 };
-  }
-
-  const dividaAbsoluta = Math.abs(caixaBi);
+  const dividaAbsoluta = caixaBi < 0 ? Math.abs(caixaBi) : 0;
   const percentualDivida = Number(((dividaAbsoluta / pibSeguro) * 100).toFixed(1));
 
-  // Função de Decaimento Composto Assintótico: f(x) = 0.99^x
-  const fatorBruto = Math.pow(0.99, percentualDivida);
-  // Piso mínimo absoluto de segurança de 10%
-  const fatorEficiencia = Math.max(0.10, Number(fatorBruto.toFixed(4)));
+  // Eficiência fixada em 100% (1.00) estável sem aleatoriedade para todos os municípios, microrregiões e estados
+  const fatorEficiencia = 1.0;
 
   return { percentualDivida, fatorEficiencia };
 }
@@ -358,14 +352,14 @@ export function updateFederativeFiscalHealth(state: GameState): void {
   if (!state.fatorEficienciaMicrorregiao) state.fatorEficienciaMicrorregiao = {};
   if (!state.fatorEficienciaEstadual) state.fatorEficienciaEstadual = {};
 
-  // Processa Caixas Estaduais
+  // Processa Caixas Estaduais (Determinístico e estável)
   for (const st of BRAZIL_STATES_LOCATIONS) {
     if (state.caixaEstadual[st.uf] === undefined) {
       if (st.uf === 'SP') state.caixaEstadual[st.uf] = 12.5;
-      else if (st.uf === 'RJ') state.caixaEstadual[st.uf] = -14.2;
-      else if (st.uf === 'RS') state.caixaEstadual[st.uf] = -8.5;
-      else if (st.uf === 'MG') state.caixaEstadual[st.uf] = -6.8;
-      else state.caixaEstadual[st.uf] = Number(((Math.random() * 8) - 3.5).toFixed(1));
+      else if (st.uf === 'RJ') state.caixaEstadual[st.uf] = 2.5;
+      else if (st.uf === 'RS') state.caixaEstadual[st.uf] = 1.8;
+      else if (st.uf === 'MG') state.caixaEstadual[st.uf] = 3.2;
+      else state.caixaEstadual[st.uf] = Number(((st.pibBi || 50) * 0.04).toFixed(2));
     }
 
     const caixa = state.caixaEstadual[st.uf];
@@ -376,10 +370,10 @@ export function updateFederativeFiscalHealth(state: GameState): void {
     state.fatorEficienciaEstadual[st.uf] = fatorEficiencia;
   }
 
-  // Processa Caixas das Microrregiões
+  // Processa Caixas das Microrregiões (Determinístico e estável)
   for (const [microId, pib] of Object.entries(pibMicrorregiao)) {
     if (state.caixaMicrorregiao[microId] === undefined) {
-      state.caixaMicrorregiao[microId] = Number(((Math.random() * 3) - 0.8).toFixed(2));
+      state.caixaMicrorregiao[microId] = Number((pib * 0.025).toFixed(2));
     }
 
     const caixa = state.caixaMicrorregiao[microId];
@@ -389,10 +383,10 @@ export function updateFederativeFiscalHealth(state: GameState): void {
     state.fatorEficienciaMicrorregiao[microId] = fatorEficiencia;
   }
 
-  // Processa Caixas Municipais
+  // Processa Caixas Municipais (Determinístico e estável)
   for (const [muniId, pib] of Object.entries(pibMunicipal)) {
     if (state.caixaMunicipal[muniId] === undefined) {
-      const baseCaixa = Number((pib * 0.012).toFixed(3));
+      const baseCaixa = Number((pib * 0.015).toFixed(3));
       setMunicipalityCashBi(state, muniId, baseCaixa);
     } else {
       let currentCaixa = state.caixaMunicipal[muniId];

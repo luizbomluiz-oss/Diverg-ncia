@@ -17,6 +17,8 @@ import { normalizeTraitId, getTraitDefinition, getPoliticianSkills } from './tra
 import { rehydratePresetTraitsInState } from '../data/presetPoliticians';
 import { getPoliticianDynamicAge, getPoliticianDynamicHealth, resolveCanonicalPoliticianBirth } from './politicianEvaluator';
 import { gerarBancoDeputados } from '../data/deputados';
+import { INITIAL_STF } from '../data/stf';
+import { JURISTAS_DATABASE } from '../data/juristasDatabase';
 import { getMayorStaticDna, getMayorCanonicalId } from './portraitGenerator';
 import {
   syncAllEntitiesCaixaPessoal,
@@ -65,11 +67,12 @@ function sanitizeGameState(state: GameState): GameState {
   // Sanitize traits for president, ministers, deputies, governors
   const sanitizeTraits = (traits: any[]) => {
     if (!Array.isArray(traits)) return ['technocrat', 'pragmatic'];
-    return traits.map(t => {
+    const norm = traits.map(t => {
       const key = typeof t === 'string' ? t : (t?.id ? String(t.id) : String(t || ''));
       const def = getTraitDefinition(key, state);
-      return def?.id || key || 'technocrat';
-    });
+      return normalizeTraitId(def?.id || key || 'technocrat');
+    }).filter(Boolean);
+    return Array.from(new Set(norm));
   };
 
   if (state.presidente && (state.presidente as any).traits) {
@@ -174,11 +177,34 @@ function sanitizeGameState(state: GameState): GameState {
   const currentYear = 2026 + (state.ano ? state.ano - 1 : 0);
   const currentMonth = ((Math.max(1, state.mes || 1) - 1) % 12) + 1;
   const canonicalDeputadosList = gerarBancoDeputados();
-  const canonicalDepMap = new Map<string, number>();
+  const canonicalSenadoresList = gerarBancoSenadores();
+  const canonicalJuristasList = JURISTAS_DATABASE;
+  const canonicalSTFList = INITIAL_STF;
+
+  const canonicalEntityMap = new Map<string, number>();
+
   canonicalDeputadosList.forEach(d => {
-    if (d.id) canonicalDepMap.set(d.id, d.idade);
+    if (d.id) canonicalEntityMap.set(String(d.id), d.idade);
     const norm = (d.nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    if (norm) canonicalDepMap.set(norm, d.idade);
+    if (norm) canonicalEntityMap.set(norm, d.idade);
+  });
+
+  canonicalSenadoresList.forEach(s => {
+    if (s.id) canonicalEntityMap.set(String(s.id), s.idade);
+    const norm = (s.nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (norm) canonicalEntityMap.set(norm, s.idade);
+  });
+
+  canonicalSTFList.forEach(j => {
+    if (j.id) canonicalEntityMap.set(String(j.id), j.idade);
+    const norm = (j.nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (norm) canonicalEntityMap.set(norm, j.idade);
+  });
+
+  canonicalJuristasList.forEach(j => {
+    if (j.id) canonicalEntityMap.set(String(j.id), j.idade);
+    const norm = (j.nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (norm) canonicalEntityMap.set(norm, j.idade);
   });
 
   const updateEntityAgeAndHealth = (entity: any) => {
@@ -199,17 +225,22 @@ function sanitizeGameState(state: GameState): GameState {
         entity.nascimento.mes = canonicalBirth.birthMonth || 1;
       }
     } else {
-      // 2. Se for deputado ou parlamentar da base, reconcilia com o banco canônico
-      const normName = (entity.nome || entity.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const canAge = (entity.id && canonicalDepMap.get(entity.id)) || (normName && canonicalDepMap.get(normName));
-      if (typeof canAge === 'number') {
-        entity.idadeInicial = canAge;
-        entity.anoNascimento = 2026 - canAge;
-      } else if (entity.idade > 78 && (!entity.anoNascimento || entity.anoNascimento > 1955)) {
-        // Se a idade for inflada por bugs de saves legados (>78 anos sem ser figura histórica octogenária)
-        const fixedBaseAge = 48;
-        entity.idadeInicial = fixedBaseAge;
-        entity.anoNascimento = 2026 - fixedBaseAge;
+      // 2. Se for deputado, senador, jurista ou ministro do STF, reconcilia com a idade inicial do banco
+      if (!entity.anoNascimento || entity.anoNascimento > 2008 || entity.anoNascimento < 1920) {
+        const normName = (entity.nome || entity.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const canAge = (entity.id && canonicalEntityMap.get(String(entity.id))) || (normName && canonicalEntityMap.get(normName));
+        if (typeof canAge === 'number' && canAge >= 18 && canAge <= 85) {
+          entity.idadeInicial = canAge;
+          entity.anoNascimento = 2026 - canAge;
+        } else {
+          // Se a entidade não tiver ano de nascimento válido, estabelece baseline a partir da idade inicial ou idade atual no início do jogo em 2026
+          const elapsedYears = Math.max(0, currentYear - 2026);
+          const baseAgeIn2026 = (typeof entity.idade === 'number' && entity.idade >= 18 && entity.idade <= 85)
+            ? Math.max(18, entity.idade - elapsedYears)
+            : (entity.idadeInicial || 50);
+          entity.idadeInicial = baseAgeIn2026;
+          entity.anoNascimento = 2026 - baseAgeIn2026;
+        }
       }
     }
 
@@ -464,7 +495,22 @@ function sanitizeGameState(state: GameState): GameState {
     state.pibRegional = {};
   }
 
-  // Garante a sanitização e sincronização do Caixas, PIB Local e Eficiência Fiscal Federativa
+  // Garante a sanitização e sincronização dos Caixas, PIB Local e Eficiência Fiscal Federativa (100% estável)
+  if (state.fatorEficienciaMunicipal && typeof state.fatorEficienciaMunicipal === 'object') {
+    Object.keys(state.fatorEficienciaMunicipal).forEach(k => {
+      state.fatorEficienciaMunicipal![k] = 1.0;
+    });
+  }
+  if (state.fatorEficienciaMicrorregiao && typeof state.fatorEficienciaMicrorregiao === 'object') {
+    Object.keys(state.fatorEficienciaMicrorregiao).forEach(k => {
+      state.fatorEficienciaMicrorregiao![k] = 1.0;
+    });
+  }
+  if (state.fatorEficienciaEstadual && typeof state.fatorEficienciaEstadual === 'object') {
+    Object.keys(state.fatorEficienciaEstadual).forEach(k => {
+      state.fatorEficienciaEstadual![k] = 1.0;
+    });
+  }
   updateFederativeFiscalHealth(state);
 
   // Ensure popularidade structure
@@ -593,6 +639,15 @@ function sanitizeGameState(state: GameState): GameState {
   if (state.customTraits && typeof state.customTraits !== 'object') {
     state.customTraits = {};
   }
+  if (!Array.isArray(state.deletedTraitIds)) {
+    state.deletedTraitIds = state.deletedTraitIds ? [String(state.deletedTraitIds)] : [];
+  }
+  if (!Array.isArray(state.deletedEntityIds)) {
+    state.deletedEntityIds = state.deletedEntityIds ? [String(state.deletedEntityIds)] : [];
+  }
+  if (!Array.isArray(state.deletedPhotoIds)) {
+    state.deletedPhotoIds = state.deletedPhotoIds ? [String(state.deletedPhotoIds)] : [];
+  }
   if (state.customEntities && !Array.isArray(state.customEntities)) {
     state.customEntities = [];
   }
@@ -671,5 +726,34 @@ export const deleteGame = (id: string): void => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saves));
   } catch (e) {
     console.error('Failed to delete game from localStorage:', e);
+  }
+};
+
+export const BASE_GAME_PARAMS_KEY = 'brasim_base_game_parameters_v1';
+
+export const saveBaseGameParameters = (state: GameState): void => {
+  try {
+    const sanitizedState = sanitizeGameState(state);
+    // Salva a partida ativa em uso
+    saveGame(sanitizedState);
+    // Grava como o novo baseline permanente do jogo base
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      localStorage.setItem(BASE_GAME_PARAMS_KEY, JSON.stringify(sanitizedState));
+    }
+  } catch (e) {
+    console.error('Failed to save base game parameters:', e);
+  }
+};
+
+export const getSavedBaseGameParameters = (): GameState | null => {
+  try {
+    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(BASE_GAME_PARAMS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return sanitizeGameState(parsed);
+  } catch (e) {
+    console.error('Failed to load base game parameters:', e);
+    return null;
   }
 };

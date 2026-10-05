@@ -1,5 +1,6 @@
-import { GameState, EconomySegment, IndustryBuilding } from '../types';
+import { GameState, EconomySegment, IndustryBuilding, SlotOcupado } from '../types';
 import { INDUSTRY_CATALOG, INDUSTRY_CATALOG_MAP, calculateBuildingCost } from '../data/industryCatalog';
+import { INDUSTRIAL_CONSUMER_PRODUCTS } from '../data/industrialProductsData';
 import { ensureEconomySegments } from './economySimulation';
 import { 
   BRAZIL_STATES_LOCATIONS, 
@@ -742,4 +743,140 @@ export function runSmartBatchExpansion(
     updatedState: currentState,
     industryName: building.nome
   };
+}
+
+export interface SegmentFactoryInfo {
+  slotId: string;
+  municipioId: string;
+  nomeMunicipio: string;
+  uf: string;
+  microrregiaoNome?: string;
+  nivel: number;
+  esferaOriginal?: string;
+  construtorNome?: string;
+  producaoAnualBi: number;
+  lucroEstimadoMi: number;
+  arrecadacaoImpostoMi: number;
+}
+
+/**
+ * Localiza todas as indústrias/fábricas operacionais instaladas para um determinado segmento/produto no Brasil,
+ * ordenadas da MAIS LUCRATIVA / MAIOR PRODUÇÃO para a menor.
+ */
+export function getInstalledFactoriesForSegment(
+  state: GameState,
+  segmentId: string,
+  segmentName?: string,
+  produtoGerado?: string
+): SegmentFactoryInfo[] {
+  if (!state.slotsOcupados) return [];
+
+  const slots = Object.values(state.slotsOcupados);
+  const building = INDUSTRY_CATALOG_MAP[segmentId];
+  const multArrec = building?.multiplicadores?.arrecadacao || 1.0;
+  const multProd = building?.multiplicadores?.produtividade || 1.2;
+
+  const matchesSegment = (slot: SlotOcupado) => {
+    if (!slot) return false;
+    if (slot.tipoIndustriaId === segmentId) return true;
+    if (building && slot.tipoIndustriaId === building.id) return true;
+    if (segmentName && slot.nomeIndustria?.toLowerCase().includes(segmentName.toLowerCase())) return true;
+    if (segmentName && segmentName.toLowerCase().includes(slot.nomeIndustria?.toLowerCase() || '')) return true;
+    if (produtoGerado && slot.produtoFinal?.toLowerCase().includes(produtoGerado.toLowerCase())) return true;
+    if (produtoGerado && produtoGerado.toLowerCase().includes(slot.produtoFinal?.toLowerCase() || '')) return true;
+    return false;
+  };
+
+  const matchingSlots = slots.filter(matchesSegment);
+  const totalLevels = matchingSlots.reduce((sum, s) => sum + (s.nivel || 1), 0);
+
+  const segObj = state.economiaSegmentos?.find(s => s.id === segmentId);
+  const totalSegmentProducaoBi = segObj?.producaoAnualBi || 50.0;
+  const segPriceIndex = segObj?.indicePreco || 100;
+
+  const results: SegmentFactoryInfo[] = matchingSlots.map(slot => {
+    const lvl = slot.nivel || 1;
+    
+    // Leitura dos parâmetros customizados do Modo Debug
+    const customParams = state.parametrosFabricasCustom?.[segmentId] || state.parametrosFabricasCustom?.[building?.id || ''];
+    
+    // Busca do produto atrelado
+    const prodObj = INDUSTRIAL_CONSUMER_PRODUCTS.find(p => p.segmentoId === segmentId || p.id === segmentId);
+    const customProd = prodObj ? state.customProdutosParametros?.[prodObj.id] : undefined;
+
+    const baseProdPerLevel = customParams?.producaoBasePorNivelBi || state.fatorProducaoGlobalPorNivel || 0.20;
+    const profitMarginPct = customParams?.fatorLucratividadeMargemPct || customProd?.margemLucroPct || state.fatorMargemLucroGlobal || 18;
+    const taxRatePct = customParams?.fatorArrecadacaoImpostoPct || state.fatorArrecadacaoImpostoGlobal || 4.5;
+    const prodMult = customParams?.multiplicadorProdutividadeGlobal || multProd;
+
+    // Cálculo Atrelado ao Produto (Preço Unitário x Volume por Nível x Disponibilidade)
+    let productDerivedProdBi: number | null = null;
+    if (state.modoCalculoPibFabrica === 'atrelado_ao_produto' || customProd) {
+      const uPrice = customProd?.precoBaseUnitario ?? (prodObj?.precoBaseUnitario || 100);
+      const uVolume = customProd?.volumeUnidadesPorNivelAnual ?? 100000;
+      const uDisp = (customProd?.disponibilidadeSuprimentoPct ?? (segObj?.suprimentoInsumoPct || 100)) / 100;
+      productDerivedProdBi = Number(((uVolume * uPrice * uDisp * lvl * prodMult) / 1000000000).toFixed(2));
+    }
+
+    // Produção proporcional ou direta da fábrica por nível
+    const producaoAnualBi = customParams?.producaoBasePorNivelBi
+      ? Number((customParams.producaoBasePorNivelBi * lvl * prodMult).toFixed(2))
+      : productDerivedProdBi !== null
+      ? productDerivedProdBi
+      : totalLevels > 0
+      ? Number(((totalSegmentProducaoBi * lvl) / totalLevels).toFixed(2))
+      : Number((baseProdPerLevel * lvl * prodMult).toFixed(2));
+
+    // Lucro Estimado Anual em R$ Mi (Margem operacional sobre faturamento)
+    const lucroEstimadoMi = Math.round((producaoAnualBi * 1000) * (profitMarginPct / 100) * (segPriceIndex / 100));
+
+    // Arrecadação de Imposto em R$ Mi
+    const arrecadacaoImpostoMi = Math.round((taxRatePct / 100) * lvl * multArrec * 1000);
+
+    const nomeMuni = slot.nomeMunicipio || slot.municipioId;
+
+    return {
+      slotId: slot.id,
+      municipioId: slot.municipioId,
+      nomeMunicipio: nomeMuni,
+      uf: slot.uf,
+      microrregiaoNome: slot.microrregiaoNome,
+      nivel: lvl,
+      esferaOriginal: slot.esferaOriginal,
+      construtorNome: slot.construtorNome,
+      producaoAnualBi,
+      lucroEstimadoMi,
+      arrecadacaoImpostoMi
+    };
+  });
+
+  // Ordena por Lucro Estimado (e Nível) da MAIOR para a MENOR
+  results.sort((a, b) => b.lucroEstimadoMi - a.lucroEstimadoMi || b.nivel - a.nivel);
+
+  return results;
+}
+
+export function getPendingFactoriesForSegment(
+  state: GameState,
+  segmentId: string,
+  segmentName?: string
+): Array<{ municipioNome: string; uf: string; mesesRestantes: number; nivel: number }> {
+  if (!state.construcoesEmAndamento) return [];
+
+  const building = INDUSTRY_CATALOG_MAP[segmentId];
+  return state.construcoesEmAndamento
+    .filter(o => {
+      if (!o) return false;
+      if (o.tipoIndustriaId === segmentId) return true;
+      if (building && o.tipoIndustriaId === building.id) return true;
+      if (segmentName && o.nomeIndustria?.toLowerCase().includes(segmentName.toLowerCase())) return true;
+      if (segmentName && segmentName.toLowerCase().includes(o.nomeIndustria?.toLowerCase() || '')) return true;
+      return false;
+    })
+    .map(o => ({
+      municipioNome: o.nomeMunicipio || o.municipioId,
+      uf: o.uf,
+      mesesRestantes: o.mesesRestantes,
+      nivel: (o as any).nivelDestino || (o as any).nivelNovo || 1
+    }));
 }

@@ -323,16 +323,21 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   const impRenda = next.impostoRenda !== undefined ? next.impostoRenda : 8.0;
   const impUnicoAtivo = !!next.impostoUnicoAtivo;
 
+  const pibBaseMult = next.fatorCrescimentoPibBase ?? next.formulasEconomicasCustom?.crescimentoOrganicoInercialPibBi ?? 1.0;
+  const selicSens = next.fatorSensibilidadeSelicPib ?? next.formulasEconomicasCustom?.sensibilidadeInflacaoSelic ?? 0.05;
+  const taxSens = next.fatorSensibilidadeImpostosPib ?? next.formulasEconomicasCustom?.fatorImpactoCargaTributaria ?? 0.04;
+  const inflaSens = next.fatorSensibilidadeInflacaoPib ?? 0.08;
+
   let taxDrag = 0;
   if (impUnicoAtivo) {
     // Single tax (IVA) is highly efficient, eliminating red tape and giving a structural efficiency boost!
-    taxDrag = (next.aliquotaImposto - 25.0) * 0.035 - 0.20;
+    taxDrag = (next.aliquotaImposto - 25.0) * (taxSens * 0.8) - 0.20;
   } else {
     // Traditional arcaic tax: High industry tax penalizes business investment, high income tax slows consumption velocity.
-    taxDrag = (impRenda - 8.0) * 0.05 + (impIndustria - 10.0) * 0.08 + (impConsumo - 15.0) * 0.03;
+    taxDrag = (impRenda - 8.0) * (taxSens * 1.25) + (impIndustria - 10.0) * (taxSens * 2.0) + (impConsumo - 15.0) * (taxSens * 0.75);
   }
 
-  const selicDrag = (next.economia.selic - 10) * 0.08;
+  const selicDrag = (next.economia.selic - 10) * (selicSens * 1.6);
   const pibFluctuation = (Math.random() - 0.48) * 0.3;
   
   // High debt drains private credit and raises the sovereign risk premium
@@ -349,15 +354,17 @@ export function advanceMonthSimulation(prevState: GameState): GameState {
   const capUtilization = totalCap > 0 ? totalProd / totalCap : 0.8;
   const supplyGrowthBonus = (capUtilization - 0.75) * 1.5; // Healthy utilization boosts GDP
 
+  const netPibDelta = (investBonus + supplyGrowthBonus - (taxDrag * 0.5) - (selicDrag * 0.4) - debtGrowthDrag + pibFluctuation) * pibBaseMult;
+
   next.economia.pibGrowth = Math.max(
-    0.5, // Floor to prevent indefinite collapse
-    Math.min(6.5, Number((next.economia.pibGrowth + investBonus + supplyGrowthBonus - (taxDrag * 0.5) - (selicDrag * 0.4) - debtGrowthDrag + pibFluctuation).toFixed(2)))
+    -5.0, // Floor to prevent indefinite collapse
+    Math.min(10.0, Number((next.economia.pibGrowth + netPibDelta).toFixed(2)))
   );
 
   // Inflation reacts to Selic, GDP growth, exchange rate, and consumption tax rate, with strong anchoring
   const selicTaming = (next.economia.selic - 9) * -0.08;
-  const pibPressure = Math.max(0, next.economia.pibGrowth - 3.0) * 0.08;
-  const dolarPressure = (next.economia.dolar - 5.0) * 0.06;
+  const pibPressure = Math.max(0, next.economia.pibGrowth - 3.0) * (inflaSens * 1.0);
+  const dolarPressure = (next.economia.dolar - 5.0) * (inflaSens * 0.75);
   const consumptionTaxPressure = impUnicoAtivo ? -0.12 : (impConsumo - 15.0) * 0.04;
   const anchorPull = (next.economia.inflation - 4.0) * -0.08; // Stronger anchoring back to 4.0% target
   

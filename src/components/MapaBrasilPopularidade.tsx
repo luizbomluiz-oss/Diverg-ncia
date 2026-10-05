@@ -11,6 +11,7 @@ import { PoliticianDossierModal } from './PoliticianDossierModal';
 import { InteractiveGlobe3D } from './InteractiveGlobe3D';
 import { TITLE_IDS } from '../types/office';
 import { resolveEntityForOffice } from '../utils/entityResolver';
+import { getPoliticianDynamicAge } from '../utils/politicianEvaluator';
 
 /**
  * Normaliza polígonos GeoJSON (IBGE v3) para garantir a ordem dos anéis (Right-Hand Rule)
@@ -621,7 +622,7 @@ export const MapaBrasilPopularidade: React.FC<MapaBrasilPopularidadeProps> = ({
       partido: canonicalGov?.partido || st.governador?.partido,
       cargo: canonicalGov?.cargo || `Governador de ${st.nome}`,
       estado: st.uf,
-      idade: canonicalGov?.idade || st.governador?.idade || 52,
+      idade: getPoliticianDynamicAge(canonicalGov || st.governador, 2026 + (state.ano ? state.ano - 1 : 0), state.mes || 1),
       biografia: st.governador?.biografia || `Governador eleito do Estado de ${st.nome} (${st.uf}). Alinhamento federal de ${st.governador?.afinidadeGoverno ?? 50}% e popularidade local de ${st.governador?.aprovacaoLocal ?? 50}%.`,
       traits: (canonicalGov?.traits && canonicalGov.traits.length > 0) ? canonicalGov.traits : st.governador?.traits,
       titleId: TITLE_IDS.TITLE_GOVERNOR,

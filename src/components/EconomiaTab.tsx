@@ -47,6 +47,7 @@ import {
 } from 'lucide-react';
 
 import { cancelObraById, decreaseOrCancelIndustryLevel, queueIndustryConstruction, isSameMuni } from '../utils/industrySlotLogic';
+import { getInstalledFactoriesForSegment, getPendingFactoriesForSegment } from '../utils/investmentFunnelLogic';
 
 interface EconomiaTabProps {
   state: GameState;
@@ -2415,40 +2416,91 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
         />
       )}
 
-      {/* Floating Dependency Tree Tooltip */}
+      {/* Floating Dependency Tree & Factory Profitability Tooltip */}
       {hoveredSegmentId && (() => {
         const seg = segmentMap.get(hoveredSegmentId);
         if (!seg) return null;
 
         const { upstream, downstream } = getDependencyTree(hoveredSegmentId);
+        const factories = getInstalledFactoriesForSegment(state, seg.id, seg.nome, seg.produtoGerado);
+        const pending = getPendingFactoriesForSegment(state, seg.id, seg.nome);
+        const isSuperavit = seg.saldoComercialBi >= 0;
         
         // Anti-overflow screen edge adjustments
-        const tooltipLeft = tooltipPosition.x + 288 > window.innerWidth ? tooltipPosition.x - 304 : tooltipPosition.x + 16;
-        const tooltipTop = tooltipPosition.y + 220 > window.innerHeight ? tooltipPosition.y - 200 : tooltipPosition.y + 16;
+        const tooltipLeft = tooltipPosition.x + 340 > window.innerWidth ? Math.max(10, tooltipPosition.x - 340) : tooltipPosition.x + 16;
+        const tooltipTop = tooltipPosition.y + 360 > window.innerHeight ? Math.max(10, tooltipPosition.y - 320) : tooltipPosition.y + 16;
 
         return (
           <div 
-            className="fixed z-[100] w-72 bg-[#080b11] border border-slate-700/80 rounded-sm shadow-2xl p-3 text-slate-200 pointer-events-none text-[11px] space-y-2.5 animate-in fade-in duration-100"
+            className="fixed z-[100] w-80 bg-[#080b11] border border-slate-700/80 rounded-lg shadow-2xl p-3 text-slate-200 pointer-events-none text-[11px] space-y-2.5 animate-in fade-in duration-100 backdrop-blur-md"
             style={{ 
               left: `${tooltipLeft}px`, 
               top: `${tooltipTop}px` 
             }}
           >
-            <div className="flex items-center gap-2 border-b border-slate-800 pb-1.5">
-              <span className="text-xl">{seg.icone}</span>
-              <div>
-                <h4 className="font-bold text-white text-xs">{seg.nome}</h4>
-                <span className="text-[10px] text-slate-400">Árvore de Dependência Produtiva</span>
+            <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">{seg.icone}</span>
+                <div>
+                  <h4 className="font-bold text-white text-xs">{seg.nome}</h4>
+                  <span className="text-[10px] text-slate-400 block">{seg.produtoGerado || seg.insumoNome}</span>
+                </div>
               </div>
+              <span className={`px-2 py-0.5 rounded font-mono font-bold text-[10px] border ${
+                isSuperavit ? 'bg-emerald-950/80 text-emerald-400 border-emerald-700/60' : 'bg-rose-950/80 text-rose-400 border-rose-700/60'
+              }`}>
+                {isSuperavit ? `+R$ ${seg.saldoComercialBi.toFixed(1)}Bi` : `-R$ ${Math.abs(seg.saldoComercialBi).toFixed(1)}Bi`}
+              </span>
+            </div>
+
+            {/* Indústrias/Fábricas Mais Lucrativas do Produto */}
+            <div className="space-y-1 bg-slate-900/90 p-2 rounded-md border border-slate-800">
+              <div className="flex items-center justify-between">
+                <span className="text-amber-400 font-bold uppercase tracking-wider text-[9px] flex items-center gap-1">
+                  <Factory size={11} /> Fábricas / Indústrias Instaladas ({factories.length})
+                </span>
+                <span className="text-[9px] text-slate-400 font-mono">Ranking por Lucro</span>
+              </div>
+
+              {factories.length === 0 ? (
+                <div className="text-[10px] text-slate-400 italic py-1 text-center bg-slate-950/50 rounded border border-slate-800/60">
+                  {isSuperavit 
+                    ? '🏭 Produção descentralizada em pequenos produtores autônomos.' 
+                    : '⚠️ Nenhuma fábrica de grande porte instalada (100% dependente de importação).'}
+                </div>
+              ) : (
+                <div className="space-y-1 max-h-32 overflow-y-auto pr-1 scrollbar-thin">
+                  {factories.slice(0, 4).map((fac, idx) => (
+                    <div key={fac.slotId || idx} className="flex items-center justify-between bg-slate-950/80 px-2 py-1 rounded border border-slate-800/80 text-[10px]">
+                      <div className="truncate max-w-[170px]">
+                        <span className="text-amber-300 font-bold mr-1">#{idx + 1}</span>
+                        <strong className="text-slate-200">{fac.nomeMunicipio} ({fac.uf})</strong>
+                        <span className="text-[9px] text-slate-400 block font-mono">Nível {fac.nivel} &bull; {fac.microrregiaoNome || fac.uf}</span>
+                      </div>
+                      <div className="text-right font-mono">
+                        <span className="text-emerald-400 font-bold block">+R$ {fac.lucroEstimadoMi} Mi/ano</span>
+                        <span className="text-[9px] text-slate-400">R$ {fac.producaoAnualBi} Bi prod</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {pending.length > 0 && (
+                <div className="text-[9px] text-indigo-300 font-mono pt-0.5 border-t border-slate-800 flex items-center justify-between">
+                  <span>🏗️ Em obras / expansão:</span>
+                  <strong>{pending.length} unidade(s)</strong>
+                </div>
+              )}
             </div>
 
             {/* Upstream (Montante) */}
             <div className="space-y-1">
               <span className="text-amber-500/80 font-bold uppercase tracking-wider text-[9px] flex items-center gap-1">
-                <TrendingUp size={10} className="rotate-180" /> Montante (Insumos)
+                <TrendingUp size={10} className="rotate-180" /> Montante (Insumos Necesários)
               </span>
               {upstream.length === 0 ? (
-                <p className="text-slate-500 italic pl-1">Sem dependência de insumo (Setor Primário/Básico)</p>
+                <p className="text-slate-500 italic pl-1 text-[10px]">Sem dependência de insumos (Setor Primário/Básico)</p>
               ) : (
                 <div className="space-y-1.5 pl-1.5 border-l border-slate-800">
                   {upstream.map((u, index) => {
@@ -2476,7 +2528,7 @@ export const EconomiaTab: React.FC<EconomiaTabProps> = ({
                 <TrendingUp size={10} /> Jusante (Setores Dependentes)
               </span>
               {downstream.length === 0 ? (
-                <p className="text-slate-500 italic pl-1">Consumido apenas pelo mercado final</p>
+                <p className="text-slate-500 italic pl-1 text-[10px]">Consumido apenas pelo mercado final</p>
               ) : (
                 <div className="flex flex-wrap gap-1 pl-1 text-[9px]">
                   {downstream.map(d => {

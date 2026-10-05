@@ -23,25 +23,6 @@ export interface CharacterTraitEvaluationResult {
   aggregatedStatModifiers: Partial<CharacterStats>;
 }
 
-export function normalizeTraitId(trait: any): string {
-  if (!trait) return '';
-  const str = typeof trait === 'string' ? trait : (trait?.id ? String(trait.id) : String(trait));
-  return str
-    .toLowerCase()
-    .trim()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]/g, '_')
-    .replace(/_+/g, '_');
-}
-
-import { getPresetTraitsForPolitician } from '../data/presetPoliticians';
-import { 
-  lockAndEnsurePoliticianTraits, 
-  isBiographicTrait,
-  getBiographicTraitsForPolitician 
-} from '../data/biographicTraits';
-
 const LEGACY_TRAIT_MAP: Record<string, string> = {
   progressista: 'progressive',
   progressive: 'progressive',
@@ -128,6 +109,26 @@ const LEGACY_TRAIT_MAP: Record<string, string> = {
   autoritario: 'authoritarian'
 };
 
+export function normalizeTraitId(trait: any): string {
+  if (!trait) return '';
+  const str = typeof trait === 'string' ? trait : (trait?.id ? String(trait.id) : String(trait));
+  const cleaned = str
+    .toLowerCase()
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '_')
+    .replace(/_+/g, '_');
+  return LEGACY_TRAIT_MAP[cleaned] || cleaned;
+}
+
+import { getPresetTraitsForPolitician } from '../data/presetPoliticians';
+import { 
+  lockAndEnsurePoliticianTraits, 
+  isBiographicTrait,
+  getBiographicTraitsForPolitician 
+} from '../data/biographicTraits';
+
 /**
  * Dispara evento global para abrir o Editor de Traços no Modo Debug
  */
@@ -147,6 +148,14 @@ export function getAllAvailableTraits(state?: GameState): Record<string, Trait> 
   if (state?.customTraits) {
     Object.entries(state.customTraits).forEach(([k, v]) => {
       if (v) merged[k] = v;
+    });
+  }
+  if (state?.deletedTraitIds && Array.isArray(state.deletedTraitIds)) {
+    state.deletedTraitIds.forEach(id => {
+      if (!id) return;
+      delete merged[id];
+      const norm = normalizeTraitId(id);
+      delete merged[norm];
     });
   }
   return merged;
@@ -392,8 +401,9 @@ export function getCharacterActiveTraits(
   traitsList.forEach(raw => {
     if (!raw) return;
     const def = getTraitDefinition(raw);
-    if (seenTraitIds.has(def.id)) return;
-    seenTraitIds.add(def.id);
+    const normId = normalizeTraitId(def.id || raw);
+    if (seenTraitIds.has(normId)) return;
+    seenTraitIds.add(normId);
 
     if (def.statModifiers) {
       Object.entries(def.statModifiers).forEach(([k, v]) => {
@@ -405,7 +415,7 @@ export function getCharacterActiveTraits(
     }
 
     activeTraits.push({
-      id: def.id,
+      id: normId,
       name: def.name,
       category: def.category as any,
       description: def.description,
@@ -415,11 +425,13 @@ export function getCharacterActiveTraits(
     });
   });
 
+  const uniqueTraitsList = Array.from(new Set(traitsList.map(t => normalizeTraitId(t)).filter(Boolean)));
+
   return {
     characterId,
     currentTitleId,
     titleName: titleDef.name,
-    traits: traitsList,
+    traits: uniqueTraitsList,
     activeTraits,
     aggregatedStatModifiers
   };
@@ -568,7 +580,9 @@ export function getPoliticianDefaultTraits(personagem: any): string[] {
   // 1. Garante trava e fidelidade biográfica imutável para figuras públicas reais e conhecidas
   const locked = lockAndEnsurePoliticianTraits(personagem);
   if (locked && locked.length > 0) {
-    return locked.map(t => normalizeTraitId(t));
+    const norm = Array.from(new Set(locked.map(t => normalizeTraitId(t)).filter(Boolean)));
+    personagem.traits = norm;
+    return norm;
   }
 
   // 2. Se já possui traits configuradas, normalize e mantenha-as de forma imutável (sem recálculo estocástico)
@@ -580,7 +594,7 @@ export function getPoliticianDefaultTraits(personagem: any): string[] {
       list = personagem.traits.map((t: any) => t?.id || t).filter(Boolean);
     }
     if (list.length > 0) {
-      const normalized = list.map(t => normalizeTraitId(t));
+      const normalized = Array.from(new Set(list.map(t => normalizeTraitId(t)).filter(Boolean)));
       personagem.traits = normalized;
       return normalized;
     }

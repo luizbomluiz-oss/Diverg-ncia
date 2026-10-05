@@ -1368,15 +1368,15 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
                     const isBiographic = isBiographicTrait(trait.id) || isProfession || isOrigin || isBackground || trait.id.startsWith('ex_');
 
                     let iconContainerStyle = isBiographic
-                      ? "w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-md border-2 flex items-center justify-center text-sm shadow-xs cursor-help transition-all hover:scale-110 relative select-none bg-[#241a12] text-[#ffd700] border-[#d4af37] hover:border-[#ffd700]"
-                      : "w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-md border flex items-center justify-center text-sm shadow-2xs cursor-help transition-all hover:scale-110 relative select-none bg-[#1c1613]/90 text-stone-200 border-[#8c7353]/70 hover:border-[#c5a059]";
+                      ? "w-9 h-9 sm:w-10 sm:h-10 rounded-lg border-2 flex items-center justify-center text-lg sm:text-xl shadow-sm cursor-help transition-all hover:scale-115 relative select-none bg-[#241a12] text-[#ffd700] border-[#d4af37] hover:border-[#ffd700]"
+                      : "w-9 h-9 sm:w-10 sm:h-10 rounded-lg border flex items-center justify-center text-lg sm:text-xl shadow-xs cursor-help transition-all hover:scale-115 relative select-none bg-[#1c1613]/90 text-stone-200 border-[#8c7353]/70 hover:border-[#c5a059]";
 
                     if (isDark) {
-                      iconContainerStyle = "w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-md border-2 flex items-center justify-center text-sm shadow-sm cursor-help transition-all hover:scale-110 relative select-none bg-[#3b0a0a] text-red-200 border-red-600 hover:border-red-400";
+                      iconContainerStyle = "w-9 h-9 sm:w-10 sm:h-10 rounded-lg border-2 flex items-center justify-center text-lg sm:text-xl shadow-md cursor-help transition-all hover:scale-115 relative select-none bg-[#3b0a0a] text-red-200 border-red-600 hover:border-red-400";
                     } else if (isProfession) {
-                      iconContainerStyle = "w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-md border-2 flex items-center justify-center text-sm shadow-xs cursor-help transition-all hover:scale-110 relative select-none bg-[#0d2a1a] text-emerald-200 border-emerald-600/80 hover:border-emerald-400";
+                      iconContainerStyle = "w-9 h-9 sm:w-10 sm:h-10 rounded-lg border-2 flex items-center justify-center text-lg sm:text-xl shadow-sm cursor-help transition-all hover:scale-115 relative select-none bg-[#0d2a1a] text-emerald-200 border-emerald-600/80 hover:border-emerald-400";
                     } else if (isBackground) {
-                      iconContainerStyle = "w-7.5 h-7.5 sm:w-8 sm:h-8 rounded-md border-2 flex items-center justify-center text-sm shadow-xs cursor-help transition-all hover:scale-110 relative select-none bg-[#241535] text-purple-200 border-purple-600/80 hover:border-purple-400";
+                      iconContainerStyle = "w-9 h-9 sm:w-10 sm:h-10 rounded-lg border-2 flex items-center justify-center text-lg sm:text-xl shadow-sm cursor-help transition-all hover:scale-115 relative select-none bg-[#241535] text-purple-200 border-purple-600/80 hover:border-purple-400";
                     }
 
                     const iconDisplay = trait.icone || (traitObj as any).icon || (isDark ? '⚠️' : '🌟');

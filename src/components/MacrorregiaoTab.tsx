@@ -229,8 +229,8 @@ export const MacrorregiaoTab: React.FC<MacrorregiaoTabProps> = ({
               </p>
               {jogador?.traits && jogador.traits.length > 0 && (
                 <div className="flex flex-wrap gap-1 mt-1.5">
-                  {jogador.traits.map((t: string) => (
-                    <span key={t} className="text-[9px] font-mono uppercase font-bold px-1.5 py-0.2 rounded bg-amber-950/40 border border-amber-600/30 text-amber-300">
+                  {jogador.traits.map((t: string, idx: number) => (
+                    <span key={`macro-trait-${t}_${idx}`} className="text-[9px] font-mono uppercase font-bold px-1.5 py-0.2 rounded bg-amber-950/40 border border-amber-600/30 text-amber-300">
                       ✦ {t}
                     </span>
                   ))}

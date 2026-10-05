@@ -57,6 +57,16 @@ export const DossieEntidadeJogavelScreen: React.FC<DossieEntidadeJogavelScreenPr
     return resolveEntityData(target, state);
   }, [state, isGovernador, isPrefeito, entity]);
 
+  const uniqueActiveTraits = useMemo(() => {
+    if (!entityData?.activeTraits) return [];
+    const seen = new Set<string>();
+    return entityData.activeTraits.filter(t => {
+      if (!t || !t.id || seen.has(t.id)) return false;
+      seen.add(t.id);
+      return true;
+    });
+  }, [entityData]);
+
   const [hoveredSkill, setHoveredSkill] = useState<{
     key: string;
     label: string;
@@ -374,24 +384,24 @@ export const DossieEntidadeJogavelScreen: React.FC<DossieEntidadeJogavelScreenPr
                 <Sparkles size={15} className="text-[#d4af37]" /> Traços & Perfil Político
               </span>
               <span className="text-[10px] font-mono text-slate-500">
-                {entityData.activeTraits.length} Traços Ativos
+                {uniqueActiveTraits.length} Traços Ativos
               </span>
             </div>
 
             <div className="space-y-3">
-              {entityData.activeTraits.length === 0 ? (
+              {uniqueActiveTraits.length === 0 ? (
                 <div className="p-4 bg-[#060911] border border-slate-800 rounded text-center text-xs text-slate-500">
                   Nenhum traço extraordinário registrado para este perfil.
                 </div>
               ) : (
-                entityData.activeTraits.map((t) => {
+                uniqueActiveTraits.map((t, idx) => {
                   const def = getTraitDefinition(t.id);
                   const badgeColor = getCategoryBadgeColor(def?.category || 'political');
                   const categoryName = getCategoryLabel(def?.category || 'political');
 
                   return (
                     <div 
-                      key={t.id} 
+                      key={`dossie-trait-${t.id}_${idx}`} 
                       className="p-3 bg-[#060911] border border-slate-800/90 rounded space-y-1 hover:border-slate-700 transition-colors"
                     >
                       <div className="flex items-center justify-between gap-2">

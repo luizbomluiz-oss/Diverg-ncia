@@ -53,12 +53,13 @@ export const DebugPhotoLibraryModal: React.FC<DebugPhotoLibraryModalProps> = ({
   const [newPhotoGender, setNewPhotoGender] = useState<'masculino' | 'feminino' | 'qualquer'>('masculino');
   const [newPhotoTags, setNewPhotoTags] = useState('');
   const [isUploading, setIsUploading] = useState(false);
+  const [photoToDelete, setPhotoToDelete] = useState<{ id: string; name: string } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const allPhotos = useMemo(() => {
     return getAllPhotoLibrary(state);
-  }, [state, state.photoLibrary]);
+  }, [state, state.photoLibrary, state.deletedPhotoIds]);
 
   const filteredPhotos = useMemo(() => {
     return allPhotos.filter(p => {
@@ -80,7 +81,8 @@ export const DebugPhotoLibraryModal: React.FC<DebugPhotoLibraryModalProps> = ({
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Por favor, selecione um arquivo de imagem válido (JPG, PNG, WEBP).');
+      sound.playError();
+      if (onToast) onToast('⚠️ Por favor, selecione um arquivo de imagem válido (JPG, PNG, WEBP).');
       return;
     }
 
@@ -98,7 +100,8 @@ export const DebugPhotoLibraryModal: React.FC<DebugPhotoLibraryModalProps> = ({
       if (onToast) onToast('📸 Foto carregada com sucesso! Preencha os dados e clique em Salvar.');
     };
     reader.onerror = () => {
-      alert('Erro ao ler o arquivo de imagem.');
+      sound.playError();
+      if (onToast) onToast('⚠️ Erro ao ler o arquivo de imagem.');
       setIsUploading(false);
     };
     reader.readAsDataURL(file);
@@ -106,7 +109,8 @@ export const DebugPhotoLibraryModal: React.FC<DebugPhotoLibraryModalProps> = ({
 
   const handleSaveNewPhoto = () => {
     if (!newPhotoUrl.trim()) {
-      alert('Por favor, faça upload de uma foto ou insira a URL.');
+      sound.playError();
+      if (onToast) onToast('⚠️ Por favor, faça upload de uma foto ou insira a URL.');
       return;
     }
 
@@ -331,16 +335,16 @@ export const DebugPhotoLibraryModal: React.FC<DebugPhotoLibraryModalProps> = ({
                           {copiedUrl === photo.url ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
                         </button>
 
-                        {photo.isCustom && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemovePhoto(photo.id)}
-                            className="p-1 rounded bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800 text-[10px]"
-                            title="Remover foto customizada"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPhotoToDelete({ id: photo.id, name: photo.name });
+                          }}
+                          className="p-1 rounded bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800 text-[10px] cursor-pointer transition-colors"
+                          title="Remover foto da biblioteca"
+                        >
+                          <Trash2 size={12} />
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -502,6 +506,58 @@ export const DebugPhotoLibraryModal: React.FC<DebugPhotoLibraryModalProps> = ({
             Fechar
           </button>
         </div>
+        {/* In-App Confirmation Modal: Delete Photo */}
+        {photoToDelete && (
+          <div 
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-150"
+            onClick={(e) => { e.stopPropagation(); setPhotoToDelete(null); }}
+          >
+            <div 
+              className="bg-[#180e08] border-2 border-red-600/90 rounded-xl p-5 max-w-md w-full shadow-2xl space-y-4 text-slate-100 relative"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3 text-red-400">
+                <div className="p-2.5 rounded-lg bg-red-950/90 border border-red-700/80 text-red-300">
+                  <Trash2 size={22} />
+                </div>
+                <div>
+                  <h3 className="font-serif font-bold text-base text-red-200">Remover Foto da Biblioteca?</h3>
+                  <p className="text-xs text-red-400/90 font-mono">Esta foto deixará de aparecer na galeria do jogo</p>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-[#0e0704] border border-red-900/50 text-xs font-mono space-y-1.5">
+                <div>Foto: <strong className="text-amber-300">{photoToDelete.name}</strong></div>
+                <div>ID: <strong className="text-slate-300">#{photoToDelete.id}</strong></div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPhotoToDelete(null)}
+                  className="px-4 py-2 rounded-lg bg-[#2c1d11] hover:bg-[#3d2817] text-slate-300 text-xs font-bold border border-slate-700 transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = photoToDelete.id;
+                    const pName = photoToDelete.name;
+                    setPhotoToDelete(null);
+                    handleRemovePhoto(id);
+                    sound.playClick();
+                    if (onToast) onToast(`🗑️ Foto "${pName}" removida da biblioteca!`);
+                  }}
+                  className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-bold transition-all cursor-pointer shadow-lg flex items-center gap-1.5"
+                >
+                  <Trash2 size={14} />
+                  <span>Confirmar Remoção</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
