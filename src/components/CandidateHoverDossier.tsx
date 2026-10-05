@@ -312,10 +312,10 @@ export const CandidateHoverDossier: React.FC<CandidateHoverDossierProps> = ({ ca
             return (
               <div 
                 key={`cand-trait-${trait.id || 'trait'}-${idx}`}
-                className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border shadow-xs ${badgeColorClass}`}
+                className={`flex items-center gap-1.5 px-2 py-1 rounded text-xs border shadow-xs ${badgeColorClass}`}
                 title={traitObj.description || trait.description}
               >
-                <span>{iconDisplay}</span>
+                <span className="text-base leading-none">{iconDisplay}</span>
                 <span className="font-semibold truncate max-w-[120px]">
                   {traitObj.name || trait.name}
                 </span>

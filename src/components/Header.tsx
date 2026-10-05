@@ -98,16 +98,24 @@ export const Header: React.FC<HeaderProps> = ({
         <button 
           onClick={onExitToMenu}
           style={interactiveBtnStyle}
-          className="h-9 w-9 rounded-lg flex items-center justify-center text-sm cursor-pointer hover:scale-105 active:scale-95 transition-transform shrink-0"
+          className="h-9 w-9 rounded-lg flex items-center justify-center text-sm cursor-pointer hover:scale-105 active:scale-95 transition-transform shrink-0 overflow-hidden"
           title={
             state.cargoJogavel === 'PREFEITO' 
               ? `Prefeitura de ${state.jogadorPrefeito?.municipioNome || state.municipioNome || 'Município'}` 
               : state.cargoJogavel === 'GOVERNADOR'
               ? `Governo do Estado de ${state.jogadorGovernador?.estado || 'Estado'}`
-              : "Menu Principal - Presidência da República"
+              : `Menu Principal - ${state.countryName || 'Presidência da República'}`
           }
         >
-          {state.cargoJogavel === 'PREFEITO' ? '🏛️' : state.cargoJogavel === 'GOVERNADOR' ? '🏢' : '🇧🇷'}
+          {state.cargoJogavel === 'PREFEITO' ? (
+            '🏛️'
+          ) : state.cargoJogavel === 'GOVERNADOR' ? (
+            '🏢'
+          ) : state.countryCoatOfArms ? (
+            <img src={state.countryCoatOfArms} alt="Brasão" className="w-6 h-6 object-contain" />
+          ) : (
+            <span className="text-base">{state.countryFlag || '🇧🇷'}</span>
+          )}
         </button>
         
         {/* Date / Mandate Display (Antique Wood & Gold Plaque) */}

@@ -383,23 +383,23 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
                       )}
                     </div>
                     <div className="flex items-center gap-2.5">
-                      <div className="w-14 h-12 rounded-xl bg-black/60 border-2 border-amber-500/50 flex items-center justify-center text-3xl shadow-inner shrink-0">
+                      <div className="w-16 h-14 rounded-2xl bg-black/60 border-2 border-amber-500/50 flex items-center justify-center text-4xl shadow-inner shrink-0 select-none">
                         {icon}
                       </div>
                       <input
                         type="text"
                         value={icon}
                         onChange={e => setIcon(e.target.value)}
-                        className="w-16 text-center bg-[#1c1109] border border-[#3d2512] rounded p-2 text-xl focus:outline-none focus:border-amber-500 font-mono"
+                        className="w-16 text-center bg-[#1c1109] border border-[#3d2512] rounded p-2 text-2xl focus:outline-none focus:border-amber-500 font-mono"
                         maxLength={4}
                       />
-                      <div className="flex flex-wrap gap-1 flex-1">
+                      <div className="flex flex-wrap gap-1.5 flex-1">
                         {PRESET_ICONS.slice(0, 10).map(emo => (
                           <button
                             key={emo}
                             type="button"
                             onClick={() => setIcon(emo)}
-                            className="p-1 rounded bg-[#24160d] hover:bg-[#3d2512] text-base border border-amber-900/40 hover:scale-110 transition-transform cursor-pointer"
+                            className="p-1.5 rounded-lg bg-[#24160d] hover:bg-[#3d2512] text-xl border border-amber-900/40 hover:scale-115 transition-transform cursor-pointer select-none"
                           >
                             {emo}
                           </button>
@@ -779,7 +779,7 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
                       <div className="space-y-1.5">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-11 h-11 rounded-lg bg-black/60 border border-amber-500/40 flex items-center justify-center text-2xl sm:text-3xl shrink-0 shadow-inner group-hover:scale-110 transition-transform">
+                            <div className="w-12 h-12 rounded-xl bg-black/60 border border-amber-500/40 flex items-center justify-center text-3xl sm:text-4xl shrink-0 shadow-inner group-hover:scale-110 transition-transform select-none">
                               {t.icon || '🌟'}
                             </div>
                             <div className="min-w-0">

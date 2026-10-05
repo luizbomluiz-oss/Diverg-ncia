@@ -350,13 +350,27 @@ export default function App() {
       setIsDebugPhotoLibraryOpen(true);
     };
 
+    const handleOpenDebugSymbol = (e: Event) => {
+      const customEvent = e as CustomEvent<{ onSelect?: (symbol: string) => void }>;
+      setDebugSymbolSelectCallback(() => customEvent.detail?.onSelect || null);
+      setIsDebugSymbolLibraryOpen(true);
+    };
+
+    const handleOpenDebugPartyFlag = () => {
+      setIsDebugPartyFlagEditorOpen(true);
+    };
+
     window.addEventListener('open-debug-entity-editor', handleOpenDebugEditor);
     window.addEventListener('open-debug-trait-editor', handleOpenDebugTrait);
     window.addEventListener('open-debug-photo-library', handleOpenDebugPhoto);
+    window.addEventListener('open-debug-symbol-library', handleOpenDebugSymbol);
+    window.addEventListener('open-debug-party-flag-editor', handleOpenDebugPartyFlag);
     return () => {
       window.removeEventListener('open-debug-entity-editor', handleOpenDebugEditor);
       window.removeEventListener('open-debug-trait-editor', handleOpenDebugTrait);
       window.removeEventListener('open-debug-photo-library', handleOpenDebugPhoto);
+      window.removeEventListener('open-debug-symbol-library', handleOpenDebugSymbol);
+      window.removeEventListener('open-debug-party-flag-editor', handleOpenDebugPartyFlag);
     };
   }, []);
 
@@ -2706,6 +2720,10 @@ export default function App() {
           onSaveTrait={handleSaveDebugTrait}
           onDeleteTrait={handleDeleteDebugTrait}
           onRestoreTraits={handleRestoreDebugTraits}
+          onOpenSymbolLibrary={(onSelect) => {
+            setDebugSymbolSelectCallback(() => onSelect);
+            setIsDebugSymbolLibraryOpen(true);
+          }}
           onToast={showToast}
         />
       )}
@@ -2770,8 +2788,49 @@ export default function App() {
           }}
           onOpenEventLauncher={() => setIsDebugEventLauncherOpen(true)}
           onOpenLawEditor={() => setIsDebugLawEditorOpen(true)}
+          onOpenPartyFlagEditor={() => setIsDebugPartyFlagEditorOpen(true)}
+          onOpenSymbolLibrary={() => {
+            setDebugSymbolSelectCallback(null);
+            setIsDebugSymbolLibraryOpen(true);
+          }}
           onToggleDebugMode={handleToggleDebugMode}
           onShowToast={showToast}
+        />
+      )}
+
+      {/* Debug Party & Flag Editor Modal */}
+      {gameState && isDebugPartyFlagEditorOpen && (
+        <DebugPartyFlagEditorModal
+          isOpen={isDebugPartyFlagEditorOpen}
+          onClose={() => setIsDebugPartyFlagEditorOpen(false)}
+          state={gameState}
+          onUpdateState={(nextState) => {
+            setGameState(nextState);
+            saveGame(nextState);
+          }}
+          onOpenSymbolLibrary={(onSelect) => {
+            setDebugSymbolSelectCallback(() => onSelect);
+            setIsDebugSymbolLibraryOpen(true);
+          }}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Debug Symbol Library Modal */}
+      {gameState && isDebugSymbolLibraryOpen && (
+        <DebugSymbolLibraryModal
+          isOpen={isDebugSymbolLibraryOpen}
+          onClose={() => {
+            setIsDebugSymbolLibraryOpen(false);
+            setDebugSymbolSelectCallback(null);
+          }}
+          state={gameState}
+          onSelectSymbol={debugSymbolSelectCallback || undefined}
+          onUpdateState={(nextState) => {
+            setGameState(nextState);
+            saveGame(nextState);
+          }}
+          onToast={showToast}
         />
       )}
     </div>

@@ -509,8 +509,8 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
               <div className={`font-serif font-bold text-sm border-b pb-1.5 mb-2 flex items-center justify-between ${
                 isDark ? 'text-red-200 border-red-800' : 'text-[#1c1613] border-[#c5a059]'
               }`}>
-                <span className="flex items-center gap-1.5 font-bold">
-                  <span className="text-base">{iconDisplay}</span>
+                <span className="flex items-center gap-2 font-bold">
+                  <span className="text-xl sm:text-2xl leading-none">{iconDisplay}</span>
                   {traitObj.name || trait.name}
                 </span>
                 <div className="flex items-center gap-1">
@@ -1368,15 +1368,15 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
                     const isBiographic = isBiographicTrait(trait.id) || isProfession || isOrigin || isBackground || trait.id.startsWith('ex_');
 
                     let iconContainerStyle = isBiographic
-                      ? "w-9 h-9 sm:w-10 sm:h-10 rounded-lg border-2 flex items-center justify-center text-lg sm:text-xl shadow-sm cursor-help transition-all hover:scale-115 relative select-none bg-[#241a12] text-[#ffd700] border-[#d4af37] hover:border-[#ffd700]"
-                      : "w-9 h-9 sm:w-10 sm:h-10 rounded-lg border flex items-center justify-center text-lg sm:text-xl shadow-xs cursor-help transition-all hover:scale-115 relative select-none bg-[#1c1613]/90 text-stone-200 border-[#8c7353]/70 hover:border-[#c5a059]";
+                      ? "w-11 h-11 sm:w-12 sm:h-12 rounded-xl border-2 flex items-center justify-center text-2xl sm:text-3xl shadow-sm cursor-help transition-all hover:scale-115 relative select-none bg-[#241a12] text-[#ffd700] border-[#d4af37] hover:border-[#ffd700]"
+                      : "w-11 h-11 sm:w-12 sm:h-12 rounded-xl border-2 flex items-center justify-center text-2xl sm:text-3xl shadow-xs cursor-help transition-all hover:scale-115 relative select-none bg-[#1c1613]/90 text-stone-200 border-[#8c7353]/70 hover:border-[#c5a059]";
 
                     if (isDark) {
-                      iconContainerStyle = "w-9 h-9 sm:w-10 sm:h-10 rounded-lg border-2 flex items-center justify-center text-lg sm:text-xl shadow-md cursor-help transition-all hover:scale-115 relative select-none bg-[#3b0a0a] text-red-200 border-red-600 hover:border-red-400";
+                      iconContainerStyle = "w-11 h-11 sm:w-12 sm:h-12 rounded-xl border-2 flex items-center justify-center text-2xl sm:text-3xl shadow-md cursor-help transition-all hover:scale-115 relative select-none bg-[#3b0a0a] text-red-200 border-red-600 hover:border-red-400";
                     } else if (isProfession) {
-                      iconContainerStyle = "w-9 h-9 sm:w-10 sm:h-10 rounded-lg border-2 flex items-center justify-center text-lg sm:text-xl shadow-sm cursor-help transition-all hover:scale-115 relative select-none bg-[#0d2a1a] text-emerald-200 border-emerald-600/80 hover:border-emerald-400";
+                      iconContainerStyle = "w-11 h-11 sm:w-12 sm:h-12 rounded-xl border-2 flex items-center justify-center text-2xl sm:text-3xl shadow-sm cursor-help transition-all hover:scale-115 relative select-none bg-[#0d2a1a] text-emerald-200 border-emerald-600/80 hover:border-emerald-400";
                     } else if (isBackground) {
-                      iconContainerStyle = "w-9 h-9 sm:w-10 sm:h-10 rounded-lg border-2 flex items-center justify-center text-lg sm:text-xl shadow-sm cursor-help transition-all hover:scale-115 relative select-none bg-[#241535] text-purple-200 border-purple-600/80 hover:border-purple-400";
+                      iconContainerStyle = "w-11 h-11 sm:w-12 sm:h-12 rounded-xl border-2 flex items-center justify-center text-2xl sm:text-3xl shadow-sm cursor-help transition-all hover:scale-115 relative select-none bg-[#241535] text-purple-200 border-purple-600/80 hover:border-purple-400";
                     }
 
                     const iconDisplay = trait.icone || (traitObj as any).icon || (isDark ? '⚠️' : '🌟');
@@ -1396,14 +1396,14 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
                         onMouseLeave={() => setActiveTooltip(null)}
                       >
                         <div className={iconContainerStyle}>
-                          <span>{iconDisplay}</span>
+                          <span className="text-2xl sm:text-3xl leading-none select-none">{iconDisplay}</span>
                           {isBiographic && (
-                            <span className="absolute -top-1 -right-1 text-[7px] bg-[#1c1613] text-amber-300 border border-[#d4af37] rounded-full w-3 h-3 flex items-center justify-center leading-none">
+                            <span className="absolute -top-1 -right-1 text-[7px] bg-[#1c1613] text-amber-300 border border-[#d4af37] rounded-full w-3.5 h-3.5 flex items-center justify-center leading-none">
                               🔒
                             </span>
                           )}
                           {isDark && (
-                            <span className="absolute -top-1 -left-1 text-[7px] bg-red-950 text-red-300 border border-red-600 rounded-full w-3 h-3 flex items-center justify-center leading-none">
+                            <span className="absolute -top-1 -left-1 text-[7px] bg-red-950 text-red-300 border border-red-600 rounded-full w-3.5 h-3.5 flex items-center justify-center leading-none">
                               ⚠️
                             </span>
                           )}

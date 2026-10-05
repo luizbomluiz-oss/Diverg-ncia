@@ -237,10 +237,10 @@ export const GovernadorPalacioTab: React.FC<GovernadorPalacioTabProps> = ({
                       sound.playClick();
                       setIsDossierOpen(true);
                     }}
-                    className="text-[10px] font-mono px-2 py-0.5 rounded-md border flex items-center gap-1 cursor-pointer transition-all bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500"
+                    className="text-xs font-mono px-2.5 py-1 rounded-md border flex items-center gap-1.5 cursor-pointer transition-all bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500 hover:scale-105"
                     title={t.description}
                   >
-                    <span>{t.icone}</span>
+                    <span className="text-base sm:text-lg">{t.icone}</span>
                     <strong className="font-bold">{t.name}</strong>
                   </span>
                 ))}

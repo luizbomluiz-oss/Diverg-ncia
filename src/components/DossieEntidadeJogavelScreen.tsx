@@ -405,15 +405,17 @@ export const DossieEntidadeJogavelScreen: React.FC<DossieEntidadeJogavelScreenPr
                       className="p-3 bg-[#060911] border border-slate-800/90 rounded space-y-1 hover:border-slate-700 transition-colors"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                          <span className="text-base">{def?.icon || '⭐'}</span>
-                          {def?.name || t.id}
+                        <span className="text-xs font-bold text-slate-200 flex items-center gap-2.5">
+                          <span className="w-8 h-8 rounded-lg bg-black/50 border border-slate-700/80 flex items-center justify-center text-2xl shrink-0 shadow-inner">
+                            {def?.icon || '⭐'}
+                          </span>
+                          <span className="text-sm font-bold text-amber-200">{def?.name || t.id}</span>
                         </span>
                         <span className={`text-[9px] font-mono uppercase font-bold px-2 py-0.5 rounded border ${badgeColor}`}>
                           {categoryName}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed pl-6">
+                      <p className="text-[11px] text-slate-400 leading-relaxed pl-10.5">
                         {def?.description || 'Perfil político que orienta a governança e o posicionamento da autoridade.'}
                       </p>
                     </div>
