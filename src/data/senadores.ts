@@ -1,4 +1,6 @@
 import { Deputado, Trait } from '../types';
+import customEntitiesJson from './customEntities.json';
+import customBaseParametersJson from './customBaseParameters.json';
 
 /**
  * Banco de Dados Oficial dos 81 Senadores da República Federativa do Brasil
@@ -1359,5 +1361,39 @@ export const SENADORES_DATABASE: Deputado[] = [
 ];
 
 export const gerarBancoSenadores = (): Deputado[] => {
-  return [...SENADORES_DATABASE];
+  let list = [...SENADORES_DATABASE];
+
+  // Reconcilia bancoSenadores e senadores do customBaseParameters.json
+  const baseParams = customBaseParametersJson as any;
+  if (baseParams && typeof baseParams === 'object') {
+    if (Array.isArray(baseParams.senadores) && baseParams.senadores.length > 0) {
+      list = [...baseParams.senadores];
+    } else if (Array.isArray(baseParams.bancoSenadores) && baseParams.bancoSenadores.length > 0) {
+      const map = new Map<string, Deputado>();
+      list.forEach(s => map.set(String(s.id), s));
+      baseParams.bancoSenadores.forEach((s: any) => {
+        if (s && s.id) map.set(String(s.id), s as Deputado);
+      });
+      list = Array.from(map.values());
+    }
+
+    if (Array.isArray(baseParams.deletedEntityIds) && baseParams.deletedEntityIds.length > 0) {
+      const delSet = new Set(baseParams.deletedEntityIds.map(String));
+      list = list.filter(s => !delSet.has(String(s.id)) && !delSet.has(String((s as any).characterId)) && !delSet.has(String(s.nome)));
+    }
+  }
+
+  // Reconcilia entidades customizadas criadas no jogo
+  if (Array.isArray(customEntitiesJson) && customEntitiesJson.length > 0) {
+    const map = new Map<string, Deputado>();
+    list.forEach(s => map.set(String(s.id), s));
+    customEntitiesJson.forEach((e: any) => {
+      if (e && (e.cargo === 'Senador' || e.category === 'senadores' || e.roleLabel === 'Senador')) {
+        map.set(String(e.id), e as Deputado);
+      }
+    });
+    list = Array.from(map.values());
+  }
+
+  return list;
 };

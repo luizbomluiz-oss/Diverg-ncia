@@ -1,7 +1,9 @@
 import { Suplente, Trait, Deputado } from '../types';
 import { getRandomPhotoFromLibrary } from '../utils/photoLibrary';
+import customEntitiesJson from './customEntities.json';
+import customBaseParametersJson from './customBaseParameters.json';
 
-export const BANCO_SUPLENTES_DATABASE: Suplente[] = [
+const BUILTIN_SUPLENTES_DATABASE: Suplente[] = [
   // ==========================
   // PL - PARTIDO LIBERAL
   // ==========================
@@ -941,4 +943,34 @@ export function executarRenovacaoMandatoDeputados(
     totalRenovados: substituicoes.length
   };
 }
+
+export const getBancoSuplentesDatabase = (): Suplente[] => {
+  let list = [...BUILTIN_SUPLENTES_DATABASE];
+
+  const baseParams = customBaseParametersJson as any;
+  if (baseParams && typeof baseParams === 'object') {
+    if (Array.isArray(baseParams.bancoSuplentes) && baseParams.bancoSuplentes.length > 0) {
+      list = [...baseParams.bancoSuplentes];
+    }
+    if (Array.isArray(baseParams.deletedEntityIds) && baseParams.deletedEntityIds.length > 0) {
+      const delSet = new Set(baseParams.deletedEntityIds.map(String));
+      list = list.filter(s => !delSet.has(String(s.id)) && !delSet.has(String(s.nome)));
+    }
+  }
+
+  if (Array.isArray(customEntitiesJson) && customEntitiesJson.length > 0) {
+    const map = new Map<string, Suplente>();
+    list.forEach(s => map.set(String(s.id), s));
+    customEntitiesJson.forEach((e: any) => {
+      if (e && (e.cargo === 'Suplente' || e.category === 'suplentes' || e.roleLabel === 'Suplente')) {
+        map.set(String(e.id), e as Suplente);
+      }
+    });
+    list = Array.from(map.values());
+  }
+
+  return list;
+};
+
+export const BANCO_SUPLENTES_DATABASE: Suplente[] = getBancoSuplentesDatabase();
 

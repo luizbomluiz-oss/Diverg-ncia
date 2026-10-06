@@ -1,7 +1,8 @@
 import { Deputado, Trait } from '../types';
+import customEntitiesJson from './customEntities.json';
+import customBaseParametersJson from './customBaseParameters.json';
 
-export const gerarBancoDeputados = (): Deputado[] => {
-  return [
+export const BASE_DEPUTADOS_LIST: Deputado[] = [
     {
       id: 'dep_204379',
       nome: 'Acácio Favacho',
@@ -6672,4 +6673,41 @@ export const gerarBancoDeputados = (): Deputado[] => {
       foto: 'https://www.camara.leg.br/internet/deputado/bandep/220552.jpg'
     },
   ];
+
+export const gerarBancoDeputados = (): Deputado[] => {
+  let list = [...BASE_DEPUTADOS_LIST];
+
+  // Reconcilia bancoDeputados e deputados do customBaseParameters.json
+  const baseParams = customBaseParametersJson as any;
+  if (baseParams && typeof baseParams === 'object') {
+    if (Array.isArray(baseParams.deputados) && baseParams.deputados.length > 0) {
+      list = [...baseParams.deputados];
+    } else if (Array.isArray(baseParams.bancoDeputados) && baseParams.bancoDeputados.length > 0) {
+      const map = new Map<string, Deputado>();
+      list.forEach(d => map.set(String(d.id), d));
+      baseParams.bancoDeputados.forEach((d: any) => {
+        if (d && d.id) map.set(String(d.id), d as Deputado);
+      });
+      list = Array.from(map.values());
+    }
+
+    if (Array.isArray(baseParams.deletedEntityIds) && baseParams.deletedEntityIds.length > 0) {
+      const delSet = new Set(baseParams.deletedEntityIds.map(String));
+      list = list.filter(d => !delSet.has(String(d.id)) && !delSet.has(String((d as any).characterId)) && !delSet.has(String(d.nome)));
+    }
+  }
+
+  // Reconcilia entidades customizadas criadas no jogo
+  if (Array.isArray(customEntitiesJson) && customEntitiesJson.length > 0) {
+    const map = new Map<string, Deputado>();
+    list.forEach(d => map.set(String(d.id), d));
+    customEntitiesJson.forEach((e: any) => {
+      if (e && (e.cargo === 'Deputado Federal' || e.category === 'deputados' || e.roleLabel === 'Deputado Federal')) {
+        map.set(String(e.id), e as Deputado);
+      }
+    });
+    list = Array.from(map.values());
+  }
+
+  return list;
 };
