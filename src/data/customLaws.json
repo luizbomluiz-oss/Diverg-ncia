@@ -1,0 +1,46 @@
+[
+  {
+    "id": "custom_law_1791234975552_190",
+    "titulo": "Fim das BETS",
+    "tipo": "MPV",
+    "descricao": "Declaro a suspensão das regulamentações e proibição das bets e jogos de apostas online com objetivo de proteger o social. Essa medida vigora a partir de sua publicação.",
+    "votosNecessariosCamara": 257,
+    "votosNecessariosSenado": 41,
+    "ritoVotacao": "turno_unico",
+    "quorumPercentualMinimo": 50,
+    "quorumDescricao": "Maioria Absoluta / Simples",
+    "impactoFiscal": -25,
+    "impactoPIB": -0.5,
+    "impactoPopularidade": 40,
+    "impactoIDH": 0.05,
+    "impactoSaude": 10,
+    "impactoEducacao": 0,
+    "impactoCriminalidade": -10,
+    "impactoMeioAmbiente": 5,
+    "impactoInfraestrutura": 0,
+    "impactoMercado": 2,
+    "impactoAgro": 0,
+    "impactoEvangelicos": 0,
+    "impactoClasses": {
+      "classe_ab": 0,
+      "classe_c": 10,
+      "classe_de": 15
+    },
+    "dificuldadeAprovacao": 50,
+    "status": "aguardando_pauta",
+    "autor": "Poder Executivo / Palácio do Planalto",
+    "origem": "executivo",
+    "comissaoAtual": "Aguardando Pauta no Plenário",
+    "comissoesTramitacao": [
+      "CDE",
+      "CFT",
+      "CCJC"
+    ],
+    "indiceComissaoAtual": 2,
+    "mesesEmDiscussao": 1,
+    "mesApresentacao": 28,
+    "votedBy": [],
+    "votedAgainst": [],
+    "isCustom": true
+  }
+]

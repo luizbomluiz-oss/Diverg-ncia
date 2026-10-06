@@ -536,6 +536,19 @@ export const UnifiedDebugHubModal: React.FC<UnifiedDebugHubModalProps> = ({
 
           <div className="flex items-center gap-2 shrink-0">
             <button
+              onClick={() => {
+                sound.playClick();
+                downloadBaseGameConfigJson(state);
+                if (onShowToast) onShowToast('📥 Arquivo customBaseParameters.json baixado para o seu computador! Você pode incluí-lo em src/data/ no seu repositório GitHub.');
+              }}
+              className="px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-amber-400 cursor-pointer font-mono uppercase tracking-wider"
+              title="Baixar o arquivo customBaseParameters.json atualizado para o seu GitHub"
+            >
+              <Download size={15} className="text-amber-400" />
+              <span className="hidden sm:inline">BAIXAR ARQUIVO JSON</span>
+            </button>
+
+            <button
               onClick={handleSaveAllToBaseGame}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-lg cursor-pointer font-mono uppercase tracking-wider ${
                 savedSuccess

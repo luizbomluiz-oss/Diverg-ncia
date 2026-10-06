@@ -22,6 +22,9 @@ import { getPoliticianDynamicAge, getPoliticianDynamicHealth } from '../utils/po
 import { bindEntityToOffice } from '../utils/entityResolver';
 import { getSavedBaseGameParameters } from '../utils/storage';
 import customEntitiesJson from './customEntities.json';
+import customTraitsJson from './customTraits.json';
+import customSymbolsJson from './customSymbols.json';
+import customPhotosJson from './customPhotos.json';
 
 export interface PresetScenario {
   id: string;
@@ -617,6 +620,28 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
       customEntitiesJson.forEach((e: any) => {
         if (e && !initialGameState.customEntities!.some(c => c.id === e.id)) {
           initialGameState.customEntities!.push(e);
+        }
+      });
+    }
+    if (customTraitsJson && typeof customTraitsJson === 'object' && Object.keys(customTraitsJson).length > 0) {
+      initialGameState.customTraits = {
+        ...(initialGameState.customTraits || {}),
+        ...(customTraitsJson as any)
+      };
+    }
+    if (Array.isArray(customSymbolsJson) && customSymbolsJson.length > 0) {
+      if (!Array.isArray(initialGameState.customSymbols)) initialGameState.customSymbols = [];
+      customSymbolsJson.forEach((s: any) => {
+        if (s && !initialGameState.customSymbols!.some(x => x.id === s.id)) {
+          initialGameState.customSymbols!.push(s);
+        }
+      });
+    }
+    if (Array.isArray(customPhotosJson) && customPhotosJson.length > 0) {
+      if (!Array.isArray(initialGameState.photoLibrary)) initialGameState.photoLibrary = [];
+      customPhotosJson.forEach((p: any) => {
+        if (p && !initialGameState.photoLibrary!.some(x => x.id === p.id)) {
+          initialGameState.photoLibrary!.push(p);
         }
       });
     }

@@ -1,1 +1,137 @@
-[]
+[
+  {
+    "id": "1790799403519",
+    "characterId": 1790799403519,
+    "titleId": 400,
+    "nome": "Nova Autoridade",
+    "partido": "PSD",
+    "partidoId": "PSD",
+    "estado": "SP",
+    "foto": "https://www.worldhistory.org/img/c/p/1200x900/19740.png",
+    "avatarUrl": "https://www.worldhistory.org/img/c/p/1200x900/19740.png",
+    "idade": 48,
+    "competencia": 65,
+    "lealdade": 50,
+    "cadeirasControle": 1,
+    "traits": [
+      "pragmatic",
+      "charismatic"
+    ],
+    "caixaPessoal": 10,
+    "cargo": "Deputado Federal",
+    "idadeInicial": 46,
+    "anoNascimento": 1980,
+    "saude": 82,
+    "stats": {
+      "articulation": 11,
+      "management": 10,
+      "charisma": 11,
+      "integrity": 10,
+      "strategy": 10,
+      "pragmatism": 10
+    }
+  },
+  {
+    "id": "1790799403520",
+    "characterId": 1790799403520,
+    "titleId": 400,
+    "nome": "Nova Autoridade",
+    "partido": "PSD",
+    "partidoId": "PSD",
+    "estado": "SP",
+    "foto": "/photos/lula.jpg",
+    "avatarUrl": "/photos/lula.jpg",
+    "idade": 48,
+    "competencia": 65,
+    "lealdade": 50,
+    "cadeirasControle": 1,
+    "traits": [
+      "pragmatic",
+      "charismatic"
+    ],
+    "caixaPessoal": 10,
+    "cargo": "Deputado Federal",
+    "idadeInicial": 46,
+    "anoNascimento": 1980,
+    "saude": 82,
+    "stats": {
+      "articulation": 11,
+      "management": 10,
+      "charisma": 10,
+      "integrity": 10,
+      "strategy": 10,
+      "pragmatism": 11
+    }
+  },
+  {
+    "id": "1790799403521",
+    "characterId": 1790799403521,
+    "titleId": 400,
+    "nome": "Nova Autoridade",
+    "partido": "PSD",
+    "partidoId": "PSD",
+    "estado": "SP",
+    "foto": "/photos/lula.jpg",
+    "avatarUrl": "/photos/lula.jpg",
+    "idade": 48,
+    "competencia": 65,
+    "lealdade": 50,
+    "cadeirasControle": 1,
+    "traits": [
+      "pragmatic",
+      "charismatic"
+    ],
+    "caixaPessoal": 10,
+    "cargo": "Deputado Federal",
+    "idadeInicial": 46,
+    "anoNascimento": 1980,
+    "saude": 82,
+    "stats": {
+      "articulation": 10,
+      "management": 10,
+      "charisma": 11,
+      "integrity": 11,
+      "strategy": 10,
+      "pragmatism": 10
+    }
+  },
+  {
+    "id": "1790799403522",
+    "characterId": 1790799403522,
+    "titleId": 250,
+    "nome": "Adolf ",
+    "partido": "PSD",
+    "partidoId": "PSD",
+    "estado": "SC",
+    "ordem": 35,
+    "foto": "https://www.worldhistory.org/img/c/p/1200x900/19740.png",
+    "idade": 42,
+    "competencia": 41,
+    "traits": [
+      "security_focus",
+      "conservative",
+      "dishonorable",
+      "centralizer",
+      "populist",
+      "inflexible",
+      "master_orator",
+      "radical",
+      "nationalist",
+      "authoritarian",
+      "fascist"
+    ],
+    "biografia": "Nova liderança política cadastrada no Modo Debug.",
+    "cargo": "Suplente / Político",
+    "idadeInicial": 40,
+    "anoNascimento": 1986,
+    "saude": 80,
+    "stats": {
+      "articulation": 10,
+      "management": 10,
+      "charisma": 11,
+      "integrity": 11,
+      "strategy": 10,
+      "pragmatism": 10
+    }
+  }
+]

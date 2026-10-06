@@ -1,6 +1,7 @@
 import { LawProject } from '../types';
+import customLawsJson from './customLaws.json';
 
-export const CATALOG_LAWS: LawProject[] = [
+const BUILTIN_CATALOG_LAWS: LawProject[] = [
   {
     id: 'isencao_ir_5k',
     titulo: 'PL de Isenção do Imposto de Renda até R$ 5.000',
@@ -1420,5 +1421,12 @@ export const CATALOG_LAWS: LawProject[] = [
     mesesEmDiscussao: 0,
     historicoTramitacao: [ { comissaoSigla: 'CINDIG', comissaoNome: 'Comissão da Amazônia', status: 'em_andamento', relator: 'Dep. Coronel Assis (UNIÃO/MT)' } ]
   }
-
 ];
+
+export const CATALOG_LAWS: LawProject[] = (() => {
+  const customLaws = Array.isArray(customLawsJson) ? (customLawsJson as LawProject[]) : [];
+  const map = new Map<string, LawProject>();
+  BUILTIN_CATALOG_LAWS.forEach(l => map.set(l.id, l));
+  customLaws.forEach(l => map.set(l.id, l));
+  return Array.from(map.values());
+})();
