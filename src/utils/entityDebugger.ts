@@ -528,13 +528,45 @@ export function updateEntityInGameState(
     );
     if (sup) {
       sup.nome = updatedData.nome;
-      sup.partidoId = updatedData.partido;
+      sup.partidoId = (updatedData.partidoId || updatedData.partido || '').toLowerCase();
+      (sup as any).partido = updatedData.partido;
       if (updatedData.idade !== undefined) sup.idade = updatedData.idade;
       if (updatedData.foto) sup.foto = updatedData.foto;
       if (updatedData.traits) sup.traits = [...updatedData.traits];
       if (updatedData.competencia !== undefined) sup.competencia = updatedData.competencia;
     }
-    return next;
+  }
+
+  // 9. Atualiza também em next.customEntities se existir para manter a persistência permanente
+  if (Array.isArray(next.customEntities)) {
+    const customEnt = next.customEntities.find(c => 
+      String(c.id) === strId || (isNumeric && c.characterId === numId)
+    );
+    if (customEnt) {
+      customEnt.nome = updatedData.nome;
+      if (updatedData.sobrenome !== undefined) customEnt.sobrenome = updatedData.sobrenome;
+      if (updatedData.partido) customEnt.partido = updatedData.partido;
+      if (updatedData.partidoId) customEnt.partidoId = updatedData.partidoId;
+      if (updatedData.idade !== undefined) customEnt.idade = updatedData.idade;
+      if (updatedData.foto) {
+        customEnt.foto = updatedData.foto;
+        customEnt.avatarUrl = updatedData.foto;
+      }
+      if (updatedData.traits) customEnt.traits = [...updatedData.traits];
+      if (updatedData.competencia !== undefined) customEnt.competencia = updatedData.competencia;
+      if (updatedData.lealdade !== undefined) customEnt.lealdade = updatedData.lealdade;
+      if (updatedData.cargo) customEnt.cargo = updatedData.cargo;
+      if (updatedData.biografia) customEnt.biografia = updatedData.biografia;
+
+      // Sincroniza diretamente com o endpoint do servidor
+      if (typeof fetch !== 'undefined') {
+        fetch('/api/save-entity', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(customEnt)
+        }).catch(() => {});
+      }
+    }
   }
 
   return next;
@@ -1067,14 +1099,49 @@ export function createEntityInGameState(
     case 'banco_reserva':
     case 'reserva':
     default: {
-      if (!Array.isArray(next.customEntities)) next.customEntities = [];
-      next.customEntities.push({
-        id: idStr,
-        characterId,
-        ...baseEntityData
-      });
       break;
     }
+  }
+
+  // Registra e consolida a entidade em next.customEntities para persistência e exportação
+  if (!Array.isArray(next.customEntities)) next.customEntities = [];
+  const customEntityItem = {
+    id: idStr,
+    characterId,
+    titleId: baseEntityData.titleId || (targetRole.type === 'suplente' ? 250 : targetRole.type === 'deputado' ? 200 : targetRole.type === 'senador' ? 210 : 400),
+    nome: baseEntityData.nome,
+    sobrenome: baseEntityData.sobrenome,
+    partido: baseEntityData.partido,
+    partidoId: (baseEntityData.partidoId || baseEntityData.partido || 'ind').toLowerCase(),
+    estado: baseEntityData.estado || baseEntityData.uf || 'DF',
+    uf: baseEntityData.uf || baseEntityData.estado || 'DF',
+    ordem: (targetRole.type === 'suplente' || targetRole.type === 'banco_deputados') ? (next.bancoSuplentes?.length || 30) : undefined,
+    foto: baseEntityData.foto || '/photos/suplente_generic.jpg',
+    avatarUrl: baseEntityData.foto || '/photos/suplente_generic.jpg',
+    idade: baseEntityData.idade || 48,
+    competencia: baseEntityData.competencia ?? 60,
+    lealdade: baseEntityData.lealdade ?? 50,
+    traits: baseEntityData.traits || [],
+    cargo: baseEntityData.cargo || (targetRole.type === 'suplente' ? 'Suplente / Político' : targetRole.type === 'deputado' ? 'Deputado Federal' : targetRole.type === 'senador' ? 'Senador' : 'Liderança Política'),
+    category: targetRole.type,
+    status: 'disponivel',
+    biografia: baseEntityData.biografia || 'Autoridade cadastrada no Modo Debug.'
+  };
+
+  const existingCustomIdx = next.customEntities.findIndex(c => String(c.id) === idStr);
+  if (existingCustomIdx >= 0) {
+    next.customEntities[existingCustomIdx] = customEntityItem;
+  } else {
+    next.customEntities.push(customEntityItem);
+  }
+
+  // Sincroniza diretamente no servidor de desenvolvimento (arquivos físicos do repo)
+  if (typeof fetch !== 'undefined') {
+    fetch('/api/save-entity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(customEntityItem)
+    }).catch(() => {});
   }
 
   return next;

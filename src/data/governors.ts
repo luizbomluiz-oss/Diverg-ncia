@@ -1,6 +1,8 @@
 import { Governor } from '../types';
 import { TITLE_IDS } from '../types/office';
 import { EXPLICIT_PORTRAITS } from '../utils/governorApi';
+import customEntitiesJson from './customEntities.json';
+import customBaseParametersJson from './customBaseParameters.json';
 
 const RAW_BRAZIL_GOVERNORS: Governor[] = [
   // SUDESTE
@@ -392,9 +394,60 @@ const RAW_BRAZIL_GOVERNORS: Governor[] = [
   }
 ];
 
-export const BRAZIL_GOVERNORS: Governor[] = RAW_BRAZIL_GOVERNORS.map(g => ({
-  ...g,
-  titleId: g.titleId || TITLE_IDS.TITLE_GOVERNOR,
-  cargo: `Governador de ${g.estado}`,
-  foto: EXPLICIT_PORTRAITS[g.uf] || EXPLICIT_PORTRAITS[g.id] || `/photos/governador_generic.jpg`
-}));
+export const getBrazilGovernors = (): (Governor & { titleId: number; cargo: string; foto: string })[] => {
+  let list = RAW_BRAZIL_GOVERNORS.map(g => ({
+    ...g,
+    titleId: g.titleId || TITLE_IDS.TITLE_GOVERNOR,
+    cargo: `Governador de ${g.estado}`,
+    foto: EXPLICIT_PORTRAITS[g.uf] || EXPLICIT_PORTRAITS[g.id] || `/photos/governador_generic.jpg`
+  }));
+
+  const baseParams = customBaseParametersJson as any;
+  if (baseParams && typeof baseParams === 'object') {
+    if (Array.isArray(baseParams.governadores) && baseParams.governadores.length > 0) {
+      list = baseParams.governadores.map((g: any) => ({
+        ...g,
+        titleId: g.titleId || TITLE_IDS.TITLE_GOVERNOR,
+        cargo: g.cargo || `Governador de ${g.estado || g.uf}`,
+        foto: g.foto || `/photos/governador_generic.jpg`
+      }));
+    }
+  }
+
+  if (Array.isArray(customEntitiesJson) && customEntitiesJson.length > 0) {
+    const map = new Map<string, Governor & { titleId: number; cargo: string; foto: string }>();
+    list.forEach(g => map.set(g.uf || g.id, g));
+    customEntitiesJson.forEach((e: any) => {
+      const isGov = e && (
+        e.category === 'governador' || 
+        e.category === 'governadores' || 
+        (e.cargo && typeof e.cargo === 'string' && e.cargo.toLowerCase().includes('governador'))
+      );
+      if (isGov) {
+        const key = e.uf || e.estado || e.id;
+        const govObj = {
+          id: String(e.id || `gov-${key}`),
+          characterId: e.characterId || 6000,
+          titleId: TITLE_IDS.TITLE_GOVERNOR,
+          uf: e.uf || e.estado || 'SP',
+          estado: e.estado || e.uf || 'São Paulo',
+          regiao: e.regiao || 'sudeste',
+          nome: e.nome,
+          partido: e.partido || e.partidoId || 'Sem Partido',
+          aprovacaoLocal: e.aprovacaoLocal ?? 60,
+          afinidadeGoverno: e.lealdade ?? 50,
+          relacaoPresidente: e.lealdade ?? 50,
+          traits: Array.isArray(e.traits) ? e.traits : [],
+          cargo: e.cargo || `Governador de ${e.estado || e.uf}`,
+          foto: e.foto || `/photos/governador_generic.jpg`
+        };
+        map.set(key, govObj);
+      }
+    });
+    list = Array.from(map.values());
+  }
+
+  return list;
+};
+
+export const BRAZIL_GOVERNORS = getBrazilGovernors();

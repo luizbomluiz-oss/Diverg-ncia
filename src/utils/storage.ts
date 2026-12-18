@@ -28,6 +28,8 @@ import {
 } from './politicalWealthLogic';
 import { syncAllPartiesFinances } from './partyWealthLogic';
 import { INITIAL_PARTIES } from '../data/parties';
+import customEntitiesJson from '../data/customEntities.json';
+import customPhotosJson from '../data/customPhotos.json';
 
 const STORAGE_KEY = 'planalto_saves';
 const MAX_SAVES = 5;
@@ -47,7 +49,7 @@ export function sanitizeGameState(state: GameState): GameState {
   } catch (e) {}
 
   if (typeof state.debugMode !== 'boolean') {
-    state.debugMode = false;
+    state.debugMode = true;
   }
 
   if (state.presidente) {
@@ -653,11 +655,109 @@ export function sanitizeGameState(state: GameState): GameState {
   if (state.customEntities && !Array.isArray(state.customEntities)) {
     state.customEntities = [];
   }
+  if (!Array.isArray(state.customEntities)) {
+    state.customEntities = [];
+  }
   if (state.bancoDeputados && !Array.isArray(state.bancoDeputados)) state.bancoDeputados = [];
   if (state.bancoSenadores && !Array.isArray(state.bancoSenadores)) state.bancoSenadores = [];
   if (state.bancoGovernadores && !Array.isArray(state.bancoGovernadores)) state.bancoGovernadores = [];
   if (state.bancoPrefeitos && !Array.isArray(state.bancoPrefeitos)) state.bancoPrefeitos = [];
   if (state.bancoMinistraveis && !Array.isArray(state.bancoMinistraveis)) state.bancoMinistraveis = [];
+
+  // Reconcilia entidades customizadas permanentes do repositório
+  if (Array.isArray(customEntitiesJson) && customEntitiesJson.length > 0) {
+    const deletedSet = new Set((state.deletedEntityIds || []).map(String));
+    customEntitiesJson.forEach((ce: any) => {
+      if (!ce || deletedSet.has(String(ce.id)) || deletedSet.has(String(ce.characterId))) return;
+
+      // 1. Garante que está em state.customEntities
+      if (!state.customEntities!.some(c => String(c.id) === String(ce.id))) {
+        state.customEntities!.push(ce);
+      }
+
+      const roleStr = (ce.cargo || ce.category || ce.roleLabel || '').toLowerCase();
+
+      // 2. Se for suplente, injeta em state.bancoSuplentes
+      if (roleStr.includes('suplente') || roleStr.includes('reserva') || ce.category === 'suplente') {
+        if (!Array.isArray(state.bancoSuplentes)) state.bancoSuplentes = [];
+        if (!state.bancoSuplentes.some(s => String(s.id) === String(ce.id))) {
+          state.bancoSuplentes.push({
+            id: String(ce.id),
+            characterId: ce.characterId || Number(ce.id) || 9999,
+            titleId: ce.titleId || 250,
+            nome: ce.nome,
+            partido: ce.partido || ce.partidoId || 'Sem Partido',
+            partidoId: (ce.partidoId || ce.partido || 'ind').toLowerCase(),
+            estado: ce.estado || ce.uf || 'DF',
+            ordem: ce.ordem || 30,
+            idade: ce.idade || 45,
+            competencia: ce.competencia ?? 50,
+            experiencia: ce.experiencia ?? 10,
+            custoApoio: ce.custoApoio ?? 20,
+            votosEleicao: ce.votosEleicao ?? 40000,
+            traits: Array.isArray(ce.traits) ? ce.traits : [],
+            foto: ce.foto || '/photos/suplente_generic.jpg',
+            biografia: ce.biografia || 'Suplente cadastrado no Modo Debug.',
+            status: ce.status || 'disponivel',
+            cargo: ce.cargo || 'Suplente / Político'
+          } as any);
+        }
+      }
+
+      // 3. Se for deputado, injeta em state.bancoDeputados e state.deputados
+      if (roleStr.includes('deputado')) {
+        if (!Array.isArray(state.deputados)) state.deputados = [];
+        if (!state.deputados.some(d => String(d.id) === String(ce.id))) {
+          state.deputados.push({
+            id: String(ce.id),
+            nome: ce.nome,
+            partido: ce.partido || ce.partidoId || 'Sem Partido',
+            estado: ce.estado || ce.uf || 'DF',
+            idade: ce.idade || 48,
+            competencia: ce.competencia ?? 60,
+            lealdade: ce.lealdade ?? 50,
+            fidelidadeGoverno: ce.fidelidadeGoverno ?? ce.lealdade ?? 50,
+            traits: Array.isArray(ce.traits) ? ce.traits : [],
+            foto: ce.foto || ce.avatarUrl || '/photos/lula.jpg',
+            custoApoio: ce.custoApoio ?? 30,
+            experiencia: ce.experiencia ?? 10
+          } as any);
+        }
+      }
+
+      // 4. Se for senador, injeta em state.senadores
+      if (roleStr.includes('senador')) {
+        if (!Array.isArray(state.senadores)) state.senadores = [];
+        if (!state.senadores.some(s => String(s.id) === String(ce.id))) {
+          state.senadores.push({
+            id: String(ce.id),
+            nome: ce.nome,
+            partido: ce.partido || ce.partidoId || 'Sem Partido',
+            estado: ce.estado || ce.uf || 'DF',
+            idade: ce.idade || 55,
+            competencia: ce.competencia ?? 65,
+            lealdade: ce.lealdade ?? 50,
+            fidelidadeGoverno: ce.fidelidadeGoverno ?? ce.lealdade ?? 50,
+            traits: Array.isArray(ce.traits) ? ce.traits : [],
+            foto: ce.foto || ce.avatarUrl || '/photos/rodrigo_pacheco.jpg',
+            custoApoio: ce.custoApoio ?? 35,
+            experiencia: ce.experiencia ?? 15
+          } as any);
+        }
+      }
+    });
+  }
+
+  // Reconcilia fotos da biblioteca
+  if (Array.isArray(customPhotosJson) && customPhotosJson.length > 0) {
+    if (!Array.isArray(state.photoLibrary)) state.photoLibrary = [];
+    const delPhotoSet = new Set((state.deletedPhotoIds || []).map(String));
+    customPhotosJson.forEach((p: any) => {
+      if (p && !delPhotoSet.has(String(p.id)) && !state.photoLibrary!.some(x => x.id === p.id || x.url === p.url)) {
+        state.photoLibrary!.unshift(p);
+      }
+    });
+  }
 
   if (state.eventoDelacaoPremiadaAtivo === undefined) {
     state.eventoDelacaoPremiadaAtivo = null;

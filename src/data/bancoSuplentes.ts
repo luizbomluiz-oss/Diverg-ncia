@@ -962,8 +962,33 @@ export const getBancoSuplentesDatabase = (): Suplente[] => {
     const map = new Map<string, Suplente>();
     list.forEach(s => map.set(String(s.id), s));
     customEntitiesJson.forEach((e: any) => {
-      if (e && (e.cargo === 'Suplente' || e.category === 'suplentes' || e.roleLabel === 'Suplente')) {
-        map.set(String(e.id), e as Suplente);
+      const isSuplente = e && (
+        e.category === 'suplente' || 
+        e.category === 'suplentes' || 
+        e.roleLabel === 'Suplente' || 
+        (e.cargo && typeof e.cargo === 'string' && (e.cargo.toLowerCase().includes('suplente') || e.cargo.toLowerCase().includes('reserva')))
+      );
+      if (isSuplente) {
+        const suplenteObj: Suplente = {
+          id: String(e.id),
+          characterId: e.characterId || Number(e.id) || (map.size + 1),
+          nome: e.nome,
+          partidoId: (e.partidoId || e.partido || 'ind').toLowerCase(),
+          estado: e.estado || e.uf || 'DF',
+          ordem: e.ordem || (map.size + 1),
+          idade: e.idade || 45,
+          competencia: e.competencia ?? 50,
+          experiencia: e.experiencia ?? 10,
+          custoApoio: e.custoApoio ?? 20,
+          votosEleicao: e.votosEleicao ?? 40000,
+          traits: Array.isArray(e.traits) ? e.traits : [],
+          foto: e.foto || '/photos/suplente_generic.jpg',
+          biografia: e.biografia || 'Suplente / Liderança política cadastrada no Modo Debug.',
+          status: e.status || 'disponivel',
+          titleId: e.titleId || 250,
+          cargo: e.cargo || 'Suplente / Político'
+        } as any;
+        map.set(String(e.id), suplenteObj);
       }
     });
     list = Array.from(map.values());

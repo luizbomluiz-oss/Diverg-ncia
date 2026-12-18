@@ -16,7 +16,8 @@ import {
   Zap,
   Sliders,
   Image as ImageIcon,
-  Save
+  Save,
+  Bug
 } from 'lucide-react';
 import { saveBaseGameParameters } from '../utils/storage';
 
@@ -418,6 +419,27 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Right: Settings Gear & Primary Advance Month Button */}
       <div className="flex items-center gap-2 shrink-0">
         
+        {/* Debug Mode Toggle Button (Consolidates Debug Mode & allows 1-click toggle anytime) */}
+        <button
+          onClick={() => {
+            sound.playClick();
+            onToggleDebugMode?.();
+          }}
+          style={state.debugMode ? {
+            background: 'linear-gradient(180deg, #78350f 0%, #451a03 100%)',
+            border: '1.5px solid #f59e0b',
+            boxShadow: '0 0 10px rgba(245, 158, 11, 0.4)'
+          } : interactiveBtnStyle}
+          className="h-9 px-2.5 rounded-lg text-amber-300 hover:text-amber-100 transition-all cursor-pointer hover:scale-105 active:scale-95 shrink-0 flex items-center gap-1.5"
+          title={state.debugMode ? "Modo Debug ATIVO: Clique para alternar ou use o atalho Ctrl+Shift+D" : "Ativar Modo Debug: Permite inspecionar e editar personagens, traços, partidos e leis"}
+          id="header-debug-toggle-btn"
+        >
+          <Bug size={14} className={state.debugMode ? "text-amber-400 animate-pulse" : "text-amber-400/60"} />
+          <span className="hidden md:inline font-mono text-[10px] font-bold uppercase tracking-wider text-amber-200">
+            {state.debugMode ? 'DEBUG ON' : 'DEBUG'}
+          </span>
+        </button>
+
         {/* Settings Gear Button */}
         {onOpenSettings && (
           <button

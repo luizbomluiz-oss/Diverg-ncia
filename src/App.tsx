@@ -375,6 +375,14 @@ export default function App() {
   }, []);
 
   const handleSaveDebugEntity = (category: EntityDebugCategory, entityId: string | number, updatedFields: EditableEntityFields) => {
+    if (typeof window !== 'undefined') {
+      fetch('/api/save-entity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: entityId, category, ...updatedFields })
+      }).catch(() => {});
+    }
+
     setGameState(prev => {
       if (!prev) return null;
       const next = updateEntityInGameState(prev, category, entityId, updatedFields);
@@ -385,6 +393,14 @@ export default function App() {
   };
 
   const handleCreateDebugEntity = (newEntity: EditableEntityFields, targetRole: { type: any; detail?: string }) => {
+    if (typeof window !== 'undefined') {
+      fetch('/api/save-entity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...newEntity, category: targetRole.type })
+      }).catch(() => {});
+    }
+
     setGameState(prev => {
       if (!prev) return null;
       const next = createEntityInGameState(prev, newEntity, targetRole);
@@ -508,6 +524,14 @@ export default function App() {
   };
 
   const handleDeleteDebugEntity = (entityId: string | number) => {
+    if (typeof window !== 'undefined') {
+      fetch('/api/delete-entity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: entityId })
+      }).catch(() => {});
+    }
+
     setGameState(prev => {
       if (!prev) return prev;
       const strId = String(entityId).trim();

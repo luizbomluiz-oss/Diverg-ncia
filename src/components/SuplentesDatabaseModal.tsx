@@ -76,12 +76,15 @@ export const SuplentesDatabaseModal: React.FC<SuplentesDatabaseModalProps> = ({
           sBio.includes(sTerm) ||
           sHist.includes(sTerm);
 
-        const matchesParty = selectedParty === 'todos' || s.partidoId === selectedParty;
-        const matchesEstado = selectedEstado === 'todos' || s.estado === selectedEstado;
+        const matchesParty = selectedParty === 'todos' || 
+          (s.partidoId || '').toLowerCase() === selectedParty.toLowerCase() ||
+          (s.partido || '').toLowerCase() === selectedParty.toLowerCase();
+        const matchesEstado = selectedEstado === 'todos' || s.estado === selectedEstado || s.uf === selectedEstado;
         const isExTitular = s.id.startsWith('sup_exdep') || (s.biografia && s.biografia.includes('Ex-deputado'));
+        const sStatus = s.status || 'disponivel';
         const matchesStatus = 
           selectedStatus === 'todos' || 
-          (selectedStatus === 'ex_titulares' ? isExTitular : s.status === selectedStatus);
+          (selectedStatus === 'ex_titulares' ? isExTitular : sStatus === selectedStatus);
         const matchesOrdem = selectedOrdem === 'todos' || 
           (selectedOrdem === '1' && s.ordem === 1) ||
           (selectedOrdem === '2' && s.ordem === 2) ||
@@ -262,7 +265,10 @@ export const SuplentesDatabaseModal: React.FC<SuplentesDatabaseModalProps> = ({
             ) : (
               filteredSuplentes.map(suplente => {
                 const isSelected = selectedSuplente?.id === suplente.id;
-                const party = parties.find(p => p.id === suplente.partidoId);
+                const party = parties.find(p => 
+                  p.id.toLowerCase() === (suplente.partidoId || '').toLowerCase() ||
+                  p.sigla.toLowerCase() === (suplente.partido || suplente.partidoId || '').toLowerCase()
+                );
 
                 return (
                   <div

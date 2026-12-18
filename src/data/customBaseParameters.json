@@ -27846,12 +27846,12 @@
       "id": "1790799403522",
       "characterId": 1790799403522,
       "titleId": 250,
-      "nome": "Adolf ",
+      "nome": "Adolf",
       "partido": "PSD",
-      "partidoId": "PSD",
+      "partidoId": "psd",
       "estado": "SC",
       "ordem": 35,
-      "foto": "https://www.worldhistory.org/img/c/p/1200x900/19740.png",
+      "foto": "/photos/adolf.png",
       "idade": 42,
       "competencia": 41,
       "traits": [
@@ -27879,7 +27879,11 @@
         "integrity": 11,
         "strategy": 10,
         "pragmatism": 10
-      }
+      },
+      "avatarUrl": "/photos/adolf.png",
+      "status": "disponivel",
+      "category": "suplente",
+      "uf": "SC"
     }
   ],
   "pgr": {
@@ -44384,7 +44388,7 @@
     {
       "id": "custom_photo_1791236420464_liw8b",
       "name": "Adolf Hitler",
-      "url": "https://www.worldhistory.org/img/c/p/1200x900/19740.png",
+      "url": "/photos/adolf.png",
       "tags": [
         "custom",
         "outro"
@@ -44537,12 +44541,12 @@
       "id": "1790799403522",
       "characterId": 1790799403522,
       "titleId": 250,
-      "nome": "Adolf ",
+      "nome": "Adolf",
       "partido": "PSD",
-      "partidoId": "PSD",
+      "partidoId": "psd",
       "estado": "SC",
       "ordem": 35,
-      "foto": "https://www.worldhistory.org/img/c/p/1200x900/19740.png",
+      "foto": "/photos/adolf.png",
       "idade": 42,
       "competencia": 41,
       "traits": [
@@ -44570,7 +44574,11 @@
         "integrity": 11,
         "strategy": 10,
         "pragmatism": 10
-      }
+      },
+      "avatarUrl": "/photos/adolf.png",
+      "status": "disponivel",
+      "category": "suplente",
+      "uf": "SC"
     }
   ],
   "customLaws": [

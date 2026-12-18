@@ -43,6 +43,9 @@ export interface TraitDefinition {
     modifiers: TraitModifierValues;
   };
   titleModifiers?: Partial<Record<number, TitleModifier>>;
+  // Bússola Política & Personalidade Ideológica da Entidade (Invisível no jogo normal, visível e ajustável no Modo Debug)
+  pontosAutoritarioLiberal?: number; // (+) Autoritário / (-) Liberal
+  pontosEsquerdaDireita?: number;    // (+) Esquerda / (-) Direita
 }
 
 /**

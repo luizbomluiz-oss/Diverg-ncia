@@ -19,7 +19,8 @@ import {
   Search,
   Zap,
   Tag,
-  Upload
+  Upload,
+  Compass
 } from 'lucide-react';
 import { GameState } from '../types';
 import { Trait } from '../types/character';
@@ -32,7 +33,14 @@ import {
   listAllEntitiesInGameState,
   createEntityInGameState
 } from '../utils/entityDebugger';
-import { getAllAvailableTraits, getTraitDefinition, openDebugTraitEditor, normalizeTraitId } from '../utils/traitEvaluator';
+import { 
+  getAllAvailableTraits, 
+  getTraitDefinition, 
+  openDebugTraitEditor, 
+  normalizeTraitId,
+  getTraitPoliticalScores,
+  calculateEntityPoliticalCompass
+} from '../utils/traitEvaluator';
 import { openDebugPhotoLibrary } from '../utils/photoLibrary';
 import { sound } from '../utils/audio';
 
@@ -657,21 +665,70 @@ export const DebugEntityEditorModal: React.FC<DebugEntityEditorModalProps> = ({
                     </button>
                   </div>
 
+                  {/* Bússola Política & Personalidade da Entidade (Calculada a partir dos seus Traços) */}
+                  {(() => {
+                    const entityCompass = calculateEntityPoliticalCompass(formData.traits, state);
+                    return (
+                      <div className="bg-slate-950/90 p-2.5 rounded-lg border border-indigo-900/60 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+                        <div className="flex items-center gap-2.5">
+                          <Compass size={18} className="text-indigo-400 shrink-0" />
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] text-indigo-300 font-mono font-bold uppercase">Personalidade dos Traços:</span>
+                              <span className={`text-xs font-mono font-bold flex items-center gap-1 ${entityCompass.corDestaque}`}>
+                                <span>{entityCompass.iconeQuadrante}</span>
+                                <span>{entityCompass.classificacaoGeral}</span>
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 text-[10px] font-mono text-slate-400 mt-0.5">
+                              <span>Vertical: <strong className="text-indigo-300">{entityCompass.rotuloEixoVertical}</strong></span>
+                              <span>&bull;</span>
+                              <span>Horizontal: <strong className="text-rose-300">{entityCompass.rotuloEixoHorizontal}</strong></span>
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700/60">
+                          Invisível no Jogo Base
+                        </span>
+                      </div>
+                    );
+                  })()}
+
                   {/* Active Traits Badges */}
                   <div className="flex flex-wrap gap-1.5">
                     {Array.from(new Set((formData.traits || []).map(normalizeTraitId))).map((tIdStr: string, idx: number) => {
                       const tDef = getTraitDefinition(tIdStr, state);
+                      const pScores = getTraitPoliticalScores(tDef, state);
+                      const autTxt = pScores.autoritarioLiberal > 0 ? `+${pScores.autoritarioLiberal} Aut` : pScores.autoritarioLiberal < 0 ? `${pScores.autoritarioLiberal} Lib` : '0';
+                      const esqTxt = pScores.esquerdaDireita > 0 ? `+${pScores.esquerdaDireita} Esq` : pScores.esquerdaDireita < 0 ? `${pScores.esquerdaDireita} Dir` : '0';
+
                       return (
                         <span 
                           key={`debug-trait-${tIdStr}_${idx}`}
-                          className="px-3 py-1.5 rounded-lg bg-[#2c1d11] text-amber-300 border border-amber-500/40 text-xs font-mono flex items-center gap-2 shadow-sm"
+                          className="px-2.5 py-1.5 rounded-lg bg-[#2c1d11] text-amber-300 border border-amber-500/40 text-xs font-mono flex items-center gap-2 shadow-sm"
                         >
-                          <span className="text-xl sm:text-2xl leading-none">{tDef.icon || '🌟'}</span>
+                          <span className="text-lg leading-none">{tDef.icon || '🌟'}</span>
                           <span className="font-bold">{tDef.name}</span>
+
+                          {/* Political scores badge */}
+                          <span className="text-[9px] px-1 py-0.5 rounded bg-black/60 border border-indigo-900/60 text-indigo-300" title={`Eixo Autoritário: ${pScores.autoritarioLiberal} | Eixo Esquerda/Direita: ${pScores.esquerdaDireita}`}>
+                            {autTxt} | {esqTxt}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => openDebugTraitEditor(tDef.id)}
+                            title="Editar este traço e seus pontos políticos"
+                            className="text-amber-400 hover:text-amber-200 text-[10px] px-1 py-0.5 rounded bg-black/40 border border-amber-500/20 cursor-pointer"
+                          >
+                            ✏️
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => handleRemoveTrait(tIdStr)}
-                            className="hover:text-red-400 text-slate-400 ml-1.5 cursor-pointer text-sm font-bold"
+                            className="hover:text-red-400 text-slate-400 cursor-pointer text-sm font-bold"
+                            title="Remover este traço da autoridade"
                           >
                             &times;
                           </button>
@@ -699,6 +756,7 @@ export const DebugEntityEditorModal: React.FC<DebugEntityEditorModalProps> = ({
                     <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto scrollbar-thin">
                       {availableFilteredTraits.map(t => {
                         const isAdded = formData.traits.includes(t.id);
+                        const pScores = getTraitPoliticalScores(t, state);
                         return (
                           <button
                             key={t.id}
@@ -713,6 +771,7 @@ export const DebugEntityEditorModal: React.FC<DebugEntityEditorModalProps> = ({
                           >
                             <span>{t.icon || '🌟'}</span>
                             <span>{t.name}</span>
+                            <span className="text-[9px] text-indigo-300/80">({pScores.autoritarioLiberal > 0 ? `+${pScores.autoritarioLiberal}` : pScores.autoritarioLiberal}/{pScores.esquerdaDireita > 0 ? `+${pScores.esquerdaDireita}` : pScores.esquerdaDireita})</span>
                             {!isAdded && <Plus size={10} />}
                           </button>
                         );

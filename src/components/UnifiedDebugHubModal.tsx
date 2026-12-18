@@ -410,6 +410,57 @@ export const UnifiedDebugHubModal: React.FC<UnifiedDebugHubModalProps> = ({
       });
     });
 
+    // Banco de Prefeitos
+    (state.bancoPrefeitos || []).forEach(p => {
+      list.push({
+        id: p.id,
+        nome: p.nome || p.name,
+        roleLabel: 'Banco Prefeitos',
+        categoryKey: 'bancoPrefeitos',
+        partido: p.partido,
+        uf: p.estado || p.uf,
+        idade: p.idade,
+        foto: p.foto,
+        bankName: 'bancoPrefeitos',
+        raw: p
+      });
+    });
+
+    // Banco de Ministráveis
+    (state.bancoMinistraveis || []).forEach(m => {
+      list.push({
+        id: m.id,
+        nome: m.nome || m.name,
+        roleLabel: 'Banco Ministráveis',
+        categoryKey: 'bancoMinistraveis',
+        partido: m.partido || m.partidoSigla,
+        idade: m.idade,
+        foto: m.foto,
+        bankName: 'bancoMinistraveis',
+        raw: m
+      });
+    });
+
+    // Entidades Customizadas do Jogo (Garantia de visualização e edição)
+    (state.customEntities || []).forEach(c => {
+      if (!list.some(item => String(item.id) === String(c.id))) {
+        const role = c.cargo || c.roleLabel || 'Entidade Personalizada';
+        const isSup = (role.toLowerCase().includes('suplente'));
+        list.push({
+          id: c.id,
+          nome: c.nome,
+          roleLabel: role,
+          categoryKey: isSup ? 'suplente' : (c.category || 'custom'),
+          partido: c.partido || c.partidoId,
+          uf: c.estado || c.uf,
+          idade: c.idade,
+          foto: c.foto,
+          lealdade: c.lealdade,
+          raw: c
+        });
+      }
+    });
+
     return list;
   }, [state]);
 
@@ -448,6 +499,7 @@ export const UnifiedDebugHubModal: React.FC<UnifiedDebugHubModalProps> = ({
         if (!obj) return false;
         if (String(obj.id) === String(entityId) || (obj.characterId && String(obj.characterId) === String(entityId))) {
           obj.foto = newPhotoUrl;
+          if (obj.avatarUrl) obj.avatarUrl = newPhotoUrl;
           return true;
         }
         return false;
@@ -468,7 +520,8 @@ export const UnifiedDebugHubModal: React.FC<UnifiedDebugHubModalProps> = ({
         draft.bancoSenadores,
         draft.bancoGovernadores,
         draft.bancoPrefeitos,
-        draft.bancoMinistraveis
+        draft.bancoMinistraveis,
+        draft.customEntities
       ];
 
       for (const arr of arrays) {
@@ -479,6 +532,15 @@ export const UnifiedDebugHubModal: React.FC<UnifiedDebugHubModalProps> = ({
         }
       }
     });
+
+    // Sincroniza foto diretamente no servidor com o arquivo físico
+    if (typeof fetch !== 'undefined') {
+      fetch('/api/save-entity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: entityId, foto: newPhotoUrl })
+      }).catch(() => {});
+    }
 
     setEditingPhotoForEntityId(null);
     setInlinePhotoUrlInput('');
@@ -492,21 +554,39 @@ export const UnifiedDebugHubModal: React.FC<UnifiedDebugHubModalProps> = ({
     }
 
     sound.playClick();
+    const photoId = `custom_photo_${Date.now()}`;
+    const newPhotoItem: PhotoLibraryItem = {
+      id: photoId,
+      name: newPhotoName.trim(),
+      url: newPhotoUrl.trim(),
+      category: newPhotoCategory,
+      gender: 'masculino',
+      tags: ['custom', newPhotoCategory]
+    };
+
     handleStateChange(draft => {
       if (!draft.photoLibrary) draft.photoLibrary = [];
-      draft.photoLibrary.unshift({
-        id: `custom_photo_${Date.now()}`,
-        name: newPhotoName.trim(),
-        url: newPhotoUrl.trim(),
-        category: newPhotoCategory,
-        gender: 'masculino',
-        tags: ['custom', newPhotoCategory]
-      });
+      draft.photoLibrary.unshift(newPhotoItem);
     });
+
+    // Salva fisicamente nos arquivos do repositório
+    if (typeof fetch !== 'undefined') {
+      fetch('/api/upload-photo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newPhotoItem.name,
+          dataUrl: newPhotoItem.url,
+          category: newPhotoItem.category,
+          gender: newPhotoItem.gender,
+          tags: newPhotoItem.tags
+        })
+      }).catch(() => {});
+    }
 
     setNewPhotoName('');
     setNewPhotoUrl('');
-    if (onShowToast) onShowToast('✨ Nova foto adicionada à Biblioteca de Fotos!');
+    if (onShowToast) onShowToast('✨ Nova foto adicionada à Biblioteca e salva nos arquivos do jogo!');
   };
 
   return (

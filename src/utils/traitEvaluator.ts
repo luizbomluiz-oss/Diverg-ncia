@@ -185,8 +185,10 @@ export function generateUniqueTraitId(name: string, state?: GameState): string {
 }
 
 export function getTraitDefinition(traitKey: string, state?: GameState): Trait {
+  let baseTrait: Trait;
+
   if (!traitKey) {
-    return INITIAL_TRAITS['technocrat'] || {
+    baseTrait = INITIAL_TRAITS['technocrat'] || {
       id: 'technocrat',
       name: 'Tecno-burocrata',
       category: 'gestao',
@@ -194,43 +196,46 @@ export function getTraitDefinition(traitKey: string, state?: GameState): Trait {
       statModifiers: { management: 3 },
       extraEffects: {}
     };
+  } else if (state?.customTraits && (state.customTraits[traitKey] || state.customTraits[normalizeTraitId(traitKey)])) {
+    // 1. Verifica no banco de traços customizados do GameState
+    baseTrait = state.customTraits[traitKey] || state.customTraits[normalizeTraitId(traitKey)];
+  } else if (INITIAL_TRAITS[traitKey]) {
+    // 2. Verifica nos traços padrão
+    baseTrait = INITIAL_TRAITS[traitKey];
+  } else if (INITIAL_TRAITS[normalizeTraitId(traitKey)]) {
+    baseTrait = INITIAL_TRAITS[normalizeTraitId(traitKey)];
+  } else if (LEGACY_TRAIT_MAP[normalizeTraitId(traitKey)] && INITIAL_TRAITS[LEGACY_TRAIT_MAP[normalizeTraitId(traitKey)]]) {
+    baseTrait = INITIAL_TRAITS[LEGACY_TRAIT_MAP[normalizeTraitId(traitKey)]];
+  } else {
+    // Retorna definição dinâmica personalizada preservando o ID único da característica
+    const normKey = normalizeTraitId(traitKey);
+    const cleanId = normKey || 'trait_custom';
+    const formattedName = cleanId
+      .split('_')
+      .filter(Boolean)
+      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+
+    baseTrait = {
+      id: cleanId,
+      name: formattedName || 'Traço Político',
+      category: 'personalidade',
+      description: `Característica política: ${traitKey}.`,
+      statModifiers: {},
+      extraEffects: {}
+    };
   }
 
-  // 1. Verifica no banco de traços customizados do GameState
-  if (state?.customTraits) {
-    if (state.customTraits[traitKey]) return state.customTraits[traitKey];
-    const norm = normalizeTraitId(traitKey);
-    if (state.customTraits[norm]) return state.customTraits[norm];
-  }
-
-  // 2. Verifica nos traços padrão
-  if (INITIAL_TRAITS[traitKey]) {
-    return INITIAL_TRAITS[traitKey];
-  }
-  const normKey = normalizeTraitId(traitKey);
-  if (INITIAL_TRAITS[normKey]) {
-    return INITIAL_TRAITS[normKey];
-  }
-  const mappedKey = LEGACY_TRAIT_MAP[normKey] || normKey;
-  if (INITIAL_TRAITS[mappedKey]) {
-    return INITIAL_TRAITS[mappedKey];
-  }
-  
-  // Retorna definição dinâmica personalizada preservando o ID único da característica
-  const cleanId = normKey || normalizeTraitId(traitKey) || 'trait_custom';
-  const formattedName = cleanId
-    .split('_')
-    .filter(Boolean)
-    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
-
+  // Garante que todo traço retornado tenha os pontos da Bússola Política calculados
+  const scores = getTraitPoliticalScores(baseTrait, state);
   return {
-    id: cleanId,
-    name: formattedName || 'Traço Político',
-    category: 'personalidade',
-    description: `Característica política: ${traitKey}.`,
-    statModifiers: {},
-    extraEffects: {}
+    ...baseTrait,
+    pontosAutoritarioLiberal: typeof baseTrait.pontosAutoritarioLiberal === 'number' && !isNaN(baseTrait.pontosAutoritarioLiberal)
+      ? baseTrait.pontosAutoritarioLiberal
+      : scores.autoritarioLiberal,
+    pontosEsquerdaDireita: typeof baseTrait.pontosEsquerdaDireita === 'number' && !isNaN(baseTrait.pontosEsquerdaDireita)
+      ? baseTrait.pontosEsquerdaDireita
+      : scores.esquerdaDireita
   };
 }
 
@@ -679,5 +684,226 @@ export function getPoliticianDefaultTraits(personagem: any): string[] {
   personagem.traitsBiograficos = [...normalizedTraits];
 
   return normalizedTraits;
+}
+
+/**
+ * Mapeamento canônico padrão de Bússola Política para traços do jogo.
+ * - Eixo Autoritário (+) vs Liberal (-)
+ * - Eixo Esquerda (+) vs Direita (-)
+ */
+export const DEFAULT_TRAIT_POLITICAL_SCORES: Record<string, { autoritarioLiberal: number; esquerdaDireita: number }> = {
+  // Autoritários Coercitivos (Poder concentrado, repressão, punitivismo penal e militarismo)
+  authoritarian: { autoritarioLiberal: 8, esquerdaDireita: 0 },
+  autoritario: { autoritarioLiberal: 8, esquerdaDireita: 0 },
+  centralizer: { autoritarioLiberal: 6, esquerdaDireita: 0 },
+  inflexible: { autoritarioLiberal: 5, esquerdaDireita: 0 },
+  nationalist: { autoritarioLiberal: 6, esquerdaDireita: -3 },
+  fascist: { autoritarioLiberal: 10, esquerdaDireita: -9 },
+  communist: { autoritarioLiberal: 6, esquerdaDireita: 9 }, // Comunismo estatista
+  military: { autoritarioLiberal: 7, esquerdaDireita: -4 },
+  security_focus: { autoritarioLiberal: 6, esquerdaDireita: -4 },
+  punibilista: { autoritarioLiberal: 7, esquerdaDireita: -4 },
+  stf_punitivista: { autoritarioLiberal: 7, esquerdaDireita: -3 },
+  coronel: { autoritarioLiberal: 7, esquerdaDireita: -5 },
+  reactionary: { autoritarioLiberal: 8, esquerdaDireita: -8 },
+  dishonorable: { autoritarioLiberal: 1, esquerdaDireita: 0 },
+
+  // Esquerda Liberal, Democrática, Trabalhista & Movimentos Sociais (Anti-autoritária, pluralismo, direitos humanos e civis)
+  socialist: { autoritarioLiberal: -4, esquerdaDireita: 7 },       // Socialismo democrático e bem-estar social
+  progressive: { autoritarioLiberal: -7, esquerdaDireita: 6 },     // Progressismo, direitos civis e liberdades individuais
+  sindicalista: { autoritarioLiberal: -5, esquerdaDireita: 7 },    // Luta operária de base e direitos dos trabalhadores
+  unionist: { autoritarioLiberal: -5, esquerdaDireita: 6 },        // Ação coletiva e solidariedade trabalhista
+  movimentosSociais: { autoritarioLiberal: -7, esquerdaDireita: 8 }, // Movimentos populares, autonomia e participação social
+  feminist_ally: { autoritarioLiberal: -6, esquerdaDireita: 5 },   // Feminismo, emancipação e igualdade
+  environmentalist: { autoritarioLiberal: -6, esquerdaDireita: 6 }, // Socioambientalismo e preservação de biomas
+  garantista: { autoritarioLiberal: -8, esquerdaDireita: 4 },       // Garantismo penal contra arbitrariedades do Estado
+  stf_garantista: { autoritarioLiberal: -8, esquerdaDireita: 4 },   // Contenção do punitivismo e garantia da ampla defesa
+  stf_left_nominee: { autoritarioLiberal: -5, esquerdaDireita: 6 }, // Indicação de perfil progressista
+  professor: { autoritarioLiberal: -5, esquerdaDireita: 4 },        // Pensamento crítico, liberdade de cátedra e debate
+  spendthrift: { autoritarioLiberal: -1, esquerdaDireita: 5 },      // Desenvolvimentismo e ampliação de investimentos sociais
+  statist: { autoritarioLiberal: 2, esquerdaDireita: 5 },           // Estatismo econômico e empresas públicas estratégicas
+
+  // Liberais de Mercado & Libertários (Direita Liberal)
+  liberal: { autoritarioLiberal: -6, esquerdaDireita: -6 },
+  libertarian: { autoritarioLiberal: -9, esquerdaDireita: -8 },
+  anarcho_capitalist: { autoritarioLiberal: -10, esquerdaDireita: -9 },
+  businessman: { autoritarioLiberal: -4, esquerdaDireita: -6 },
+  meritocratic: { autoritarioLiberal: -3, esquerdaDireita: -5 },
+  fiscal_hawk: { autoritarioLiberal: -2, esquerdaDireita: -7 },
+  austerity_focused: { autoritarioLiberal: -2, esquerdaDireita: -6 },
+
+  // Institucionalistas, Legalistas & Diplomatas (Democracia Constitucional)
+  institutionalist: { autoritarioLiberal: -4, esquerdaDireita: 0 },
+  stf_constitucionalista: { autoritarioLiberal: -4, esquerdaDireita: 0 },
+  stf_jurisprudente: { autoritarioLiberal: -2, esquerdaDireita: 0 },
+  stf_geral_tecnico: { autoritarioLiberal: -1, esquerdaDireita: 0 },
+  stf_center_nominee: { autoritarioLiberal: -2, esquerdaDireita: 0 },
+  stf_legado_institucional: { autoritarioLiberal: -3, esquerdaDireita: 0 },
+  diplomat: { autoritarioLiberal: -4, esquerdaDireita: 0 },
+  conciliator: { autoritarioLiberal: -5, esquerdaDireita: 0 },
+  negotiator: { autoritarioLiberal: -3, esquerdaDireita: 0 },
+
+  // Centro / Pragmáticos
+  centrist: { autoritarioLiberal: 0, esquerdaDireita: 0 },
+  pragmatic: { autoritarioLiberal: 0, esquerdaDireita: 0 },
+  technocrat: { autoritarioLiberal: 0, esquerdaDireita: -1 },
+  charismatic: { autoritarioLiberal: 0, esquerdaDireita: 0 },
+  populist: { autoritarioLiberal: 2, esquerdaDireita: 1 },
+  visionary: { autoritarioLiberal: -2, esquerdaDireita: 1 },
+  outsider: { autoritarioLiberal: 0, esquerdaDireita: 0 },
+  master_orator: { autoritarioLiberal: 0, esquerdaDireita: 0 },
+  lawyer: { autoritarioLiberal: -1, esquerdaDireita: 0 },
+  doctor: { autoritarioLiberal: -1, esquerdaDireita: 0 },
+  engineer: { autoritarioLiberal: 0, esquerdaDireita: 0 },
+  municipalista: { autoritarioLiberal: -2, esquerdaDireita: 0 },
+  radical: { autoritarioLiberal: 3, esquerdaDireita: 0 },
+
+  // Direita Tradicional & Conservadora
+  conservative: { autoritarioLiberal: 3, esquerdaDireita: -6 },
+  religious_leader: { autoritarioLiberal: 4, esquerdaDireita: -5 },
+  ruralist: { autoritarioLiberal: 3, esquerdaDireita: -6 },
+  stf_conservador: { autoritarioLiberal: 3, esquerdaDireita: -5 },
+  stf_right_nominee: { autoritarioLiberal: 2, esquerdaDireita: -6 }
+};
+
+/**
+ * Retorna os pontos do traço na Bússola Política:
+ * autoritarioLiberal: positivo (+) = Autoritário, negativo (-) = Liberal
+ * esquerdaDireita: positivo (+) = Esquerda, negativo (-) = Direita
+ */
+export function getTraitPoliticalScores(
+  traitKeyOrObj: string | Trait,
+  state?: GameState
+): { autoritarioLiberal: number; esquerdaDireita: number } {
+  let trait: Trait | undefined;
+  if (typeof traitKeyOrObj === 'string') {
+    trait = getTraitDefinition(traitKeyOrObj, state);
+  } else if (traitKeyOrObj && typeof traitKeyOrObj === 'object') {
+    trait = traitKeyOrObj;
+  }
+
+  // 1. Prioriza propriedades explícitas do próprio traço
+  if (trait) {
+    const hasAut = typeof trait.pontosAutoritarioLiberal === 'number' && !isNaN(trait.pontosAutoritarioLiberal);
+    const hasEsq = typeof trait.pontosEsquerdaDireita === 'number' && !isNaN(trait.pontosEsquerdaDireita);
+    if (hasAut || hasEsq) {
+      return {
+        autoritarioLiberal: hasAut ? trait.pontosAutoritarioLiberal! : 0,
+        esquerdaDireita: hasEsq ? trait.pontosEsquerdaDireita! : 0
+      };
+    }
+  }
+
+  // 2. Fallback para dicionário canônico com ID normalizado
+  const key = typeof traitKeyOrObj === 'string' ? traitKeyOrObj : (trait?.id || '');
+  const normKey = normalizeTraitId(key);
+  if (DEFAULT_TRAIT_POLITICAL_SCORES[normKey]) {
+    return DEFAULT_TRAIT_POLITICAL_SCORES[normKey];
+  }
+  if (DEFAULT_TRAIT_POLITICAL_SCORES[key]) {
+    return DEFAULT_TRAIT_POLITICAL_SCORES[key];
+  }
+
+  return { autoritarioLiberal: 0, esquerdaDireita: 0 };
+}
+
+export interface EntityPoliticalCompass {
+  pontosAutoritarioLiberal: number; // Positivo (+) = Autoritário, Negativo (-) = Liberal
+  pontosEsquerdaDireita: number;    // Positivo (+) = Esquerda, Negativo (-) = Direita
+  rotuloEixoVertical: string;       // e.g. "Autoritário (+6)", "Liberal (-4)", "Neutro (0)"
+  rotuloEixoHorizontal: string;     // e.g. "Esquerda (+8)", "Direita (-5)", "Centro (0)"
+  classificacaoGeral: string;       // e.g. "Direita Autoritária", "Esquerda Liberal", "Centro Pragmático"
+  iconeQuadrante: string;           // "🔴" (Esq Aut), "🔵" (Dir Aut), "🟢" (Esq Lib), "🟡" (Dir Lib), "⚖️" (Centro)
+  corDestaque: string;              // classes tailwind
+}
+
+/**
+ * Calcula a bússola política agregada da entidade com base no conjunto de seus traços
+ */
+export function calculateEntityPoliticalCompass(
+  traits?: (string | Trait)[],
+  state?: GameState
+): EntityPoliticalCompass {
+  if (!traits || !Array.isArray(traits) || traits.length === 0) {
+    return {
+      pontosAutoritarioLiberal: 0,
+      pontosEsquerdaDireita: 0,
+      rotuloEixoVertical: 'Neutro (0)',
+      rotuloEixoHorizontal: 'Centro (0)',
+      classificacaoGeral: 'Centro Pragmático',
+      iconeQuadrante: '⚖️',
+      corDestaque: 'text-amber-300'
+    };
+  }
+
+  let totalAut = 0;
+  let totalEsq = 0;
+
+  traits.forEach(t => {
+    const scores = getTraitPoliticalScores(t, state);
+    totalAut += scores.autoritarioLiberal;
+    totalEsq += scores.esquerdaDireita;
+  });
+
+  // Rótulo Vertical
+  let rotuloV = 'Neutro (0)';
+  if (totalAut > 0) rotuloV = `Autoritário (+${totalAut})`;
+  else if (totalAut < 0) rotuloV = `Liberal (${totalAut})`;
+
+  // Rótulo Horizontal
+  let rotuloH = 'Centro (0)';
+  if (totalEsq > 0) rotuloH = `Esquerda (+${totalEsq})`;
+  else if (totalEsq < 0) rotuloH = `Direita (${totalEsq})`;
+
+  // Classificação do Quadrante da Bússola Política
+  let classificacao = 'Centro Pragmático';
+  let icone = '⚖️';
+  let cor = 'text-amber-300';
+
+  const limiar = 2;
+
+  if (totalEsq >= limiar && totalAut >= limiar) {
+    classificacao = 'Esquerda Autoritária';
+    icone = '🔴';
+    cor = 'text-rose-400';
+  } else if (totalEsq <= -limiar && totalAut >= limiar) {
+    classificacao = 'Direita Autoritária';
+    icone = '🔵';
+    cor = 'text-blue-400';
+  } else if (totalEsq >= limiar && totalAut <= -limiar) {
+    classificacao = 'Esquerda Liberal';
+    icone = '🟢';
+    cor = 'text-emerald-400';
+  } else if (totalEsq <= -limiar && totalAut <= -limiar) {
+    classificacao = 'Direita Liberal / Libertária';
+    icone = '🟡';
+    cor = 'text-yellow-400';
+  } else if (totalEsq >= limiar) {
+    classificacao = 'Centro-Esquerda';
+    icone = '🌹';
+    cor = 'text-red-300';
+  } else if (totalEsq <= -limiar) {
+    classificacao = 'Centro-Direita';
+    icone = '🦅';
+    cor = 'text-sky-300';
+  } else if (totalAut >= limiar) {
+    classificacao = 'Autoritário de Centro';
+    icone = '🏛️';
+    cor = 'text-purple-300';
+  } else if (totalAut <= -limiar) {
+    classificacao = 'Liberal de Centro';
+    icone = '🕊️';
+    cor = 'text-cyan-300';
+  }
+
+  return {
+    pontosAutoritarioLiberal: totalAut,
+    pontosEsquerdaDireita: totalEsq,
+    rotuloEixoVertical: rotuloV,
+    rotuloEixoHorizontal: rotuloH,
+    classificacaoGeral: classificacao,
+    iconeQuadrante: icone,
+    corDestaque: cor
+  };
 }
 

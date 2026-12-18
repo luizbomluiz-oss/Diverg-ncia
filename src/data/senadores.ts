@@ -1388,8 +1388,31 @@ export const gerarBancoSenadores = (): Deputado[] => {
     const map = new Map<string, Deputado>();
     list.forEach(s => map.set(String(s.id), s));
     customEntitiesJson.forEach((e: any) => {
-      if (e && (e.cargo === 'Senador' || e.category === 'senadores' || e.roleLabel === 'Senador')) {
-        map.set(String(e.id), e as Deputado);
+      const isSen = e && (
+        e.category === 'senador' || 
+        e.category === 'senadores' || 
+        e.roleLabel === 'Senador' || 
+        (e.cargo && typeof e.cargo === 'string' && e.cargo.toLowerCase().includes('senador'))
+      );
+      if (isSen) {
+        const senObj: Deputado = {
+          id: String(e.id),
+          characterId: e.characterId || Number(e.id) || undefined,
+          nome: e.nome,
+          partido: e.partido || e.partidoId || 'Sem Partido',
+          partidoId: (e.partidoId || e.partido || 'ind').toLowerCase(),
+          estado: e.estado || e.uf || 'DF',
+          idade: e.idade || 55,
+          competencia: e.competencia ?? 65,
+          lealdade: e.lealdade ?? 50,
+          fidelidadeGoverno: e.fidelidadeGoverno ?? e.lealdade ?? 50,
+          cadeirasControle: e.cadeirasControle ?? 1,
+          traits: Array.isArray(e.traits) ? e.traits : [],
+          foto: e.foto || e.avatarUrl || '/photos/rodrigo_pacheco.jpg',
+          custoApoio: e.custoApoio ?? 35,
+          experiencia: e.experiencia ?? 15
+        };
+        map.set(String(e.id), senObj);
       }
     });
     list = Array.from(map.values());

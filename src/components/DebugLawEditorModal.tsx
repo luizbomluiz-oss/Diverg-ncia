@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { GameState, LawProject, LegislativeType } from '../types';
+import { GameState, LawProject, LegislativeType, ComissaoPermanente } from '../types';
 import { sound } from '../utils/audio';
-import { X, Sparkles, Scale, Plus, CheckCircle2, Zap, Layers, Check, Trash2 } from 'lucide-react';
+import { X, Sparkles, Scale, Plus, CheckCircle2, Zap, Layers, Check, Trash2, Info } from 'lucide-react';
 import { COMISSOES_PERMANENTES } from '../data/commissions';
 
 interface DebugLawEditorModalProps {
@@ -96,6 +96,7 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
 
   // Committees Tramitation
   const [comissoesTramitacao, setComissoesTramitacao] = useState<string[]>(['CCJC', 'CFT', 'CDE']);
+  const [hoveredComissao, setHoveredComissao] = useState<ComissaoPermanente | null>(null);
   const [lawToDelete, setLawToDelete] = useState<{ id: string; title: string } | null>(null);
 
   if (!isOpen) return null;
@@ -168,6 +169,13 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
   const handleInjectIntoQueue = () => {
     sound.playStamp();
     const newLaw = buildLawObject('aguardando_pauta');
+    if (typeof window !== 'undefined') {
+      fetch('/api/save-law', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newLaw)
+      }).catch(() => {});
+    }
     onUpdateState(prev => {
       const next = JSON.parse(JSON.stringify(prev)) as GameState;
       if (!next.leis) next.leis = [];
@@ -187,6 +195,13 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
   const handleSanctionImmediately = () => {
     sound.playStamp();
     const newLaw = buildLawObject('aprovada');
+    if (typeof window !== 'undefined') {
+      fetch('/api/save-law', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newLaw)
+      }).catch(() => {});
+    }
     onUpdateState(prev => {
       const next = JSON.parse(JSON.stringify(prev)) as GameState;
       if (!next.leis) next.leis = [];
@@ -455,42 +470,142 @@ export const DebugLawEditorModal: React.FC<DebugLawEditorModalProps> = ({
             Tramitação pelas Comissões (Ordem de Passagem antes do Plenário)
           </h3>
           <p className="text-xs text-amber-400/80 mb-3 font-mono">
-            Selecione quais comissões permanentes a proposição deve percorrer (clique para adicionar/remover):
+            Selecione quais comissões permanentes a proposição deve percorrer (clique para adicionar/remover, passe o mouse para ver o nome completo):
           </p>
-          <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-2 rounded-lg bg-[#120703] border border-amber-900/60">
+          <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto p-2.5 rounded-lg bg-[#120703] border border-amber-900/60 scrollbar-thin">
             {COMISSOES_PERMANENTES.map(com => {
               const isSelected = comissoesTramitacao.includes(com.sigla);
               return (
-                <button
-                  key={com.sigla}
-                  type="button"
-                  onClick={() => {
-                    sound.playClick();
-                    if (isSelected) {
-                      if (comissoesTramitacao.length > 1) {
-                        setComissoesTramitacao(comissoesTramitacao.filter(s => s !== com.sigla));
+                <div key={com.sigla} className="relative group">
+                  <button
+                    type="button"
+                    title={`${com.sigla} - ${com.nome}\nÁrea: ${com.area}\n\n${com.descricao}`}
+                    onMouseEnter={() => setHoveredComissao(com)}
+                    onMouseLeave={() => setHoveredComissao(null)}
+                    onClick={() => {
+                      sound.playClick();
+                      if (isSelected) {
+                        if (comissoesTramitacao.length > 1) {
+                          setComissoesTramitacao(comissoesTramitacao.filter(s => s !== com.sigla));
+                        } else {
+                          onShowToast('A lei deve passar por pelo menos 1 comissão.');
+                        }
                       } else {
-                        onShowToast('A lei deve passar por pelo menos 1 comissão.');
+                        setComissoesTramitacao([...comissoesTramitacao, com.sigla]);
                       }
-                    } else {
-                      setComissoesTramitacao([...comissoesTramitacao, com.sigla]);
-                    }
-                  }}
-                  className={`px-2.5 py-1 rounded text-xs font-mono flex items-center gap-1.5 cursor-pointer transition-all ${
-                    isSelected 
-                      ? 'bg-amber-600 text-slate-950 font-bold border border-amber-400 shadow' 
-                      : 'bg-[#1a0c06] hover:bg-amber-950 text-amber-300 border border-amber-900/60'
-                  }`}
-                >
-                  <span>{com.icone}</span>
-                  <span>{com.sigla}</span>
-                  {isSelected && <Check size={12} />}
-                </button>
+                    }}
+                    className={`px-2.5 py-1.5 rounded text-xs font-mono flex items-center gap-1.5 cursor-pointer transition-all ${
+                      isSelected 
+                        ? 'bg-amber-600 text-slate-950 font-bold border border-amber-400 shadow' 
+                        : 'bg-[#1a0c06] hover:bg-amber-950 text-amber-300 border border-amber-900/60'
+                    }`}
+                  >
+                    <span>{com.icone}</span>
+                    <span className="font-bold">{com.sigla}</span>
+                    <span className="text-[10px] opacity-75 max-w-[110px] truncate hidden sm:inline">
+                      ({com.nome})
+                    </span>
+                    {isSelected && <Check size={12} className="shrink-0" />}
+                  </button>
+
+                  {/* Floating tooltip on hover over commission button */}
+                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:flex flex-col items-center z-50 pointer-events-none whitespace-nowrap">
+                    <div className="bg-slate-950 text-amber-100 border border-amber-500 px-3 py-1.5 rounded-lg shadow-2xl text-xs font-mono flex flex-col gap-0.5 backdrop-blur-md">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm">{com.icone}</span>
+                        <span className="text-amber-400 font-extrabold">{com.sigla}</span>
+                        <span className="text-slate-400">&bull;</span>
+                        <span className="text-amber-100 font-bold">{com.nome}</span>
+                      </div>
+                      <span className="text-[10px] text-amber-300/80 font-normal">Área: {com.area}</span>
+                    </div>
+                    <div className="w-2 h-2 bg-slate-950 border-r border-b border-amber-500 rotate-45 -mt-1" />
+                  </div>
+                </div>
               );
             })}
           </div>
-          <div className="mt-2 text-xs font-mono text-amber-400/90">
-            Ordem atual de tramitação: <span className="text-amber-200 font-bold">{comissoesTramitacao.join(' ➔ ')}</span>
+
+          {/* Painel Informativo da Comissão em Foco ao passar o mouse */}
+          <div className="mt-2.5 p-2.5 rounded-lg bg-[#140a05] border border-amber-800/80 min-h-[58px] flex items-center gap-3 transition-all">
+            {hoveredComissao ? (
+              <div className="flex items-start gap-3 w-full animate-in fade-in duration-150">
+                <div className="w-10 h-10 rounded-lg bg-amber-950/80 border border-amber-600/70 flex items-center justify-center text-xl shrink-0 shadow-inner">
+                  {hoveredComissao.icone}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                    <span className="font-mono font-bold text-amber-200 text-xs px-2 py-0.5 rounded bg-amber-900/90 border border-amber-600">
+                      {hoveredComissao.sigla}
+                    </span>
+                    <h4 className="text-xs sm:text-sm font-serif font-bold text-amber-100">
+                      {hoveredComissao.nome}
+                    </h4>
+                    {hoveredComissao.partidoPresidente && (
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-amber-700/60 text-amber-300">
+                        Presidência: {hoveredComissao.partidoPresidente}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-amber-300/90 font-mono leading-relaxed">
+                    <strong className="text-amber-200">Área:</strong> {hoveredComissao.area} &bull; <span className="text-amber-400/80">{hoveredComissao.descricao}</span>
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs font-mono text-amber-400/70 flex items-center gap-2">
+                <Info size={16} className="text-amber-400/80 shrink-0" />
+                <span>
+                  Passe o mouse por cima de qualquer comissão para ver o <strong>nome completo</strong> e área temática.
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="mt-2.5 text-xs font-mono text-amber-400/90 flex flex-wrap items-center gap-1.5">
+            <span className="text-amber-400/70 font-semibold mr-1">Ordem atual de tramitação:</span>
+            {comissoesTramitacao.map((sigla, idx) => {
+              const comInfo = COMISSOES_PERMANENTES.find(c => c.sigla === sigla);
+              return (
+                <React.Fragment key={`${sigla}-${idx}`}>
+                  <div className="relative group inline-flex">
+                    <span
+                      onMouseEnter={() => setHoveredComissao(comInfo || null)}
+                      onMouseLeave={() => setHoveredComissao(null)}
+                      title={comInfo ? `${comInfo.sigla} - ${comInfo.nome} (${comInfo.area})` : sigla}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-950/90 border border-amber-600/70 text-amber-200 font-bold hover:bg-amber-900 hover:border-amber-400 cursor-help transition-all shadow-sm"
+                    >
+                      <span>{comInfo?.icone || '🏛️'}</span>
+                      <span>{sigla}</span>
+                      {comInfo?.nome && (
+                        <span className="text-[10px] text-amber-300/80 hidden sm:inline font-normal max-w-[160px] truncate">
+                          ({comInfo.nome})
+                        </span>
+                      )}
+                    </span>
+
+                    {/* Floating tooltip on tramitacao chip */}
+                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:flex flex-col items-center z-50 pointer-events-none whitespace-nowrap">
+                      <div className="bg-slate-950 text-amber-100 border border-amber-500 px-3 py-1.5 rounded-lg shadow-2xl text-xs font-mono flex flex-col gap-0.5 backdrop-blur-md">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm">{comInfo?.icone || '🏛️'}</span>
+                          <span className="text-amber-400 font-extrabold">{sigla}</span>
+                          <span className="text-slate-400">&bull;</span>
+                          <span className="text-amber-100 font-bold">{comInfo?.nome || sigla}</span>
+                        </div>
+                        {comInfo?.area && (
+                          <span className="text-[10px] text-amber-300/80 font-normal">Área: {comInfo.area}</span>
+                        )}
+                      </div>
+                      <div className="w-2 h-2 bg-slate-950 border-r border-b border-amber-500 rotate-45 -mt-1" />
+                    </div>
+                  </div>
+                  {idx < comissoesTramitacao.length - 1 && (
+                    <span className="text-amber-500 font-bold">➔</span>
+                  )}
+                </React.Fragment>
+              );
+            })}
           </div>
         </div>
 

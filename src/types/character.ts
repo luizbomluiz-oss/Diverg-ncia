@@ -40,4 +40,10 @@ export interface Trait {
     amendmentCostMult?: number;
     [key: string]: number | undefined;
   };
+
+  // Bússola Política & Personalidade Ideológica da Entidade (Invisível no jogo normal, visível e ajustável no Modo Debug)
+  // Eixo Vertical: Positivo (+) = Autoritário | Negativo (-) = Liberal
+  pontosAutoritarioLiberal?: number;
+  // Eixo Horizontal: Positivo (+) = Esquerda | Negativo (-) = Direita
+  pontosEsquerdaDireita?: number;
 }

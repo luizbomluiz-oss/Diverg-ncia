@@ -351,7 +351,7 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
 
   let initialGameState: GameState = {
     id: crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(),
-    debugMode: false,
+    debugMode: true,
     lastSavedAt: Date.now(),
     mes: 1,
     ano: 1,
@@ -601,6 +601,9 @@ export function createInitialGameState(scenarioId: string = 'frente_ampla_equili
   // Reconcilia e aplica parâmetros base salvos no Modo Debug pelo jogador
   const customBaseParams = getSavedBaseGameParameters();
   if (customBaseParams) {
+    if (typeof customBaseParams.debugMode === 'boolean') {
+      initialGameState.debugMode = customBaseParams.debugMode;
+    }
     if (Array.isArray(customBaseParams.partidos) && customBaseParams.partidos.length > 0) {
       initialGameState.partidos = customBaseParams.partidos;
     }

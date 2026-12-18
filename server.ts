@@ -47,11 +47,58 @@ function saveBase64Image(dataUrl: string, name: string): string {
   }
 }
 
+async function ensureLocalPhoto(imageUrl: string, name: string): Promise<string> {
+  if (!imageUrl || typeof imageUrl !== 'string') return imageUrl;
+  if (imageUrl.startsWith('/photos/')) return imageUrl;
+  if (imageUrl.startsWith('data:image/')) {
+    return saveBase64Image(imageUrl, name);
+  }
+  if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
+    try {
+      const extMatch = imageUrl.match(/\.(png|jpg|jpeg|webp|gif|svg)(\?.*)?$/i);
+      let ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+      if (ext === 'jpeg') ext = 'jpg';
+      const safeName = (name || 'foto')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, '_')
+        .replace(/_+/g, '_')
+        .replace(/^_|_$/g, '')
+        .slice(0, 30) || 'foto';
+      const filename = `${safeName}_${Date.now()}.${ext}`;
+      const photosDir = path.resolve(process.cwd(), 'public/photos');
+      if (!fs.existsSync(photosDir)) fs.mkdirSync(photosDir, { recursive: true });
+      const destPath = path.join(photosDir, filename);
+
+      const res = await fetch(imageUrl);
+      if (res.ok) {
+        const buffer = await res.arrayBuffer();
+        if (buffer && buffer.byteLength > 100) {
+          fs.writeFileSync(destPath, Buffer.from(buffer));
+          const distDir = path.resolve(process.cwd(), 'dist/photos');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(path.join(distDir, filename), Buffer.from(buffer));
+          }
+          console.log(`📸 [Foto] Imagem remota baixada e salva localmente em public/photos/${filename}`);
+          return `/photos/${filename}`;
+        }
+      }
+    } catch (e) {
+      console.warn('Não foi possível baixar foto remota:', e);
+    }
+  }
+  return imageUrl;
+}
+
 function syncTraitToTraitsDataTs(trait: any) {
   try {
     const tsPath = path.resolve(process.cwd(), 'src/data/traitsData.ts');
     if (!fs.existsSync(tsPath)) return;
     let content = fs.readFileSync(tsPath, 'utf-8');
+
+    const autScore = typeof trait.pontosAutoritarioLiberal === 'number' && !isNaN(trait.pontosAutoritarioLiberal) ? trait.pontosAutoritarioLiberal : 0;
+    const esqScore = typeof trait.pontosEsquerdaDireita === 'number' && !isNaN(trait.pontosEsquerdaDireita) ? trait.pontosEsquerdaDireita : 0;
 
     const traitBlock = `  ${trait.id}: {\n` +
       `    id: ${JSON.stringify(trait.id)},\n` +
@@ -61,7 +108,9 @@ function syncTraitToTraitsDataTs(trait: any) {
       `    description: ${JSON.stringify(trait.description || '')},\n` +
       `    statModifiers: ${JSON.stringify(trait.statModifiers || {})},\n` +
       `    effects: ${JSON.stringify(trait.effects || {})},\n` +
-      `    extraEffects: ${JSON.stringify(trait.extraEffects || {})}\n` +
+      `    extraEffects: ${JSON.stringify(trait.extraEffects || {})},\n` +
+      `    pontosAutoritarioLiberal: ${autScore},\n` +
+      `    pontosEsquerdaDireita: ${esqScore}\n` +
       `  },`;
 
     const regex = new RegExp(`\\s*${trait.id}:\\s*\\{[\\s\\S]*?\\n\\s*\\},?`, 'm');
@@ -118,15 +167,147 @@ async function startServer() {
   // Body parser with 50mb limit for full state payloads
   app.use(express.json({ limit: '50mb' }));
 
+  // API to save an entity directly into customEntities.json and repo files
+  app.post('/api/save-entity', async (req, res) => {
+    try {
+      const entity = req.body;
+      if (!entity || !entity.id) return res.status(400).json({ error: 'Entidade inválida' });
+
+      // Garante foto física local em public/photos/
+      if (entity.foto) {
+        entity.foto = await ensureLocalPhoto(entity.foto, entity.nome || 'personagem');
+        entity.avatarUrl = entity.foto;
+      }
+
+      const entitiesPath = path.resolve(process.cwd(), 'src/data/customEntities.json');
+      let list: any[] = [];
+      if (fs.existsSync(entitiesPath)) {
+        try { list = JSON.parse(fs.readFileSync(entitiesPath, 'utf-8')); } catch (e) {}
+      }
+      if (!Array.isArray(list)) list = [];
+
+      const strId = String(entity.id);
+      const idx = list.findIndex(e => String(e.id) === strId || (e.characterId && String(e.characterId) === strId));
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], ...entity };
+      } else {
+        list.push(entity);
+      }
+
+      fs.writeFileSync(entitiesPath, JSON.stringify(list, null, 2), 'utf-8');
+      console.log(`👤 [Entidade] Entidade "${entity.nome}" (ID ${entity.id}) salva fisicamente em src/data/customEntities.json!`);
+
+      // Sincroniza também com customBaseParameters.json
+      const basePath = path.resolve(process.cwd(), 'src/data/customBaseParameters.json');
+      if (fs.existsSync(basePath)) {
+        try {
+          const baseData = JSON.parse(fs.readFileSync(basePath, 'utf-8'));
+          if (!Array.isArray(baseData.customEntities)) baseData.customEntities = [];
+          const bIdx = baseData.customEntities.findIndex((e: any) => String(e.id) === strId || (e.characterId && String(e.characterId) === strId));
+          if (bIdx >= 0) baseData.customEntities[bIdx] = { ...baseData.customEntities[bIdx], ...entity };
+          else baseData.customEntities.push(entity);
+
+          // Se for suplente, sincroniza em bancoSuplentes do baseData também
+          const roleStr = (entity.cargo || entity.category || '').toLowerCase();
+          if (roleStr.includes('suplente') && Array.isArray(baseData.bancoSuplentes)) {
+            const sIdx = baseData.bancoSuplentes.findIndex((s: any) => String(s.id) === strId || (s.characterId && String(s.characterId) === strId));
+            if (sIdx >= 0) baseData.bancoSuplentes[sIdx] = { ...baseData.bancoSuplentes[sIdx], ...entity };
+            else baseData.bancoSuplentes.push(entity);
+          }
+
+          fs.writeFileSync(basePath, JSON.stringify(baseData, null, 2), 'utf-8');
+        } catch (e) {}
+      }
+
+      res.json({ success: true, entity });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // API to delete an entity directly from customEntities.json and repo files
+  app.post('/api/delete-entity', (req, res) => {
+    try {
+      const { id } = req.body;
+      if (!id) return res.status(400).json({ error: 'ID inválido' });
+      const strId = String(id);
+
+      const entitiesPath = path.resolve(process.cwd(), 'src/data/customEntities.json');
+      let list: any[] = [];
+      if (fs.existsSync(entitiesPath)) {
+        try { list = JSON.parse(fs.readFileSync(entitiesPath, 'utf-8')); } catch (e) {}
+      }
+      if (Array.isArray(list)) {
+        list = list.filter(e => String(e.id) !== strId && String(e.characterId) !== strId);
+        fs.writeFileSync(entitiesPath, JSON.stringify(list, null, 2), 'utf-8');
+      }
+
+      // Adiciona aos excluídos no customBaseParameters.json
+      const basePath = path.resolve(process.cwd(), 'src/data/customBaseParameters.json');
+      if (fs.existsSync(basePath)) {
+        try {
+          const baseData = JSON.parse(fs.readFileSync(basePath, 'utf-8'));
+          if (!Array.isArray(baseData.deletedEntityIds)) baseData.deletedEntityIds = [];
+          if (!baseData.deletedEntityIds.includes(strId)) baseData.deletedEntityIds.push(strId);
+          if (Array.isArray(baseData.customEntities)) {
+            baseData.customEntities = baseData.customEntities.filter((e: any) => String(e.id) !== strId && String(e.characterId) !== strId);
+          }
+          if (Array.isArray(baseData.bancoSuplentes)) {
+            baseData.bancoSuplentes = baseData.bancoSuplentes.filter((s: any) => String(s.id) !== strId && String(s.characterId) !== strId);
+          }
+          fs.writeFileSync(basePath, JSON.stringify(baseData, null, 2), 'utf-8');
+        } catch (e) {}
+      }
+
+      console.log(`👤 [Entidade] Entidade ${id} removida do repositório!`);
+      res.json({ success: true, id });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   // API to save base game parameters directly into the repository files
-  app.post('/api/save-base-game', (req, res) => {
+  app.post('/api/save-base-game', async (req, res) => {
     try {
       const data = req.body;
-      const filePath = path.resolve(process.cwd(), 'src/data/customBaseParameters.json');
-      fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
-      console.log('✅ [Debug Hub] Parâmetros base persistidos em src/data/customBaseParameters.json com sucesso!');
 
-      // Sincroniza arquivos de dados individuais do repositório para estarem disponíveis a TODOS que acessarem o site
+      // 1. Converte fotos base64 de personagens para arquivos estáticos em public/photos/
+      const sanitizeEntityPhoto = (entity: any) => {
+        if (entity && entity.foto && typeof entity.foto === 'string' && entity.foto.startsWith('data:image/')) {
+          entity.foto = saveBase64Image(entity.foto, entity.nome || 'personagem');
+          if (entity.avatarUrl && entity.avatarUrl.startsWith('data:image/')) {
+            entity.avatarUrl = entity.foto;
+          }
+        }
+      };
+
+      if (data.presidente) sanitizeEntityPhoto(data.presidente);
+      if (data.vicePresidente) sanitizeEntityPhoto(data.vicePresidente);
+      if (Array.isArray(data.ministros)) data.ministros.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.deputados)) data.deputados.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.senadores)) data.senadores.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.governadores)) data.governadores.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.bancoSuplentes)) data.bancoSuplentes.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.bancoJuristas)) data.bancoJuristas.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.bancoPgr)) data.bancoPgr.forEach(sanitizeEntityPhoto);
+      if (Array.isArray(data.customEntities)) data.customEntities.forEach(sanitizeEntityPhoto);
+      if (data.stf && Array.isArray(data.stf.ministros)) data.stf.ministros.forEach(sanitizeEntityPhoto);
+
+      // 2. Sincroniza biblioteca de fotos e converte imagens base64 em arquivos estáticos
+      if (Array.isArray(data.photoLibrary)) {
+        const customPhotos = data.photoLibrary.map((item: any) => {
+          if (item.url && item.url.startsWith('data:image/')) {
+            item.url = saveBase64Image(item.url, item.name || 'foto_custom');
+          }
+          return item;
+        });
+
+        const photosJsonPath = path.resolve(process.cwd(), 'src/data/customPhotos.json');
+        fs.writeFileSync(photosJsonPath, JSON.stringify(customPhotos, null, 2), 'utf-8');
+        console.log('✅ [Debug Hub] customPhotos.json sincronizado nos arquivos do jogo!');
+      }
+
+      // 3. Sincroniza arquivos de dados individuais do repositório para estarem disponíveis a TODOS que acessarem o site
       if (data.customTraits && typeof data.customTraits === 'object') {
         const traitsPath = path.resolve(process.cwd(), 'src/data/customTraits.json');
         fs.writeFileSync(traitsPath, JSON.stringify(data.customTraits, null, 2), 'utf-8');
@@ -159,37 +340,16 @@ async function startServer() {
         console.log('✅ [Debug Hub] customEvents.json sincronizado nos arquivos do jogo!');
       }
 
-      // Sincroniza biblioteca de fotos e converte imagens base64 em arquivos estáticos
-      if (Array.isArray(data.photoLibrary)) {
-        const customPhotos = data.photoLibrary.map((item: any) => {
-          if (item.url && item.url.startsWith('data:image/')) {
-            item.url = saveBase64Image(item.url, item.name || 'foto_custom');
-          }
-          return item;
-        });
-
-        const photosJsonPath = path.resolve(process.cwd(), 'src/data/customPhotos.json');
-        fs.writeFileSync(photosJsonPath, JSON.stringify(customPhotos, null, 2), 'utf-8');
-        console.log('✅ [Debug Hub] customPhotos.json sincronizado nos arquivos do jogo!');
+      if (Array.isArray(data.customLaws)) {
+        const lawsPath = path.resolve(process.cwd(), 'src/data/customLaws.json');
+        fs.writeFileSync(lawsPath, JSON.stringify(data.customLaws, null, 2), 'utf-8');
+        console.log('✅ [Debug Hub] customLaws.json sincronizado nos arquivos do jogo!');
       }
 
-      // Converte fotos base64 de personagens para arquivos estáticos em public/photos/
-      const sanitizeEntityPhoto = (entity: any) => {
-        if (entity && entity.foto && typeof entity.foto === 'string' && entity.foto.startsWith('data:image/')) {
-          entity.foto = saveBase64Image(entity.foto, entity.nome || 'personagem');
-        }
-      };
-
-      if (data.presidente) sanitizeEntityPhoto(data.presidente);
-      if (data.vicePresidente) sanitizeEntityPhoto(data.vicePresidente);
-      if (Array.isArray(data.ministros)) data.ministros.forEach(sanitizeEntityPhoto);
-      if (Array.isArray(data.deputados)) data.deputados.forEach(sanitizeEntityPhoto);
-      if (Array.isArray(data.senadores)) data.senadores.forEach(sanitizeEntityPhoto);
-      if (Array.isArray(data.governadores)) data.governadores.forEach(sanitizeEntityPhoto);
-      if (Array.isArray(data.bancoSuplentes)) data.bancoSuplentes.forEach(sanitizeEntityPhoto);
-      if (Array.isArray(data.bancoJuristas)) data.bancoJuristas.forEach(sanitizeEntityPhoto);
-      if (Array.isArray(data.bancoPgr)) data.bancoPgr.forEach(sanitizeEntityPhoto);
-      if (data.stf && Array.isArray(data.stf.ministros)) data.stf.ministros.forEach(sanitizeEntityPhoto);
+      // 4. Salva customBaseParameters.json com dados sanitizados
+      const filePath = path.resolve(process.cwd(), 'src/data/customBaseParameters.json');
+      fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+      console.log('✅ [Debug Hub] Parâmetros base persistidos em src/data/customBaseParameters.json com sucesso!');
 
       res.json({ success: true, message: 'Parâmetros e fotos gravados nos arquivos do repositório para exportação no Vercel!' });
     } catch (err: any) {
@@ -371,6 +531,49 @@ async function startServer() {
 
       fs.writeFileSync(eventsPath, JSON.stringify(data, null, 2), 'utf-8');
       console.log(`✅ [Debug] Evento ${id} removido e registrado em src/data/customEvents.json!`);
+      res.json({ success: true, id });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // API to save a custom law directly to customLaws.json
+  app.post('/api/save-law', (req, res) => {
+    try {
+      const law = req.body;
+      if (!law || !law.id) return res.status(400).json({ error: 'Lei inválida' });
+      const lawsPath = path.resolve(process.cwd(), 'src/data/customLaws.json');
+      let list: any[] = [];
+      if (fs.existsSync(lawsPath)) {
+        try { list = JSON.parse(fs.readFileSync(lawsPath, 'utf-8')); } catch (e) {}
+      }
+      if (!Array.isArray(list)) list = [];
+      const idx = list.findIndex(l => l.id === law.id);
+      if (idx >= 0) list[idx] = law;
+      else list.unshift(law);
+      fs.writeFileSync(lawsPath, JSON.stringify(list, null, 2), 'utf-8');
+      console.log(`📜 [Lei] Proposição legislativa "${law.titulo}" salva em customLaws.json!`);
+      res.json({ success: true, law });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // API to delete a custom law directly from customLaws.json
+  app.post('/api/delete-law', (req, res) => {
+    try {
+      const { id } = req.body;
+      if (!id) return res.status(400).json({ error: 'ID inválido' });
+      const lawsPath = path.resolve(process.cwd(), 'src/data/customLaws.json');
+      let list: any[] = [];
+      if (fs.existsSync(lawsPath)) {
+        try { list = JSON.parse(fs.readFileSync(lawsPath, 'utf-8')); } catch (e) {}
+      }
+      if (Array.isArray(list)) {
+        list = list.filter(l => l.id !== id);
+        fs.writeFileSync(lawsPath, JSON.stringify(list, null, 2), 'utf-8');
+      }
+      console.log(`📜 [Lei] Lei ${id} removida de customLaws.json!`);
       res.json({ success: true, id });
     } catch (err: any) {
       res.status(500).json({ error: err.message });

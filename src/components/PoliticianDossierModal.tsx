@@ -28,7 +28,9 @@ import {
   getCategoryBadgeColor,
   getPoliticianSkills,
   getPoliticianDefaultTraits,
-  formatExtraEffectText
+  formatExtraEffectText,
+  getTraitPoliticalScores,
+  calculateEntityPoliticalCompass
 } from '../utils/traitEvaluator';
 import { CharacterStats } from '../types/character';
 import { INITIAL_TRAITS } from '../data/traitsData';
@@ -569,6 +571,31 @@ export const PoliticianDossierModal: React.FC<PoliticianDossierModalProps> = ({
                   ))}
                 </div>
               )}
+
+              {/* Bússola Política & Personalidade (Exclusivo do Modo Debug - Invisível para o Jogador Normal) */}
+              {state?.debugMode && (() => {
+                const scores = getTraitPoliticalScores(traitObj, state);
+                return (
+                  <div className="p-2 rounded mt-2 text-[10px] font-mono border bg-slate-950/95 text-amber-300 border-indigo-700/70 space-y-1">
+                    <div className="flex items-center justify-between text-[9px] font-bold text-indigo-300 uppercase tracking-wider border-b border-indigo-900/60 pb-0.5">
+                      <span>⚙️ Bússola Política (Modo Debug)</span>
+                      <span className="text-[8px] bg-indigo-950 px-1 rounded text-indigo-300 border border-indigo-700/60">Invisível no Jogo Base</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-300">Vertical (Autoritário / Liberal):</span>
+                      <strong className={scores.autoritarioLiberal > 0 ? 'text-indigo-400 font-bold' : scores.autoritarioLiberal < 0 ? 'text-cyan-400 font-bold' : 'text-slate-400'}>
+                        {scores.autoritarioLiberal > 0 ? `+${scores.autoritarioLiberal} (Autoritário)` : scores.autoritarioLiberal < 0 ? `${scores.autoritarioLiberal} (Liberal)` : '0 (Neutro)'}
+                      </strong>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-300">Horizontal (Esquerda / Direita):</span>
+                      <strong className={scores.esquerdaDireita > 0 ? 'text-rose-400 font-bold' : scores.esquerdaDireita < 0 ? 'text-blue-400 font-bold' : 'text-slate-400'}>
+                        {scores.esquerdaDireita > 0 ? `+${scores.esquerdaDireita} (Esquerda)` : scores.esquerdaDireita < 0 ? `${scores.esquerdaDireita} (Direita)` : '0 (Centro)'}
+                      </strong>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           );
         })()}

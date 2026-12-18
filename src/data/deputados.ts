@@ -6702,8 +6702,31 @@ export const gerarBancoDeputados = (): Deputado[] => {
     const map = new Map<string, Deputado>();
     list.forEach(d => map.set(String(d.id), d));
     customEntitiesJson.forEach((e: any) => {
-      if (e && (e.cargo === 'Deputado Federal' || e.category === 'deputados' || e.roleLabel === 'Deputado Federal')) {
-        map.set(String(e.id), e as Deputado);
+      const isDep = e && (
+        e.category === 'deputado' || 
+        e.category === 'deputados' || 
+        e.roleLabel === 'Deputado Federal' || 
+        (e.cargo && typeof e.cargo === 'string' && e.cargo.toLowerCase().includes('deputado'))
+      );
+      if (isDep) {
+        const depObj: Deputado = {
+          id: String(e.id),
+          characterId: e.characterId || Number(e.id) || undefined,
+          nome: e.nome,
+          partido: e.partido || e.partidoId || 'Sem Partido',
+          partidoId: (e.partidoId || e.partido || 'ind').toLowerCase(),
+          estado: e.estado || e.uf || 'DF',
+          idade: e.idade || 48,
+          competencia: e.competencia ?? 60,
+          lealdade: e.lealdade ?? 50,
+          fidelidadeGoverno: e.fidelidadeGoverno ?? e.lealdade ?? 50,
+          cadeirasControle: e.cadeirasControle ?? 1,
+          traits: Array.isArray(e.traits) ? e.traits : [],
+          foto: e.foto || e.avatarUrl || '/photos/lula.jpg',
+          custoApoio: e.custoApoio ?? 30,
+          experiencia: e.experiencia ?? 10
+        };
+        map.set(String(e.id), depObj);
       }
     });
     list = Array.from(map.values());

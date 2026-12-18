@@ -18,7 +18,13 @@ import {
   Check,
   Tag,
   Zap,
-  Info
+  Info,
+  Compass,
+  Crosshair,
+  Shield,
+  Feather,
+  Flame,
+  Award
 } from 'lucide-react';
 import { GameState } from '../types';
 import { Trait, CharacterStats } from '../types/character';
@@ -26,7 +32,9 @@ import {
   getAllAvailableTraits, 
   getCategoryLabel, 
   getCategoryBadgeColor, 
-  generateUniqueTraitId 
+  generateUniqueTraitId,
+  getTraitPoliticalScores,
+  calculateEntityPoliticalCompass
 } from '../utils/traitEvaluator';
 import { sound } from '../utils/audio';
 
@@ -97,6 +105,12 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
   const [marketConfidence, setMarketConfidence] = useState<number>(0);
   const [scandalResistance, setScandalResistance] = useState<number>(0);
 
+  // Political Personality / Bússola Política 2D (Invisível no jogo normal, visível e editável apenas no Modo Debug)
+  // Eixo Vertical: (+) Autoritário / (-) Liberal
+  const [pontosAutoritarioLiberal, setPontosAutoritarioLiberal] = useState<number>(0);
+  // Eixo Horizontal: (+) Esquerda / (-) Direita
+  const [pontosEsquerdaDireita, setPontosEsquerdaDireita] = useState<number>(0);
+
   const allTraits = useMemo(() => {
     return getAllAvailableTraits(state);
   }, [state, state.customTraits, state.deletedTraitIds]);
@@ -124,6 +138,20 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
       setStfOpinion(t.effects?.stfOpinion ?? 0);
       setMarketConfidence(t.effects?.marketConfidence ?? 0);
       setScandalResistance(t.extraEffects?.scandalResistance ?? 0);
+
+      // Carrega os pontos da bússola política
+      const pScores = getTraitPoliticalScores(t, state);
+      setPontosAutoritarioLiberal(
+        typeof t.pontosAutoritarioLiberal === 'number' && !isNaN(t.pontosAutoritarioLiberal)
+          ? t.pontosAutoritarioLiberal
+          : pScores.autoritarioLiberal
+      );
+      setPontosEsquerdaDireita(
+        typeof t.pontosEsquerdaDireita === 'number' && !isNaN(t.pontosEsquerdaDireita)
+          ? t.pontosEsquerdaDireita
+          : pScores.esquerdaDireita
+      );
+
       setActiveTab('editor');
     }
   };
@@ -149,6 +177,8 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
     setStfOpinion(0);
     setMarketConfidence(0);
     setScandalResistance(0);
+    setPontosAutoritarioLiberal(0);
+    setPontosEsquerdaDireita(0);
     setActiveTab('editor');
   };
 
@@ -198,7 +228,10 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
     },
     extraEffects: {
       ...(scandalResistance ? { scandalResistance } : {})
-    }
+    },
+    // Bússola Política & Personalidade Ideológica da Entidade (Invisível no jogo normal, visível e editável no Modo Debug)
+    pontosAutoritarioLiberal,
+    pontosEsquerdaDireita
   };
 
   const jsonExport = JSON.stringify(currentTraitPayload, null, 2);
@@ -618,6 +651,166 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
                     </div>
                   </div>
                 </div>
+
+                {/* Bússola Política & Personalidade Ideológica da Entidade (Invisível no jogo normal, visível e editável apenas no Modo Debug) */}
+                <div className="bg-[#180f08] border border-indigo-900/60 p-3.5 rounded-lg space-y-3 shadow-md">
+                  <div className="flex items-center justify-between border-b border-indigo-900/60 pb-1.5">
+                    <h3 className="text-xs font-mono font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                      <Compass size={14} className="text-indigo-400" />
+                      <span>Bússola Política & Personalidade da Entidade</span>
+                    </h3>
+                    <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-indigo-950/80 text-indigo-300 border border-indigo-700/60 uppercase">
+                      Exclusivo Modo Debug
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-indigo-200/80 font-sans leading-relaxed">
+                    Estes parâmetros definem invisivelmente a personalidade e o comportamento político das autoridades que possuem este traço (votações, lealdade, relação com o governo e bancadas).
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                    {/* Eixo Vertical: Autoritário (+) vs Liberal (-) */}
+                    <div className="bg-slate-950/80 p-3 rounded-lg border border-slate-800 space-y-2">
+                      <div className="flex items-center justify-between text-xs font-mono">
+                        <span className="text-slate-300 font-bold flex items-center gap-1">
+                          {pontosAutoritarioLiberal > 0 ? <Shield size={13} className="text-indigo-400" /> : pontosAutoritarioLiberal < 0 ? <Feather size={13} className="text-cyan-400" /> : <Scale size={13} className="text-slate-400" />}
+                          <span>Eixo Vertical (Autoridade):</span>
+                        </span>
+                        <span className={`font-bold px-1.5 py-0.5 rounded text-[11px] ${
+                          pontosAutoritarioLiberal > 0 ? 'bg-indigo-950 text-indigo-300 border border-indigo-700' :
+                          pontosAutoritarioLiberal < 0 ? 'bg-cyan-950 text-cyan-300 border border-cyan-700' :
+                          'bg-slate-900 text-slate-400 border border-slate-700'
+                        }`}>
+                          {pontosAutoritarioLiberal > 0 ? `+${pontosAutoritarioLiberal} (Autoritário)` :
+                           pontosAutoritarioLiberal < 0 ? `${pontosAutoritarioLiberal} (Liberal)` :
+                           '0 (Neutro)'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="range"
+                          min="-20"
+                          max="20"
+                          value={pontosAutoritarioLiberal}
+                          onChange={e => setPontosAutoritarioLiberal(parseInt(e.target.value, 10))}
+                          className="w-full accent-indigo-500 cursor-pointer"
+                        />
+                        <input
+                          type="number"
+                          value={pontosAutoritarioLiberal}
+                          onChange={e => setPontosAutoritarioLiberal(Number(e.target.value) || 0)}
+                          className="w-14 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-xs font-mono text-center text-indigo-200"
+                        />
+                      </div>
+                      <div className="flex justify-between text-[10px] text-slate-500 font-mono">
+                        <span>🕊️ -20 (Liberal)</span>
+                        <span>0 (Neutro)</span>
+                        <span>🛡️ +20 (Autoritário)</span>
+                      </div>
+                    </div>
+
+                    {/* Eixo Horizontal: Esquerda (+) vs Direita (-) */}
+                    <div className="bg-slate-950/80 p-3 rounded-lg border border-slate-800 space-y-2">
+                      <div className="flex items-center justify-between text-xs font-mono">
+                        <span className="text-slate-300 font-bold flex items-center gap-1">
+                          {pontosEsquerdaDireita > 0 ? <Flame size={13} className="text-rose-400" /> : pontosEsquerdaDireita < 0 ? <Award size={13} className="text-blue-400" /> : <Scale size={13} className="text-slate-400" />}
+                          <span>Eixo Horizontal (Econômico):</span>
+                        </span>
+                        <span className={`font-bold px-1.5 py-0.5 rounded text-[11px] ${
+                          pontosEsquerdaDireita > 0 ? 'bg-rose-950 text-rose-300 border border-rose-700' :
+                          pontosEsquerdaDireita < 0 ? 'bg-blue-950 text-blue-300 border border-blue-700' :
+                          'bg-slate-900 text-slate-400 border border-slate-700'
+                        }`}>
+                          {pontosEsquerdaDireita > 0 ? `+${pontosEsquerdaDireita} (Esquerda)` :
+                           pontosEsquerdaDireita < 0 ? `${pontosEsquerdaDireita} (Direita)` :
+                           '0 (Centro)'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="range"
+                          min="-20"
+                          max="20"
+                          value={pontosEsquerdaDireita}
+                          onChange={e => setPontosEsquerdaDireita(parseInt(e.target.value, 10))}
+                          className="w-full accent-rose-500 cursor-pointer"
+                        />
+                        <input
+                          type="number"
+                          value={pontosEsquerdaDireita}
+                          onChange={e => setPontosEsquerdaDireita(Number(e.target.value) || 0)}
+                          className="w-14 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-xs font-mono text-center text-rose-200"
+                        />
+                      </div>
+                      <div className="flex justify-between text-[10px] text-slate-500 font-mono">
+                        <span>🦅 -20 (Direita)</span>
+                        <span>0 (Centro)</span>
+                        <span>🌹 +20 (Esquerda)</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Pré-visualização do Quadrante Político da Trait & Presets Rápidos */}
+                  <div className="pt-2 border-t border-indigo-900/40 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono text-indigo-300">Quadrante Resultante:</span>
+                      {(() => {
+                        const compass = calculateEntityPoliticalCompass([currentTraitPayload], state);
+                        return (
+                          <span className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-950 border border-slate-800 ${compass.corDestaque} flex items-center gap-1 shadow-sm`}>
+                            <span>{compass.iconeQuadrante}</span>
+                            <span>{compass.classificacaoGeral}</span>
+                          </span>
+                        );
+                      })()}
+                    </div>
+
+                    {/* Presets Ideológicos Rápidos */}
+                    <div className="flex flex-wrap items-center gap-1 text-[10px] font-mono">
+                      <span className="text-slate-400 mr-1">Atalhos:</span>
+                      <button
+                        type="button"
+                        onClick={() => { setPontosAutoritarioLiberal(-6); setPontosEsquerdaDireita(6); }}
+                        className="px-2 py-0.5 rounded bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-700 cursor-pointer transition-colors font-bold"
+                        title="Esquerda Liberal / Democrática (-6 Lib, +6 Esq) - Padrão de direitos humanos, sindicatos de base, garantismo e movimentos sociais"
+                      >
+                        🟢 Esq Lib (Democrática)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setPontosAutoritarioLiberal(-6); setPontosEsquerdaDireita(-6); }}
+                        className="px-2 py-0.5 rounded bg-yellow-950/80 hover:bg-yellow-900 text-yellow-300 border border-yellow-700 cursor-pointer transition-colors font-bold"
+                        title="Direita Liberal / Libertária (-6 Lib, -6 Dir) - Livre mercado e desregulamentação"
+                      >
+                        🟡 Dir Lib
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setPontosAutoritarioLiberal(6); setPontosEsquerdaDireita(-6); }}
+                        className="px-2 py-0.5 rounded bg-blue-950/80 hover:bg-blue-900 text-blue-300 border border-blue-700 cursor-pointer transition-colors"
+                        title="Direita Autoritária (+6 Aut, -6 Dir) - Conservadorismo moral rígido e ordem punitiva"
+                      >
+                        🔵 Dir Aut
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setPontosAutoritarioLiberal(6); setPontosEsquerdaDireita(6); }}
+                        className="px-2 py-0.5 rounded bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-700 cursor-pointer transition-colors"
+                        title="Esquerda Autoritária (+6 Aut, +6 Esq) - Estatismo centralizador e controle rígido"
+                      >
+                        🔴 Esq Aut (Estatista)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setPontosAutoritarioLiberal(0); setPontosEsquerdaDireita(0); }}
+                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 cursor-pointer transition-colors font-bold"
+                        title="Centro Pragmático (0, 0) - Negociação e equilíbrio institucional"
+                      >
+                        ⚖️ Centro
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* Right Column: Live Card Preview & Info */}
@@ -655,6 +848,14 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
 
                     {/* Modifiers List */}
                     <div className="pt-2 border-t border-amber-900/30 flex flex-wrap gap-1.5 text-[10px] font-mono">
+                      {/* Political Compass Scores Badge */}
+                      <span className="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700 font-bold flex items-center gap-1 shadow-xs">
+                        <Compass size={11} className="text-indigo-400" />
+                        <span>Aut/Lib: {pontosAutoritarioLiberal > 0 ? `+${pontosAutoritarioLiberal}` : pontosAutoritarioLiberal}</span>
+                        <span className="text-slate-500">|</span>
+                        <span>Esq/Dir: {pontosEsquerdaDireita > 0 ? `+${pontosEsquerdaDireita}` : pontosEsquerdaDireita}</span>
+                      </span>
+
                       {stats.articulation !== 0 && (
                         <span className={`px-1.5 py-0.5 rounded ${stats.articulation > 0 ? 'bg-emerald-950 text-emerald-300 border border-emerald-700' : 'bg-red-950 text-red-300 border border-red-700'}`}>
                           Articulação {stats.articulation > 0 ? `+${stats.articulation}` : stats.articulation}
@@ -820,6 +1021,25 @@ export const DebugTraitEditorModal: React.FC<DebugTraitEditorModalProps> = ({
                         <p className="text-[11px] text-slate-400 font-sans line-clamp-2 leading-relaxed">
                           {t.description}
                         </p>
+
+                        {/* Political Personality Chips */}
+                        {(() => {
+                          const pScores = getTraitPoliticalScores(t, state);
+                          const autLabel = pScores.autoritarioLiberal > 0 ? `+${pScores.autoritarioLiberal} Aut` : pScores.autoritarioLiberal < 0 ? `${pScores.autoritarioLiberal} Lib` : '0 Neutro';
+                          const esqLabel = pScores.esquerdaDireita > 0 ? `+${pScores.esquerdaDireita} Esq` : pScores.esquerdaDireita < 0 ? `${pScores.esquerdaDireita} Dir` : '0 Centro';
+                          return (
+                            <div className="flex items-center gap-1.5 text-[9px] font-mono pt-1 text-indigo-300">
+                              <Compass size={10} className="text-indigo-400 shrink-0" />
+                              <span className={pScores.autoritarioLiberal > 0 ? 'text-indigo-300 font-bold' : pScores.autoritarioLiberal < 0 ? 'text-cyan-300 font-bold' : 'text-slate-500'}>
+                                {autLabel}
+                              </span>
+                              <span className="text-slate-600">&bull;</span>
+                              <span className={pScores.esquerdaDireita > 0 ? 'text-rose-300 font-bold' : pScores.esquerdaDireita < 0 ? 'text-blue-300 font-bold' : 'text-slate-500'}>
+                                {esqLabel}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       <div className="mt-2 pt-2 border-t border-[#3d2512] flex items-center justify-between text-[10px] font-mono text-amber-400/80">
